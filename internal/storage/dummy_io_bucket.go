@@ -129,7 +129,8 @@ func (d *dummyIOBucket) FinalizeUpload(
 	return d.wrapped.FinalizeUpload(ctx, writer)
 }
 
-// AbortUpload discards an upload that hasn't been finalized.
+// AbortUpload cancels an in-progress parallel upload, releases its buffers,
+// and aborts the upload session on GCS so uploaded parts are discarded.
 func (d *dummyIOBucket) AbortUpload(
 	ctx context.Context,
 	writer gcs.Writer) error {

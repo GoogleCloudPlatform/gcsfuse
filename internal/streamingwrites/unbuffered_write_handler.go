@@ -308,8 +308,6 @@ func (wh *unbufferedWriteHandlerImpl) abort(ctx context.Context) (err error) {
 	ctx, finishSpan := wh.traceHandle.TraceUpload(ctx, tracing.StreamingUploadAbort, wh.objectName, &bytes, &err)
 	defer finishSpan()
 
-	// Abort before canceling the context of the writer, in case Abort uses it
-	// to reach GCS.
 	err = wh.bucket.AbortUpload(ctx, wh.writer)
 	wh.writer = nil
 	wh.cancelFunc()

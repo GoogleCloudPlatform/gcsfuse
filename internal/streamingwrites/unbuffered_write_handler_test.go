@@ -684,8 +684,8 @@ func TestUnbufferedWriteHandler_AbortsUpload(t *testing.T) {
 
 			assert.ErrorIs(t, err, tc.expectedErr)
 			bucket.AssertNumberOfCalls(t, "AbortUpload", 1)
-			// The abort belongs to the operation, so that its metrics and trace span
-			// are linked to it.
+			// The abort runs in the operation's context, so that its trace span
+			// nests under the operation's span.
 			require.NotNil(t, abortCtx)
 			assert.Equal(t, tc.name, abortCtx.Value(opCtxKey{}))
 			// The upload is aborted before its context is canceled.
