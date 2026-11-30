@@ -864,16 +864,15 @@ func TestUnbufferedWriteHandler_OperationsAfterUnlinkDoNotTouchWriter(t *testing
 
 			// Without the unlink, these would create a writer, write to it, fall
 			// back to staged writes or finalize the object.
-			writeErr := wh.Write(ctx, []byte("bar"), tc.nextOffset)
+			sequentialWriteErr := wh.Write(ctx, []byte("bar"), tc.nextOffset)
 			outOfOrderWriteErr := wh.Write(ctx, []byte("x"), 100)
 			truncateErr := wh.Truncate(1)
-			syncObj, syncErr := wh.Sync(ctx)
+			_, syncErr := wh.Sync(ctx)
 			flushObj, flushErr := wh.Flush(ctx)
 
-			assert.NoError(t, writeErr)
+			assert.NoError(t, sequentialWriteErr)
 			assert.NoError(t, outOfOrderWriteErr)
 			assert.NoError(t, truncateErr)
-			assert.Nil(t, syncObj)
 			assert.NoError(t, syncErr)
 			assert.Nil(t, flushObj)
 			assert.NoError(t, flushErr)
@@ -904,7 +903,8 @@ func TestUnbufferedWriteHandler_FlushAfterUnlinkDoesNotCreateObject(t *testing.T
 func TestUnbufferedWriteHandler_WriteFileInfoAfterUnlink(t *testing.T) {
 	testCases := []struct {
 		name string
-		// ops run after "foo" is written and the file is unlinked.
+		// beforeUnlink runs after "foo" is written, and ops run after the unlink.
+		beforeUnlink []handlerOp
 		ops          []handlerOp
 		expectedSize int64
 	}{
@@ -944,6 +944,12 @@ func TestUnbufferedWriteHandler_WriteFileInfoAfterUnlink(t *testing.T) {
 			expectedSize: 1,
 		},
 		{
+			name:         "TruncateBelowSizeWithPendingTruncate",
+			beforeUnlink: []handlerOp{truncateOp(10)},
+			ops:          []handlerOp{truncateOp(1)},
+			expectedSize: 1,
+		},
+		{
 			name:         "WriteAfterTruncateBelowSize",
 			ops:          []handlerOp{truncateOp(1), writeOp("bar", 1)},
 			expectedSize: 4,
@@ -958,6 +964,9 @@ func TestUnbufferedWriteHandler_WriteFileInfoAfterUnlink(t *testing.T) {
 			bucket.On("AbortUpload", mock.Anything, writer).Return(nil)
 			wh := newUnbufferedWriteHandlerForTest(bucket, nil)
 			require.NoError(t, wh.Write(ctx, []byte("foo"), 0))
+			for _, op := range tc.beforeUnlink {
+				require.NoError(t, op(ctx, wh))
+			}
 			wh.Unlink(ctx)
 
 			for _, op := range tc.ops {

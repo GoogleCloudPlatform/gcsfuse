@@ -66,8 +66,8 @@ type unbufferedWriteHandlerImpl struct {
 	mtime time.Time
 
 	// uploadError is the first error from the writer, including a failed writer
-	// creation. Once set, and until Unlink, Write, Sync and Flush return it
-	// without touching the writer, so no new upload is started.
+	// creation. Once set, Write, Sync and Flush return it (until Unlink) without
+	// touching the writer, so no new upload is started.
 	uploadError error
 	// unlinked is set by Unlink. Once set, writes and truncates only update the
 	// size, and Sync and Flush do nothing, so that the deleted object isn't
@@ -183,13 +183,13 @@ func (wh *unbufferedWriteHandlerImpl) SetMtime(mtime time.Time) {
 // below the current size returns ErrOutOfOrderWrite, so that the caller falls
 // back to staged writes. After Unlink, it only updates the size.
 func (wh *unbufferedWriteHandlerImpl) Truncate(size int64) error {
+	// The deleted file must not fall back to staged writes.
+	if wh.unlinked {
+		wh.totalSize = size
+		wh.truncatedSize = -1
+		return nil
+	}
 	if size < wh.totalSize {
-		// The deleted file must not fall back to staged writes.
-		if wh.unlinked {
-			wh.totalSize = size
-			wh.truncatedSize = -1
-			return nil
-		}
 		return ErrOutOfOrderWrite
 	}
 	// A truncate to the current size cancels any pending forward truncate.
