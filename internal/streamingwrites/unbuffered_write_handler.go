@@ -54,7 +54,8 @@ type unbufferedWriteHandlerImpl struct {
 	traceHandle              tracing.TraceHandle
 
 	// totalSize is the number of bytes handed to the writer so far, including
-	// any zero padding already written.
+	// any zero padding already written. After Unlink, writes and truncates
+	// update it without reaching the writer.
 	totalSize int64
 	// truncatedSize is the size requested by a pending forward truncate, or -1
 	// if there is none. The gap up to it is zero-padded lazily, on the next
@@ -68,10 +69,10 @@ type unbufferedWriteHandlerImpl struct {
 	// creation. Once set, and until Unlink, Write, Sync and Flush return it
 	// without touching the writer, so no new upload is started.
 	uploadError error
-	// unlinked is set by Unlink. Once set, writes and truncates are discarded
-	// and Sync and Flush do nothing, without touching the writer, so that the
-	// deleted object isn't created. They return no error, even after an upload
-	// failure, so that applications holding the file open can finish cleanly.
+	// unlinked is set by Unlink. Once set, writes and truncates only update the
+	// size, and Sync and Flush do nothing, so that the deleted object isn't
+	// created. They return no error, even after an upload failure, so that
+	// applications holding the file open can finish cleanly.
 	unlinked bool
 }
 
@@ -95,7 +96,9 @@ func newUnbufferedWriteHandler(req *CreateWriteHandlerRequest) *unbufferedWriteH
 }
 
 func (wh *unbufferedWriteHandlerImpl) Write(ctx context.Context, data []byte, offset int64) error {
+	// After Unlink, writes only update the size reported by WriteFileInfo.
 	if wh.unlinked {
+		wh.totalSize = max(wh.totalSize, offset+int64(len(data)))
 		return nil
 	}
 	if wh.uploadError != nil {
@@ -178,14 +181,15 @@ func (wh *unbufferedWriteHandlerImpl) SetMtime(mtime time.Time) {
 
 // Truncate records a forward truncate, which is zero-padded lazily. A truncate
 // below the current size returns ErrOutOfOrderWrite, so that the caller falls
-// back to staged writes.
+// back to staged writes. After Unlink, it only updates the size.
 func (wh *unbufferedWriteHandlerImpl) Truncate(size int64) error {
-	// After Unlink, truncates are discarded, so a truncate below the current size
-	// doesn't make the caller fall back to staged writes for the deleted file.
-	if wh.unlinked {
-		return nil
-	}
 	if size < wh.totalSize {
+		// The deleted file must not fall back to staged writes.
+		if wh.unlinked {
+			wh.totalSize = size
+			wh.truncatedSize = -1
+			return nil
+		}
 		return ErrOutOfOrderWrite
 	}
 	// A truncate to the current size cancels any pending forward truncate.
@@ -209,8 +213,8 @@ func (wh *unbufferedWriteHandlerImpl) Destroy(ctx context.Context) error {
 	return wh.abort(ctx)
 }
 
-// Unlink aborts the upload and makes later writes, truncates, syncs and
-// flushes do nothing.
+// Unlink aborts the upload. Later writes and truncates only update the size,
+// and syncs and flushes do nothing.
 func (wh *unbufferedWriteHandlerImpl) Unlink(ctx context.Context) {
 	wh.unlinked = true
 	if err := wh.abort(ctx); err != nil {

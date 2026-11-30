@@ -900,3 +900,71 @@ func TestUnbufferedWriteHandler_FlushAfterUnlinkDoesNotCreateObject(t *testing.T
 	var notFoundErr *gcs.NotFoundError
 	assert.ErrorAs(t, err, &notFoundErr)
 }
+
+func TestUnbufferedWriteHandler_WriteFileInfoAfterUnlink(t *testing.T) {
+	testCases := []struct {
+		name string
+		// ops run after "foo" is written and the file is unlinked.
+		ops          []handlerOp
+		expectedSize int64
+	}{
+		{
+			name:         "SequentialWrite",
+			ops:          []handlerOp{writeOp("bar", 3)},
+			expectedSize: 6,
+		},
+		{
+			name:         "WriteBeyondEnd",
+			ops:          []handlerOp{writeOp("bar", 10)},
+			expectedSize: 13,
+		},
+		{
+			name:         "WriteInside",
+			ops:          []handlerOp{writeOp("x", 1)},
+			expectedSize: 3,
+		},
+		{
+			name:         "ForwardTruncate",
+			ops:          []handlerOp{truncateOp(10)},
+			expectedSize: 10,
+		},
+		{
+			name:         "WriteInsideForwardTruncate",
+			ops:          []handlerOp{truncateOp(10), writeOp("x", 5)},
+			expectedSize: 10,
+		},
+		{
+			name:         "TruncateBelowSize",
+			ops:          []handlerOp{truncateOp(1)},
+			expectedSize: 1,
+		},
+		{
+			name:         "TruncateBelowSizeAfterForwardTruncate",
+			ops:          []handlerOp{truncateOp(10), truncateOp(1)},
+			expectedSize: 1,
+		},
+		{
+			name:         "WriteAfterTruncateBelowSize",
+			ops:          []handlerOp{truncateOp(1), writeOp("bar", 1)},
+			expectedSize: 4,
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			writer := new(storagemock.Writer)
+			writer.On("Write", []byte("foo")).Return(3, nil)
+			bucket, _ := newMockBucketWithWriter(writer)
+			bucket.On("AbortUpload", mock.Anything, writer).Return(nil)
+			wh := newUnbufferedWriteHandlerForTest(bucket, nil)
+			require.NoError(t, wh.Write(ctx, []byte("foo"), 0))
+			wh.Unlink(ctx)
+
+			for _, op := range tc.ops {
+				require.NoError(t, op(ctx, wh))
+			}
+
+			assert.Equal(t, tc.expectedSize, wh.WriteFileInfo().TotalSize)
+		})
+	}
+}
