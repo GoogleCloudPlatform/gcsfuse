@@ -3010,7 +3010,7 @@ func (fs *fileSystem) ReleaseDirHandle(
 // support O_DIRECT, lets applications fall back to buffered reads. Opens for
 // writing are not affected.
 func rejectsDirectReadOpen(c *cfg.FileSystemConfig, flags util.OpenFlagAttributes) bool {
-	if !flags.IsDirect() {
+	if !flags.IsDirect() || !flags.IsReadOnly() {
 		return false
 	}
 	return !c.ExperimentalODirect
