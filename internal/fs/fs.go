@@ -27,6 +27,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -664,6 +665,10 @@ type fileSystem struct {
 
 	// readBufferPool is a pool of readPoolBufferSize (1 MiB) buffers.
 	readBufferPool buffer.Pool
+
+	// directReadRejectLogOnce limits the warning about rejected read-only
+	// O_DIRECT opens to one per mount.
+	directReadRejectLogOnce sync.Once
 }
 
 ////////////////////////////////////////////////////////////////////////
@@ -2996,10 +3001,33 @@ func (fs *fileSystem) ReleaseDirHandle(
 	return
 }
 
+// rejectsDirectReadOpen reports whether a file open with the given flags must
+// be refused because it asks for read-only O_DIRECT on a kernel reader mount.
+//
+// The kernel reader gets its read parallelism from the kernel's read-ahead and
+// async reads. O_DIRECT bypasses both, so direct reads reach GCSFuse one at a
+// time. Refusing the open, which is how a file system reports that it does not
+// support O_DIRECT, lets applications fall back to buffered reads. Opens for
+// writing are not affected.
+func rejectsDirectReadOpen(c *cfg.FileSystemConfig, flags util.OpenFlagAttributes) bool {
+	if !flags.IsDirect() {
+		return false
+	}
+	return !c.ExperimentalODirect
+}
+
 // LOCKS_EXCLUDED(fs.mu)
 func (fs *fileSystem) OpenFile(
 	ctx context.Context,
 	op *fuseops.OpenFileOp) (err error) {
+	if rejectsDirectReadOpen(&fs.newConfig.FileSystem, op.OpenFlags) {
+		fs.directReadRejectLogOnce.Do(func() {
+			logger.Warnf("Rejecting read-only O_DIRECT opens with EINVAL because the kernel reader is enabled. " +
+				"Pass --kernel-reader-allow-o-direct to accept them.")
+		})
+		return syscall.EINVAL
+	}
+
 	// For file handles opened in O_DIRECT mode, we must set UseDirectIO.
 	// This tells the kernel to bypass its page cache (for file reads and
 	// writes) and **size checks**, forwarding read requests directly to
