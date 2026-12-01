@@ -71,6 +71,7 @@ var storageClientDebugMetricNames = []string{
 	"gcp.storage.client.network.tls.handshake.duration",
 	"gcp.storage.client.stall.duration",
 	"gcp.storage.client.gfe.header_missing",
+	"gcp.storage.client.gfe.duration",
 	"gcp.storage.client.auth.credential_refresh.duration",
 }
 
@@ -324,10 +325,11 @@ func TestStorageClientStandardMetrics_WriteFile_BodySize(t *testing.T) {
 		append(opts, metrics.AtLeastSum())...)
 }
 
-// TestStorageClientDebugMetrics_NetworkAuthActiveAndGFE validates the 7
+// TestStorageClientDebugMetrics_NetworkAuthActiveAndGFE validates the 8
 // non-stall Debug metrics in a single TLS + OAuth mount lifecycle:
 //   - gcp/storage/client/auth/credential_refresh/duration (OK)
 //   - gcp/storage/client/gfe/header_missing (when header absent vs present)
+//   - gcp/storage/client/gfe/duration
 //   - gcp/storage/client/request/active (1 mid-flight, 0 post-completion)
 //   - gcp/storage/client/network/tcp/connect/duration
 //   - gcp/storage/client/network/tls/handshake/duration
@@ -346,8 +348,9 @@ func TestStorageClientDebugMetrics_NetworkAuthActiveAndGFE(t *testing.T) {
 	lookupOp := &fuseops.LookUpInodeOp{Parent: fuseops.RootInodeID, Name: "test.txt"}
 	require.NoError(t, f.server.LookUpInode(ctx, lookupOp))
 
-	// Phase 2: Enable x-goog-gfe-service-time header for subsequent ReadObject and
-	// BidiWriteObject streams so gfe.duration is recorded instead of gfe.header_missing.
+	// Phase 2: Enable x-goog-gfe-service-time so subsequent BidiWriteObject
+	// streams record gfe.duration instead of gfe.header_missing (ReadObject
+	// exercises network.bytes.received).
 	f.fakeSrv.sendGFEHeader.Store(true)
 
 	openOp := &fuseops.OpenFileOp{Inode: lookupOp.Entry.Child}
@@ -371,9 +374,10 @@ func TestStorageClientDebugMetrics_NetworkAuthActiveAndGFE(t *testing.T) {
 		Data:   payload,
 	}))
 
+	syncCtx, cancelSync := context.WithCancel(ctx)
 	syncErrCh := make(chan error, 1)
 	go func() {
-		syncErrCh <- f.server.SyncFile(ctx, &fuseops.SyncFileOp{
+		syncErrCh <- f.server.SyncFile(syncCtx, &fuseops.SyncFileOp{
 			Inode:  createOp.Entry.Child,
 			Handle: createOp.Handle,
 		})
@@ -390,9 +394,13 @@ func TestStorageClientDebugMetrics_NetworkAuthActiveAndGFE(t *testing.T) {
 		return syncErr
 	}
 	defer func() { _ = releaseAndWaitSync() }()
+	defer cancelSync()
 
 	select {
 	case <-f.fakeSrv.bidiWriteEntered:
+	case err := <-syncErrCh:
+		waitOnce.Do(func() { syncErr = err })
+		t.Fatalf("SyncFile exited before entering BidiWriteObject: %v", err)
 	case <-time.After(5 * time.Second):
 		t.Fatal("timed out waiting for BidiWriteObject to enter fake server")
 	}
@@ -461,17 +469,24 @@ func TestStorageClientDebugMetrics_CredentialRefreshFailure(t *testing.T) {
 		failAuthTokenRefresh:   true,
 	})
 
-	err := f.server.LookUpInode(ctx, &fuseops.LookUpInodeOp{
-		Parent: fuseops.RootInodeID,
-		Name:   "test.txt",
+	openDirOp := &fuseops.OpenDirOp{Inode: fuseops.RootInodeID}
+	require.NoError(t, f.server.OpenDir(ctx, openDirOp))
+	defer func() {
+		_ = f.server.ReleaseDirHandle(ctx, &fuseops.ReleaseDirHandleOp{Handle: openDirOp.Handle})
+	}()
+	err := f.server.ReadDir(ctx, &fuseops.ReadDirOp{
+		Inode:  fuseops.RootInodeID,
+		Handle: openDirOp.Handle,
+		Offset: 0,
+		Dst:    make([]byte, 1024),
 	})
 	require.Error(t, err)
 
-	// LookUpInode issues two concurrent GetObject calls ("test.txt" and "test.txt/");
-	// with maxRetryAttempts=1, each fails token acquisition once (Count=2).
+	// ReadDir issues a single ListObjects RPC; with maxRetryAttempts=1, token
+	// acquisition fails once deterministically (Count=1).
 	opts := collectScopedOpts(t, ctx, f.reader)
 	metrics.VerifyHistogramFull[float64](t, ctx, nil, "gcp.storage.client.auth.credential_refresh.duration",
-		attribute.NewSet(attribute.String("error.type", "CLIENT_AUTHENTICATION_ERROR")), 2, math.SmallestNonzeroFloat64, nil,
+		attribute.NewSet(attribute.String("error.type", "CLIENT_AUTHENTICATION_ERROR")), 1, math.SmallestNonzeroFloat64, nil,
 		append(opts, metrics.AtLeastSum(), metrics.WithUnit("s"))...)
 	metrics.VerifyDataPointNotPresent(t, ctx, nil, "gcp.storage.client.auth.credential_refresh.duration",
 		attribute.NewSet(attribute.String("error.type", "OK")), opts...)
@@ -578,10 +593,11 @@ func TestStorageClientDebugMetrics_StallDuration_WriteStall(t *testing.T) {
 		opAttrs(f.endpointHost, "WriteObject", "Object.Writer", "OK"), 1, opts...)
 }
 
-// TestStorageClientMetrics_Disabled verifies that all 16 Cloud Storage client
-// metrics are suppressed both when GCP_STORAGE_GO_ENABLE_OTEL_METRICS=false
-// (keeping grpc.client.* transport metrics active) and when EnableGrpcMetrics
-// is false (passing storage.WithDisabledClientMetrics() to override OTel env vars).
+// TestStorageClientMetrics_Disabled verifies that all Cloud Storage client
+// Standard and Debug metrics are suppressed both when
+// GCP_STORAGE_GO_ENABLE_OTEL_METRICS=false (keeping grpc.client.* transport
+// metrics active) and when EnableGrpcMetrics is false (passing
+// storage.WithDisabledClientMetrics() to override OTel env vars).
 func TestStorageClientMetrics_Disabled(t *testing.T) {
 	allMetrics := append(append([]string(nil), storageClientStandardMetricNames...), storageClientDebugMetricNames...)
 	for _, tc := range []struct {

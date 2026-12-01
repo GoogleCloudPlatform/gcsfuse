@@ -216,6 +216,9 @@ func (s *reflectFakeServer) BidiWriteObject(stream grpc.ServerStream) error {
 			case <-stream.Context().Done():
 			}
 		})
+		if err := stream.Context().Err(); err != nil {
+			return status.FromContextError(err).Err()
+		}
 	}
 
 	s.maybeSendGFEHeader(stream.Context(), stream)
@@ -437,7 +440,6 @@ type grpcMetricsTestOptions struct {
 	disableGRPCMetricsFlag        bool
 	useTLSAndAuth                 bool
 	enableStreamingWrites         bool
-	sendGFEHeader                 bool
 	failFirstGetObjectUnavailable bool
 	stallFirstRead                bool
 	enableReadStallRetry          bool
@@ -450,9 +452,7 @@ type grpcMetricsTestOptions struct {
 }
 
 type grpcMetricsTestFixture struct {
-	sh           storage.StorageHandle
 	server       fuseutil.FileSystem
-	mh           metrics.MetricHandle
 	reader       *metric.ManualReader
 	fakeSrv      *reflectFakeServer
 	endpointHost string
@@ -483,7 +483,6 @@ func setupGRPCMetricsFixture(ctx context.Context, t *testing.T, opts grpcMetrics
 	}
 
 	fakeSrv := &reflectFakeServer{}
-	fakeSrv.sendGFEHeader.Store(opts.sendGFEHeader)
 	fakeSrv.failFirstGetObjectUnavailable.Store(opts.failFirstGetObjectUnavailable)
 	fakeSrv.stallFirstRead.Store(opts.stallFirstRead)
 	fakeSrv.multiChunkRead.Store(opts.multiChunkRead)
@@ -541,7 +540,7 @@ func setupGRPCMetricsFixture(ctx context.Context, t *testing.T, opts grpcMetrics
 			MinReqTimeout:       10 * time.Millisecond,
 			InitialReqTimeout:   10 * time.Millisecond,
 			ReqTargetPercentile: 0.99,
-			ReqIncreaseRate:     15.0,
+			ReqIncreaseRate:     0.25, // 16x step after stall so attempt 2 gets 160ms headroom
 		}
 	}
 
@@ -606,9 +605,7 @@ func setupGRPCMetricsFixture(ctx context.Context, t *testing.T, opts grpcMetrics
 	require.NoError(t, err)
 
 	return &grpcMetricsTestFixture{
-		sh:           sh,
 		server:       wrappers.WithMonitoring(server, mh),
-		mh:           mh,
 		reader:       reader,
 		fakeSrv:      fakeSrv,
 		endpointHost: host,
