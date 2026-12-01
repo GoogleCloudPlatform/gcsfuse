@@ -55,12 +55,13 @@ const storageClientMeterScope = "cloud.google.com/go/storage"
 var storageClientStandardMetricNames = []string{
 	"gcp.storage.client.response.body.size",
 	"gcp.storage.client.request.body.size",
-	"gcp.storage.client.operation.ttfb",
+	"gcp.storage.client.ttfb",
 	"rpc.client.call.duration",
 	"gcp.storage.client.attempts",
 	"gcp.client.request.duration",
 	"gcp.storage.client.operations",
 	"gcp.storage.client.errors",
+	"gcp.storage.client.server.unreached",
 }
 
 var storageClientDebugMetricNames = []string{
@@ -70,8 +71,7 @@ var storageClientDebugMetricNames = []string{
 	"gcp.storage.client.network.tcp.connect.duration",
 	"gcp.storage.client.network.tls.handshake.duration",
 	"gcp.storage.client.stall.duration",
-	"gcp.storage.client.gfe.header_missing",
-	"gcp.storage.client.gfe.duration",
+	"gcp.storage.client.server.duration",
 	"gcp.storage.client.auth.credential_refresh.duration",
 }
 
@@ -83,10 +83,11 @@ var (
 )
 
 // TestStorageClientStandardMetrics_LookUpInodeAndErrors validates Standard
-// operation, request duration, attempt, RPC call duration, unary TTFB, and
-// error metrics across LookUpInode ("test.txt" -> OK, "test.txt/" -> NOT_FOUND,
-// "nonexistent.txt" -> NOT_FOUND) and OpenDir/ReadDir (ListObjects -> OK), and
-// verifies that payload body-size and Debug metrics remain unemitted.
+// operation, request duration, attempt, RPC call duration, unary TTFB, error,
+// and server.unreached metrics across LookUpInode ("test.txt" -> OK,
+// "test.txt/" -> NOT_FOUND, "nonexistent.txt" -> NOT_FOUND) and
+// OpenDir/ReadDir (ListObjects -> OK), and verifies that payload body-size and
+// Debug metrics remain unemitted.
 func TestStorageClientStandardMetrics_LookUpInodeAndErrors(t *testing.T) {
 	ctx := t.Context()
 	f := setupStorageClientMetricsFixture(ctx, t, grpcMetricsTestOptions{
@@ -121,7 +122,7 @@ func TestStorageClientStandardMetrics_LookUpInodeAndErrors(t *testing.T) {
 	// metrics, whereas BucketHandle.Objects sets gcp.client.method only inside the
 	// per-page gRPC fetch ("grpcStorageClient.ObjectsListCall").
 	metrics.VerifyCounterMetric(t, ctx, nil, "gcp.storage.client.operations",
-		opAttrs(f.endpointHost, "GetObject", "Object.Attrs", "OK"), 1, append(opts, metrics.WithUnit("1"))...)
+		opAttrs(f.endpointHost, "GetObject", "Object.Attrs", "OK"), 1, append(opts, metrics.WithUnit("{operation}"))...)
 	metrics.VerifyCounterMetric(t, ctx, nil, "gcp.storage.client.operations",
 		opAttrs(f.endpointHost, "GetObject", "Object.Attrs", "NOT_FOUND"), 3, opts...)
 	metrics.VerifyCounterMetric(t, ctx, nil, "gcp.storage.client.operations",
@@ -138,7 +139,7 @@ func TestStorageClientStandardMetrics_LookUpInodeAndErrors(t *testing.T) {
 		append(opts, metrics.AtLeastSum())...)
 
 	metrics.VerifyCounterMetric(t, ctx, nil, "gcp.storage.client.attempts",
-		attemptAttrs(f.endpointHost, "GetObject", "Object.Attrs", codes.OK, "OK"), 1, append(opts, metrics.WithUnit("1"))...)
+		attemptAttrs(f.endpointHost, "GetObject", "Object.Attrs", codes.OK, "OK"), 1, append(opts, metrics.WithUnit("{attempt}"))...)
 	metrics.VerifyCounterMetric(t, ctx, nil, "gcp.storage.client.attempts",
 		attemptAttrs(f.endpointHost, "GetObject", "Object.Attrs", codes.NotFound, "NOT_FOUND"), 3, opts...)
 	metrics.VerifyCounterMetric(t, ctx, nil, "gcp.storage.client.attempts",
@@ -154,19 +155,26 @@ func TestStorageClientStandardMetrics_LookUpInodeAndErrors(t *testing.T) {
 		callDurationAttrs(f.endpointHost, "ListObjects", "grpcStorageClient.ObjectsListCall", codes.OK, "OK"), 1, math.SmallestNonzeroFloat64, nil,
 		append(opts, metrics.AtLeastSum())...)
 
-	metrics.VerifyHistogramFull[float64](t, ctx, nil, "gcp.storage.client.operation.ttfb",
+	metrics.VerifyHistogramFull[float64](t, ctx, nil, "gcp.storage.client.ttfb",
 		opAttrs(f.endpointHost, "GetObject", "Object.Attrs", ""), 4, math.SmallestNonzeroFloat64, nil,
 		append(opts, metrics.AtLeastSum(), metrics.WithUnit("s"))...)
-	metrics.VerifyHistogramFull[float64](t, ctx, nil, "gcp.storage.client.operation.ttfb",
+	metrics.VerifyHistogramFull[float64](t, ctx, nil, "gcp.storage.client.ttfb",
 		opAttrs(f.endpointHost, "ListObjects", "grpcStorageClient.ObjectsListCall", ""), 1, math.SmallestNonzeroFloat64, nil,
 		append(opts, metrics.AtLeastSum())...)
 
 	metrics.VerifyCounterMetric(t, ctx, nil, "gcp.storage.client.errors",
-		opAttrs(f.endpointHost, "GetObject", "Object.Attrs", "NOT_FOUND"), 3, append(opts, metrics.WithUnit("1"))...)
+		opAttrs(f.endpointHost, "GetObject", "Object.Attrs", "NOT_FOUND"), 3, append(opts, metrics.WithUnit("{error}"))...)
 	metrics.VerifyDataPointNotPresent(t, ctx, nil, "gcp.storage.client.errors",
 		opAttrs(f.endpointHost, "GetObject", "Object.Attrs", "OK"), opts...)
 	metrics.VerifyDataPointNotPresent(t, ctx, nil, "gcp.storage.client.errors",
 		opAttrs(f.endpointHost, "ListObjects", "grpcStorageClient.ObjectsListCall", "OK"), opts...)
+
+	metrics.VerifyCounterMetric(t, ctx, nil, "gcp.storage.client.server.unreached",
+		opAttrs(f.endpointHost, "GetObject", "", "OK"), 1, append(opts, metrics.WithUnit("{request}"))...)
+	metrics.VerifyCounterMetric(t, ctx, nil, "gcp.storage.client.server.unreached",
+		opAttrs(f.endpointHost, "GetObject", "", "NOT_FOUND"), 3, opts...)
+	metrics.VerifyCounterMetric(t, ctx, nil, "gcp.storage.client.server.unreached",
+		opAttrs(f.endpointHost, "ListObjects", "", "OK"), 1, opts...)
 
 	metrics.VerifyMetricNotPresent(t, ctx, nil, "gcp.storage.client.response.body.size", opts...)
 	metrics.VerifyMetricNotPresent(t, ctx, nil, "gcp.storage.client.request.body.size", opts...)
@@ -255,18 +263,15 @@ func TestStorageClientStandardMetrics_ReadFile_ResponseBodySizeAndStreamingTTFB(
 
 			opts := collectScopedOpts(t, ctx, f.reader)
 
-			// For exact-range ReadObject streams where io.ReadFull completes without a
-			// trailing EOF RecvMsg, the storage client's metricsState.target remains ""
-			// when Reader.Close emits operation-level ReadObject metrics.
 			metrics.VerifyHistogramFull[int64](t, ctx, nil, "gcp.storage.client.response.body.size",
-				grpcAttrs("", "ReadObject"), 1, 12, nil, append(opts, metrics.WithUnit("By"))...)
-			metrics.VerifyHistogramFull[float64](t, ctx, nil, "gcp.storage.client.operation.ttfb",
+				grpcAttrs(f.endpointHost, "ReadObject"), 1, 12, nil, append(opts, metrics.WithUnit("By"))...)
+			metrics.VerifyHistogramFull[float64](t, ctx, nil, "gcp.storage.client.ttfb",
 				grpcAttrs(f.endpointHost, "ReadObject"), 1, math.SmallestNonzeroFloat64, nil,
 				append(opts, metrics.AtLeastSum(), metrics.WithUnit("s"))...)
 			metrics.VerifyCounterMetric(t, ctx, nil, "gcp.storage.client.operations",
-				opAttrs("", "ReadObject", "Object.Reader", "OK"), 1, opts...)
+				opAttrs(f.endpointHost, "ReadObject", "Object.Reader", "OK"), 1, opts...)
 			metrics.VerifyHistogramFull[float64](t, ctx, nil, "gcp.client.request.duration",
-				opAttrs("", "ReadObject", "Object.Reader", "OK"), 1, math.SmallestNonzeroFloat64, nil,
+				opAttrs(f.endpointHost, "ReadObject", "Object.Reader", "OK"), 1, math.SmallestNonzeroFloat64, nil,
 				append(opts, metrics.AtLeastSum())...)
 		})
 	}
@@ -317,7 +322,7 @@ func TestStorageClientStandardMetrics_WriteFile_BodySize(t *testing.T) {
 		append(opts, metrics.AtLeastSum())...)
 	metrics.VerifyCounterMetric(t, ctx, nil, "gcp.storage.client.attempts",
 		attemptAttrs(f.endpointHost, "WriteObject", "Object.Writer", codes.OK, "OK"), 2, opts...)
-	metrics.VerifyHistogramFull[float64](t, ctx, nil, "gcp.storage.client.operation.ttfb",
+	metrics.VerifyHistogramFull[float64](t, ctx, nil, "gcp.storage.client.ttfb",
 		grpcAttrs(f.endpointHost, "WriteObject"), 2, math.SmallestNonzeroFloat64, nil,
 		append(opts, metrics.AtLeastSum())...)
 	metrics.VerifyHistogramFull[float64](t, ctx, nil, "rpc.client.call.duration",
@@ -325,11 +330,12 @@ func TestStorageClientStandardMetrics_WriteFile_BodySize(t *testing.T) {
 		append(opts, metrics.AtLeastSum())...)
 }
 
-// TestStorageClientDebugMetrics_NetworkAuthActiveAndGFE validates the 8
-// non-stall Debug metrics in a single TLS + OAuth mount lifecycle:
+// TestStorageClientDebugMetrics_NetworkAuthActiveAndGFE validates the 7
+// non-stall Debug metrics (plus Standard server.unreached when the GFE service
+// time header is absent vs present) in a single TLS + OAuth mount lifecycle:
 //   - gcp/storage/client/auth/credential_refresh/duration (OK)
-//   - gcp/storage/client/gfe/header_missing (when header absent vs present)
-//   - gcp/storage/client/gfe/duration
+//   - gcp/storage/client/server/unreached (Standard: header absent vs present)
+//   - gcp/storage/client/server/duration
 //   - gcp/storage/client/request/active (1 mid-flight, 0 post-completion)
 //   - gcp/storage/client/network/tcp/connect/duration
 //   - gcp/storage/client/network/tls/handshake/duration
@@ -344,12 +350,12 @@ func TestStorageClientDebugMetrics_NetworkAuthActiveAndGFE(t *testing.T) {
 	})
 
 	// Phase 1: LookUpInode with sendGFEHeader=false triggers initial OAuth2 token
-	// exchange and increments gfe.header_missing on both OK and NOT_FOUND GetObject RPCs.
+	// exchange and increments server.unreached on both OK and NOT_FOUND GetObject RPCs.
 	lookupOp := &fuseops.LookUpInodeOp{Parent: fuseops.RootInodeID, Name: "test.txt"}
 	require.NoError(t, f.server.LookUpInode(ctx, lookupOp))
 
 	// Phase 2: Enable x-goog-gfe-service-time so subsequent BidiWriteObject
-	// streams record gfe.duration instead of gfe.header_missing (ReadObject
+	// streams record server.duration instead of server.unreached (ReadObject
 	// exercises network.bytes.received).
 	f.fakeSrv.sendGFEHeader.Store(true)
 
@@ -407,7 +413,7 @@ func TestStorageClientDebugMetrics_NetworkAuthActiveAndGFE(t *testing.T) {
 
 	inFlightOpts := collectScopedOpts(t, ctx, f.reader)
 	metrics.VerifyCounterMetric(t, ctx, nil, "gcp.storage.client.request.active",
-		grpcAttrs(f.endpointHost, "BidiWriteObject"), 1, append(inFlightOpts, metrics.NonMonotonic(), metrics.WithUnit("1"))...)
+		grpcAttrs(f.endpointHost, "BidiWriteObject"), 1, append(inFlightOpts, metrics.NonMonotonic(), metrics.WithUnit("{request}"))...)
 	metrics.VerifyCounterMetric(t, ctx, nil, "gcp.storage.client.request.active",
 		grpcAttrs(f.endpointHost, "GetObject"), 0, append(inFlightOpts, metrics.NonMonotonic())...)
 
@@ -427,13 +433,13 @@ func TestStorageClientDebugMetrics_NetworkAuthActiveAndGFE(t *testing.T) {
 	metrics.VerifyDataPointNotPresent(t, ctx, nil, "gcp.storage.client.auth.credential_refresh.duration",
 		attribute.NewSet(attribute.String("error.type", "CLIENT_AUTHENTICATION_ERROR")), opts...)
 
-	metrics.VerifyCounterMetric(t, ctx, nil, "gcp.storage.client.gfe.header_missing",
-		opAttrs(f.endpointHost, "GetObject", "", "OK"), 1, append(opts, metrics.WithUnit("1"))...)
-	metrics.VerifyCounterMetric(t, ctx, nil, "gcp.storage.client.gfe.header_missing",
+	metrics.VerifyCounterMetric(t, ctx, nil, "gcp.storage.client.server.unreached",
+		opAttrs(f.endpointHost, "GetObject", "", "OK"), 1, append(opts, metrics.WithUnit("{request}"))...)
+	metrics.VerifyCounterMetric(t, ctx, nil, "gcp.storage.client.server.unreached",
 		opAttrs(f.endpointHost, "GetObject", "", "NOT_FOUND"), 1, opts...)
-	metrics.VerifyDataPointNotPresent(t, ctx, nil, "gcp.storage.client.gfe.header_missing",
+	metrics.VerifyDataPointNotPresent(t, ctx, nil, "gcp.storage.client.server.unreached",
 		attribute.NewSet(attribute.String("rpc.method", "BidiWriteObject")), append(opts, metrics.Subset())...)
-	metrics.VerifyHistogramFull[float64](t, ctx, nil, "gcp.storage.client.gfe.duration",
+	metrics.VerifyHistogramFull[float64](t, ctx, nil, "gcp.storage.client.server.duration",
 		grpcAttrs(f.endpointHost, "BidiWriteObject"), 1, 0.01, nil, append(opts, metrics.AtLeastSum(), metrics.WithUnit("s"))...)
 
 	metrics.VerifyHistogramFull[float64](t, ctx, nil, "gcp.storage.client.network.tcp.connect.duration",
@@ -526,14 +532,12 @@ func TestStorageClientDebugMetrics_StallDuration_ReadStall(t *testing.T) {
 		grpcAttrs(f.endpointHost, "ReadObject"), 1, 0.01, nil,
 		append(opts, metrics.AtLeastSum(), metrics.WithUnit("s"))...)
 
-	// The canceled first ReadObject attempt populates metricsState.target so
-	// Reader.Close emits response.body.size with f.endpointHost.
 	metrics.VerifyCounterMetric(t, ctx, nil, "gcp.storage.client.attempts",
-		attemptAttrs(f.endpointHost, "ReadObject", "grpcStorageClient.NewRangeReaderReadObject", codes.Canceled, "CANCELLED"), 1, opts...)
+		attemptAttrs(f.endpointHost, "ReadObject", "Object.Reader", codes.Canceled, "CANCELLED"), 1, opts...)
 	metrics.VerifyCounterMetric(t, ctx, nil, "gcp.storage.client.errors",
-		opAttrs(f.endpointHost, "ReadObject", "grpcStorageClient.NewRangeReaderReadObject", "CANCELLED"), 1, opts...)
+		opAttrs(f.endpointHost, "ReadObject", "Object.Reader", "CANCELLED"), 1, opts...)
 	metrics.VerifyHistogramFull[float64](t, ctx, nil, "rpc.client.call.duration",
-		callDurationAttrs(f.endpointHost, "ReadObject", "grpcStorageClient.NewRangeReaderReadObject", codes.Canceled, "CANCELLED"), 1, math.SmallestNonzeroFloat64, nil,
+		callDurationAttrs(f.endpointHost, "ReadObject", "Object.Reader", codes.Canceled, "CANCELLED"), 1, math.SmallestNonzeroFloat64, nil,
 		append(opts, metrics.AtLeastSum())...)
 	metrics.VerifyHistogramFull[int64](t, ctx, nil, "gcp.storage.client.response.body.size",
 		grpcAttrs(f.endpointHost, "ReadObject"), 1, 12, nil, opts...)
@@ -652,9 +656,8 @@ func TestStorageClientMetrics_Disabled(t *testing.T) {
 }
 
 // setupStorageClientMetricsFixture enables TLS + service-account OAuth whenever
-// Cloud Storage client OTel metrics are active because cloud.google.com/go/storage's
-// initGRPCMetricsAndWrapCredentials requires non-nil *auth.Credentials (panicking
-// on option.WithoutAuthentication) and gRPC per-RPC OAuth requires TLS.
+// Cloud Storage client OTel metrics are active so gRPC per-RPC OAuth and
+// network/TLS/credential-refresh instrumentation run end-to-end.
 func setupStorageClientMetricsFixture(ctx context.Context, t *testing.T, opts grpcMetricsTestOptions) *grpcMetricsTestFixture {
 	t.Helper()
 	if opts.enableOTelMetrics {
