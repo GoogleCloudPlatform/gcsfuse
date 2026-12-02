@@ -472,6 +472,32 @@ func (t *FileStreamingWritesTest) TestUnlinkLocalFileAfterWrite() {
 	operations.ValidateObjectNotFoundErr(t.ctx, t.T(), t.bucket, t.in.Name().GcsObjectName())
 }
 
+func (t *FileStreamingWritesTest) TestUnlinkLocalFileFollowedByOutOfOrderWriteAndTruncate() {
+	assert.True(t.T(), t.in.IsLocal())
+	t.createStreamingWriteHandler()
+	gcsSynced, err := t.in.Write(t.ctx, []byte("tacos"), 0, WriteMode, t.writeCtx)
+	require.NoError(t.T(), err)
+	assert.False(t.T(), gcsSynced)
+
+	t.in.Unlink()
+
+	// Out-of-order write and backward truncate after Unlink must not flush or
+	// fall back to staged writes, and must not create the deleted object on GCS.
+	gcsSynced, err = t.in.Write(t.ctx, []byte("x"), 100, WriteMode, t.writeCtx)
+	require.NoError(t.T(), err)
+	assert.False(t.T(), gcsSynced)
+	assert.Nil(t.T(), t.in.content)
+	assert.Equal(t.T(), int64(101), t.in.streamingWriteHandler.WriteFileInfo().TotalSize)
+
+	gcsSynced, err = t.in.Truncate(t.ctx, 2, t.writeCtx)
+	require.NoError(t.T(), err)
+	assert.False(t.T(), gcsSynced)
+	assert.Nil(t.T(), t.in.content)
+	assert.Equal(t.T(), int64(2), t.in.streamingWriteHandler.WriteFileInfo().TotalSize)
+
+	operations.ValidateObjectNotFoundErr(t.ctx, t.T(), t.bucket, t.in.Name().GcsObjectName())
+}
+
 func (t *FileStreamingWritesTest) TestUnlinkEmptySyncedFile() {
 	t.createInode(emptyGCSFile)
 	assert.False(t.T(), t.in.IsLocal())

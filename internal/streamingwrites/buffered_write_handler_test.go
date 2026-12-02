@@ -712,3 +712,211 @@ func (testSuite *BufferedWriteTest) TestReFlushAfterUploadFails() {
 	assert.Nil(testSuite.T(), obj)
 	assert.ErrorContains(testSuite.T(), err, errUploadFailure.Error())
 }
+
+func TestBufferedWriteHandler_OperationsAfterUnlinkDoNotTouchWriter(t *testing.T) {
+	fullBlock := strings.Repeat("a", blockSize)
+	testCases := []struct {
+		name            string
+		setup           []handlerOp
+		writeErr        error
+		nextOffset      int64
+		expectedWriters int
+	}{
+		{
+			name: "BeforeAnyWrite",
+		},
+		{
+			name:  "AfterForwardTruncate",
+			setup: []handlerOp{truncateOp(5)},
+		},
+		{
+			name:       "AfterPartialWrite",
+			setup:      []handlerOp{writeOp("foo", 0)},
+			nextOffset: 3,
+		},
+		{
+			name:            "AfterFullBlockWrite",
+			setup:           []handlerOp{writeOp(fullBlock, 0)},
+			nextOffset:      blockSize,
+			expectedWriters: 1,
+		},
+		{
+			name:            "AfterUploadError",
+			setup:           []handlerOp{writeOp(fullBlock, 0)},
+			writeErr:        errUploadFailure,
+			nextOffset:      blockSize,
+			expectedWriters: 1,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			writer := new(storagemock.Writer)
+			if tc.writeErr != nil {
+				writer.On("Write", mock.Anything).Return(0, tc.writeErr)
+			} else {
+				writer.On("Write", mock.Anything).Return(blockSize, nil)
+			}
+			bucket, _ := newMockBucketWithWriter(writer)
+			bucket.On("BucketType").Return(gcs.BucketType{})
+			bwh, err := newBufferedWriteHandler(&CreateWriteHandlerRequest{
+				Object:                   nil,
+				ObjectName:               objectName,
+				Bucket:                   bucket,
+				BlockSize:                blockSize,
+				MaxBlocksPerFile:         10,
+				GlobalMaxBlocksSem:       semaphore.NewWeighted(10),
+				ChunkRetryDeadlineSecs:   chunkRetryDeadlineSecs,
+				ChunkTransferTimeoutSecs: chunkTransferTimeoutSecs,
+				TraceHandle:              tracing.NewNoopTracer(),
+			})
+			require.NoError(t, err)
+			for _, op := range tc.setup {
+				require.NoError(t, op(ctx, bwh))
+			}
+			// Wait for any in-flight setup block upload to finish before Unlink.
+			bwhImpl := bwh.(*bufferedWriteHandlerImpl)
+			bwhImpl.uploadHandler.AwaitBlocksUpload()
+			if tc.writeErr != nil {
+				require.ErrorIs(t, bwhImpl.uploadHandler.UploadError(), tc.writeErr)
+			}
+			bwh.Unlink()
+
+			// Without the unlinked guard, these would create a writer, upload blocks,
+			// fall back to staged writes, or finalize the object on GCS.
+			sequentialWriteErr := bwh.Write(ctx, []byte(fullBlock), tc.nextOffset)
+			outOfOrderWriteErr := bwh.Write(ctx, []byte("x"), tc.nextOffset+100)
+			truncateErr := bwh.Truncate(1)
+			syncObj, syncErr := bwh.Sync(ctx)
+			flushObj, flushErr := bwh.Flush(ctx)
+
+			assert.NoError(t, sequentialWriteErr)
+			assert.NoError(t, outOfOrderWriteErr)
+			assert.NoError(t, truncateErr)
+			assert.Nil(t, syncObj)
+			assert.NoError(t, syncErr)
+			assert.Nil(t, flushObj)
+			assert.NoError(t, flushErr)
+			bucket.AssertNumberOfCalls(t, "CreateObjectChunkWriter", tc.expectedWriters)
+			bucket.AssertNotCalled(t, "FinalizeUpload", mock.Anything, mock.Anything)
+		})
+	}
+}
+
+func TestBufferedWriteHandler_OperationsAfterUnlinkDoNotCreateObject(t *testing.T) {
+	ctx := context.Background()
+	bucket := newFakeBucket()
+	bwh, err := newBufferedWriteHandler(&CreateWriteHandlerRequest{
+		Object:                   nil,
+		ObjectName:               objectName,
+		Bucket:                   bucket,
+		BlockSize:                blockSize,
+		MaxBlocksPerFile:         10,
+		GlobalMaxBlocksSem:       semaphore.NewWeighted(10),
+		ChunkRetryDeadlineSecs:   chunkRetryDeadlineSecs,
+		ChunkTransferTimeoutSecs: chunkTransferTimeoutSecs,
+		TraceHandle:              tracing.NewNoopTracer(),
+	})
+	require.NoError(t, err)
+	require.NoError(t, bwh.Write(ctx, []byte("foo"), 0))
+	bwh.Unlink()
+
+	require.NoError(t, bwh.Write(ctx, []byte(strings.Repeat("a", blockSize)), 3))
+	require.NoError(t, bwh.Truncate(1))
+	syncObj, syncErr := bwh.Sync(ctx)
+	flushObj, flushErr := bwh.Flush(ctx)
+
+	assert.Nil(t, syncObj)
+	assert.NoError(t, syncErr)
+	assert.Nil(t, flushObj)
+	assert.NoError(t, flushErr)
+	_, _, err = bucket.StatObject(ctx, &gcs.StatObjectRequest{Name: objectName})
+	var notFoundErr *gcs.NotFoundError
+	assert.ErrorAs(t, err, &notFoundErr)
+}
+
+func TestBufferedWriteHandler_WriteFileInfoAfterUnlink(t *testing.T) {
+	testCases := []struct {
+		name         string
+		beforeUnlink []handlerOp
+		ops          []handlerOp
+		expectedSize int64
+	}{
+		{
+			name:         "SequentialWrite",
+			ops:          []handlerOp{writeOp("bar", 3)},
+			expectedSize: 6,
+		},
+		{
+			name:         "WriteBeyondEnd",
+			ops:          []handlerOp{writeOp("bar", 10)},
+			expectedSize: 13,
+		},
+		{
+			name:         "WriteInside",
+			ops:          []handlerOp{writeOp("x", 1)},
+			expectedSize: 3,
+		},
+		{
+			name:         "ForwardTruncate",
+			ops:          []handlerOp{truncateOp(10)},
+			expectedSize: 10,
+		},
+		{
+			name:         "WriteInsideForwardTruncate",
+			ops:          []handlerOp{truncateOp(10), writeOp("x", 5)},
+			expectedSize: 10,
+		},
+		{
+			name:         "TruncateBelowSize",
+			ops:          []handlerOp{truncateOp(1)},
+			expectedSize: 1,
+		},
+		{
+			name:         "TruncateBelowSizeAfterForwardTruncate",
+			ops:          []handlerOp{truncateOp(10), truncateOp(1)},
+			expectedSize: 1,
+		},
+		{
+			name:         "TruncateBelowSizeWithPendingTruncate",
+			beforeUnlink: []handlerOp{truncateOp(10)},
+			ops:          []handlerOp{truncateOp(1)},
+			expectedSize: 1,
+		},
+		{
+			name:         "WriteAfterTruncateBelowSize",
+			ops:          []handlerOp{truncateOp(1), writeOp("bar", 1)},
+			expectedSize: 4,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			bwh, err := newBufferedWriteHandler(&CreateWriteHandlerRequest{
+				Object:                   nil,
+				ObjectName:               objectName,
+				Bucket:                   newFakeBucket(),
+				BlockSize:                blockSize,
+				MaxBlocksPerFile:         10,
+				GlobalMaxBlocksSem:       semaphore.NewWeighted(10),
+				ChunkRetryDeadlineSecs:   chunkRetryDeadlineSecs,
+				ChunkTransferTimeoutSecs: chunkTransferTimeoutSecs,
+				TraceHandle:              tracing.NewNoopTracer(),
+			})
+			require.NoError(t, err)
+			require.NoError(t, bwh.Write(ctx, []byte("foo"), 0))
+			for _, op := range tc.beforeUnlink {
+				require.NoError(t, op(ctx, bwh))
+			}
+			bwh.Unlink()
+
+			for _, op := range tc.ops {
+				require.NoError(t, op(ctx, bwh))
+			}
+
+			assert.Equal(t, tc.expectedSize, bwh.WriteFileInfo().TotalSize)
+		})
+	}
+}
