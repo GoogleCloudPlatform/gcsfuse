@@ -854,6 +854,11 @@ func TestBufferedWriteHandler_WriteFileInfoAfterUnlink(t *testing.T) {
 			expectedSize: 13,
 		},
 		{
+			name:         "ZeroByteWriteBeyondEnd",
+			ops:          []handlerOp{writeOp("", 10)},
+			expectedSize: 3,
+		},
+		{
 			name:         "WriteInside",
 			ops:          []handlerOp{writeOp("x", 1)},
 			expectedSize: 3,
