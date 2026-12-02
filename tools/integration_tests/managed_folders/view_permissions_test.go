@@ -159,6 +159,7 @@ func TestManagedFolders_FolderViewPermission(t *testing.T) {
 	// Run tests for GCE environment otherwise.
 	flagsSet := setup.BuildFlagSets(*testEnv.cfg, testEnv.bucketType, t.Name())
 	for _, ts.flags = range flagsSet {
+		// Scope defer cleanup to each flagset iteration so folders and permissions are reset before the next iteration.
 		func() {
 			testEnv.bucket, testEnv.testDir = setup.GetBucketAndObjectBasedOnTypeOfMount(TestDirForManagedFolderTest)
 			// Create directory structure for testing.
