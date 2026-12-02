@@ -330,6 +330,7 @@ func (t *clientTest) TestConfigureDialerWithInvalidLocalAddr() {
 		{name: "MissingOpeningBracket", socketAddress: "2001:db8::1]"},
 		{name: "IPv4WithPort", socketAddress: "127.0.0.1:80"},
 		{name: "BracketedIPv6WithPort", socketAddress: "[2001:db8::1]:80"},
+		{name: "Hostname", socketAddress: "localhost"},
 	} {
 		t.Run(tc.name, func() {
 			dialer := &net.Dialer{}

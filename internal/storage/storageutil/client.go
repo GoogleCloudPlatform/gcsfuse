@@ -21,6 +21,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptrace"
+	"net/netip"
 	"strings"
 	"time"
 
@@ -45,16 +46,11 @@ func ConfigureDialerWithLocalAddr(dialer *net.Dialer, socketAddress string) erro
 	if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
 		host = host[1 : len(host)-1]
 	}
-	if host == "" {
-		return fmt.Errorf("failed to resolve socket address %q: empty address", socketAddress)
-	}
-	// JoinHostPort brackets IPv6 hosts. Appending ":0" to an unbracketed IPv6
-	// address fails with "too many colons in address".
-	localAddr, err := net.ResolveTCPAddr("tcp", net.JoinHostPort(host, "0"))
+	addr, err := netip.ParseAddr(host)
 	if err != nil {
-		return fmt.Errorf("failed to resolve socket address %q: %w", socketAddress, err)
+		return fmt.Errorf("failed to parse socket address %q: %w", socketAddress, err)
 	}
-	dialer.LocalAddr = localAddr
+	dialer.LocalAddr = net.TCPAddrFromAddrPort(netip.AddrPortFrom(addr, 0))
 	return nil
 }
 
