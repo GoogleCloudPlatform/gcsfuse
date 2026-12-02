@@ -11,7 +11,7 @@ GCSFuse uses multiple network clients to communicate with Google Cloud Storage (
 **Purpose:** Primary storage operations using HTTP protocol
 
 **Protocols:**
-- **HTTP/1.1** (`cfg.HTTP1`): Default protocol when `--client-protocol` is not set, unless gRPC is selected by default (see [gRPC Storage Client (Standard)](#2-grpc-storage-client-standard))
+- **HTTP/1.1** (`cfg.HTTP1`): Used when `--client-protocol=http1` is set. Also the protocol used when `--client-protocol` is not set, except on high-performance GKE machine types (see [Default Protocol Selection](#default-protocol-selection))
 - **HTTP/2** (`cfg.HTTP2`): Alternative protocol for better multiplexing
 - **HTTP with mTLS** (`cfg.HTTPMtls`): Delegates connection creation to the Go SDK (enabling mTLS). Uses HTTP/2 by default, falling back to HTTP/1.1 if the server doesn't support it
 
@@ -33,7 +33,7 @@ GCSFuse uses multiple network clients to communicate with Google Cloud Storage (
 **When Used:**
 - When `--client-protocol=grpc` is set
 - First tries DirectPath, defaulting to CloudPath as a secondary failover.
-- Also used when `--client-protocol` is not set and gRPC is enabled by default (`--enable-grpc-by-default`, turned on automatically on GKE for high-performance machine types), provided no custom endpoint is configured. In this case:
+- Also used when `--client-protocol` is not set and gRPC is enabled by default (see [Default Protocol Selection](#default-protocol-selection)). In this case:
   - DirectPath is enforced and verified when the bucket is mounted (see [DirectPath Verification Retry](#directpath-verification-retry)).
   - If the verification fails, GCSFuse falls back to the HTTP/1.1 storage client, or fails to mount the bucket when `--grpc-path-strategy=direct-path-only` is set.
 
@@ -59,6 +59,29 @@ GCSFuse uses multiple network clients to communicate with Google Cloud Storage (
 - For HNS buckets folder operations.
 - For the GetStorageLayout call, which is made for every bucket irrespective of its type.
 - Not created when HNS support is disabled (`--enable-hns=false`) or when the custom endpoint is a REST endpoint (its path contains `/storage/v1`). The bucket is then treated as a non-HNS, non-rapid bucket.
+
+### Default Protocol Selection
+
+`--client-protocol` has no default value. When it is not set, GCSFuse selects the storage client for a bucket in the following order:
+
+1. **Rapid bucket:** gRPC storage client with bidi configuration. This applies whatever the value of `--client-protocol`.
+2. **gRPC is enabled by default and no custom endpoint is configured:** standard gRPC storage client over DirectPath. If the DirectPath verification fails, GCSFuse falls back to the HTTP/1.1 storage client, or fails to mount the bucket when `--grpc-path-strategy=direct-path-only` is set.
+3. **Otherwise:** HTTP/1.1 storage client.
+
+gRPC is enabled by default through `--enable-grpc-by-default` (Default: false). GCSFuse turns it on automatically only when both of the following hold:
+- The bucket is mounted on GKE through the GCSFuse CSI driver
+- The machine type is a high-performance machine type (GPU and TPU machine types, for example `a3-highgpu-8g`)
+
+It is not turned on automatically when `--enable-grpc-by-default` is set explicitly or when `--disable-autoconfig` is set.
+
+Resulting storage client for a non-rapid bucket when `--client-protocol` is not set:
+
+| Environment | Storage client |
+|---|---|
+| Compute Engine VM, any machine type | HTTP/1.1 |
+| GKE, other machine types | HTTP/1.1 |
+| GKE, high-performance machine type | gRPC over DirectPath, with fallback to HTTP/1.1 |
+| Any environment, with a custom endpoint | HTTP/1.1 |
 
 ---
 
