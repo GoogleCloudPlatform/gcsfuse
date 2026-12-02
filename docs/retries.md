@@ -23,8 +23,8 @@ Policy:              storage.RetryAlways
 ```
 
 **Retried Errors:**
-- Errors that the Go SDK treats as transient: HTTP 408, 429 and 5xx, gRPC `UNAVAILABLE`, `RESOURCE_EXHAUSTED`, `INTERNAL` and `DEADLINE_EXCEEDED`, and transient network errors
-- HTTP 401 and gRPC `UNAUTHENTICATED`, to work around cases where GCS rejects an access token that the client still considers valid
+- Errors that the Go SDK treats as transient, as defined by its [`ShouldRetry`](https://github.com/googleapis/google-cloud-go/blob/main/storage/invoke.go) function
+- In addition, HTTP 401 and gRPC `UNAUTHENTICATED` errors, to work around cases where GCS rejects an access token that the client still considers valid
 
 **Features:**
 - Exponential backoff with jitter
