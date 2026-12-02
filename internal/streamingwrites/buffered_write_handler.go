@@ -88,7 +88,9 @@ func newBufferedWriteHandler(req *CreateWriteHandlerRequest) (bwh WriteHandler, 
 func (wh *bufferedWriteHandlerImpl) Write(ctx context.Context, data []byte, offset int64) (err error) {
 	// After Unlink, writes only update the size reported by WriteFileInfo.
 	if wh.unlinked {
-		wh.totalSize = max(wh.totalSize, offset+int64(len(data)))
+		if len(data) > 0 {
+			wh.totalSize = max(wh.totalSize, offset+int64(len(data)))
+		}
 		return nil
 	}
 	// Fail early if the uploadHandler has already failed.
