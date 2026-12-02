@@ -249,7 +249,13 @@ Keepalive Timeout:   20 seconds
 **Storage Operations:**
 
 ```
-Storage Ops (Read/Write/List/Stat)
+Storage Ops
+│
+├── Read:   NewReaderWithReadHandle, NewMultiRangeDownloader
+├── Write:  CreateObject, CreateObjectChunkWriter, CreateAppendableObjectWriter,
+│           FlushPendingWrites, FinalizeUpload
+├── Object: StatObject, ListObjects, UpdateObject, DeleteObject,
+│           CopyObject, ComposeObjects, MoveObject
 │
 ▼
 Lookup Bucket Type
@@ -279,7 +285,10 @@ Lookup Bucket Type
 **Control Operations:**
 
 ```
-Control Ops (GetStorageLayout/Folders)
+Control Ops
+│
+├── Bucket: GetStorageLayout
+├── Folder: CreateFolder, DeleteFolder, GetFolder, RenameFolder
 │
 ▼
 HNS enabled and no REST custom endpoint?
