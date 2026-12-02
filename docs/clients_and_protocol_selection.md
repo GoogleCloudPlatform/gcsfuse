@@ -34,22 +34,11 @@ flowchart LR
     class http httpClient
 ```
 
-| Client | Protocol | Used for | Selected when |
-|---|---|---|---|
-| 1. HTTP Storage Client | HTTP/1.1, HTTP/2 or HTTP with mTLS | Storage operations | Non-rapid bucket, in most environments (see [Storage Client Selection](#storage-client-selection)) |
-| 2. gRPC Storage Client (Standard) | gRPC | Storage operations | Non-rapid bucket, with `--client-protocol=grpc` or when gRPC is default ON |
-| 3. gRPC Storage Client with Bidi Configuration | gRPC | Storage operations | Rapid bucket, always |
-| 4. Storage Control Client | gRPC | GetStorageLayout and HNS folder operations | HNS support is enabled (see [Storage Control Client Selection](#storage-control-client-selection)) |
-
 ---
 
 ## Storage Client Selection
 
-GCSFuse selects one storage client for a bucket by asking three questions in order:
-
-1. **Is it a rapid bucket?** If yes, the gRPC storage client with bidi configuration is used, whatever the flags.
-2. **Is `--client-protocol` set?** If yes, that protocol is used. The flag has no default value.
-3. **Otherwise, is gRPC default ON?** It is ON for high-performance machine types on GKE. If yes, gRPC over DirectPath is used; if no, HTTP/1.1 is used.
+GCSFuse selects one storage client per bucket. `--client-protocol` has no default value.
 
 Green is a gRPC storage client, blue is an HTTP storage client and red is a failure.
 
@@ -105,15 +94,6 @@ The GKE and machine-type checks are how GCSFuse turns `--enable-grpc-by-default`
 - Setting `--enable-grpc-by-default` explicitly replaces both checks: `true` makes gRPC default ON on any machine, and `false` keeps HTTP/1.1.
 - `--disable-autoconfig` turns the automatic behaviour off.
 
-Resulting storage client for a non-rapid bucket when `--client-protocol` is not set:
-
-| Environment | Storage client |
-|---|---|
-| Compute Engine VM, any machine type | HTTP/1.1 |
-| GKE, other machine types | HTTP/1.1 |
-| GKE, high-performance machine type | gRPC over DirectPath, with fallback to HTTP/1.1 |
-| Any environment, with a custom endpoint | HTTP/1.1 |
-
 ### gRPC Default ON Selection
 
 The standard gRPC storage client can be selected in two ways: because gRPC is default ON, or because `--client-protocol=grpc` is set. The client is the same, but the two selections differ in how they connect and in what happens when DirectPath is not available:
@@ -128,9 +108,7 @@ The standard gRPC storage client can be selected in two ways: because gRPC is de
 | When DirectPath is not available | Falls back to the HTTP/1.1 storage client, or fails to mount the bucket with `--grpc-path-strategy=direct-path-only` | Requests go over CloudPath |
 | `--grpc-path-strategy` | Applied | Not applied |
 
-What is the same in both selections:
-- The [retry strategies](retries.md): standard retry configuration, read stall retry, write stall retry and gRPC keepalive
-- Rapid buckets are not affected. They always use the gRPC storage client with bidi configuration, without DirectPath enforcement
+Both selections use the same [retry strategies](retries.md).
 
 ---
 
@@ -141,7 +119,7 @@ The storage control client always uses gRPC, whatever the value of `--client-pro
 ```mermaid
 flowchart TD
     ops["Control operations<br/>GetStorageLayout / Folders"]
-    hns{"HNS enabled and no<br/>REST custom endpoint?"}
+    hns{"--enable-hns is true, and the custom endpoint<br/>path does not contain /storage/v1 (REST)?"}
     noClient(["No Storage Control Client<br/>Bucket treated as non-HNS, non-rapid"])
     control(["Storage Control Client"])
     retries["GCSFuse retries for all APIs and all bucket types<br/>GAX retries disabled"]
@@ -171,7 +149,7 @@ flowchart TD
 **Purpose:** Primary storage operations using HTTP protocol
 
 **Protocols:**
-- **HTTP/1.1** (`cfg.HTTP1`): Used when `--client-protocol=http1` is set. Also the protocol used when `--client-protocol` is not set, except on high-performance GKE machine types (see [Storage Client Selection](#storage-client-selection))
+- **HTTP/1.1** (`cfg.HTTP1`): The protocol used in most environments when `--client-protocol` is not set (see [Storage Client Selection](#storage-client-selection))
 - **HTTP/2** (`cfg.HTTP2`): Alternative protocol for better multiplexing
 - **HTTP with mTLS** (`cfg.HTTPMtls`): Delegates connection creation to the Go SDK (enabling mTLS). Uses HTTP/2 by default, falling back to HTTP/1.1 if the server doesn't support it
 
@@ -191,16 +169,9 @@ flowchart TD
 - `EnableGrpcMetrics`: Enables support for gRPC metrics. (Default: true)
 - `ReadStallRetryConfig`: Same option as for the HTTP storage clients. (Default: true)
 
-**When Used:**
-- When `--client-protocol=grpc` is set. It first tries DirectPath, defaulting to CloudPath as a secondary failover.
-- When `--client-protocol` is not set and gRPC is default ON. This selection behaves differently from `--client-protocol=grpc` (see [gRPC Default ON Selection](#grpc-default-on-selection)).
-
 ### 3. gRPC Storage Client with Bidi Configuration
 
 **Purpose:** gRPC client optimized for rapid buckets with bidirectional read streaming
-
-**When Used:**
-- Automatically used for rapid buckets regardless of `--client-protocol` setting.
 
 ### 4. Storage Control Client
 
@@ -216,6 +187,5 @@ flowchart TD
 **When Used:**
 - For HNS buckets folder operations.
 - For the GetStorageLayout call, which is made for every bucket irrespective of its type.
-- Not created when HNS support is disabled (`--enable-hns=false`) or when the custom endpoint is a REST endpoint (its path contains `/storage/v1`). The bucket is then treated as a non-HNS, non-rapid bucket.
 
 ---
