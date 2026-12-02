@@ -161,9 +161,8 @@ be interacting with the file system.`)
 	}
 
 	// Mount the file system.
-	logger.Infof("Mounting file system %q...", fsName)
-
 	mountCfg := getFuseMountConfig(fsName, newConfig)
+	logger.Infof("Mounting file system %q (EnableAsyncDIO=%v)...", fsName, mountCfg.EnableAsyncDIO)
 	mfs, err = fuse.Mount(mountPoint, server, mountCfg)
 	if err != nil {
 		err = fmt.Errorf("mount: %w", err)
@@ -201,6 +200,8 @@ func getFuseMountConfig(fsName string, newConfig *cfg.Config) *fuse.MountConfig 
 		EnableReaddirplus: newConfig.FileSystem.ExperimentalEnableReaddirplus,
 		// Enable async reads if enable-kernel-reader flag is set to true.
 		EnableAsyncReads: newConfig.FileSystem.EnableKernelReader,
+		// Enable async direct I/O so the kernel dispatches parallel O_DIRECT reads.
+		EnableAsyncDIO: true,
 		// Set number of parallel readers doing the ReadOp operation from /dev/fuse.
 		NumReaders: int(newConfig.FileSystem.FuseNumReaders),
 	}
