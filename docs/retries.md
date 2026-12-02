@@ -88,7 +88,7 @@ Multiplier:          2 (Configurable via `--retry-multiplier`)
 
 ### Read Stall Retry Configuration
 
-**Configuration:** `ReadStallRetryConfig` in config. Enabled by default; can be turned off with `--enable-read-stall-retry=false`
+**Configuration:** `ReadStallRetryConfig` in config. Enabled by default
 
 **Applied To:**
 - HTTP storage clients, for reads through the XML API. Not applied when `ExperimentalEnableJsonRead` is set
