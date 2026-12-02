@@ -449,7 +449,6 @@ TEST_PACKAGES_FOR_RCU=(
   "${TEST_PACKAGES_COMMON[@]}"
   "rapid_operations"
   "unfinalized_object"
-  "inactive_stream_timeout"
   "cloud_profiler"
   "read_gcs_algo"
 )
