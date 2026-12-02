@@ -6,22 +6,12 @@ GCSFuse uses multiple network clients to communicate with Google Cloud Storage (
 
 For the clients themselves and how GCSFuse selects the client and protocol for a bucket, see [GCSFuse Network Clients and Protocol Selection](clients_and_protocol_selection.md).
 
-| Retry strategy | HTTP storage clients | gRPC storage clients | Storage control client |
-|---|---|---|---|
-| [Standard retry configuration](#standard-retry-configuration) | Yes | Yes | No |
-| [GCSFuse-level control client retry](#gcsfuse-level-control-client-retry-with-stall-detection) | No | No | Yes |
-| [DirectPath verification retry](#directpath-verification-retry) | No | When gRPC is default ON | No |
-| [Read stall retry](#read-stall-retry-configuration) | XML API reads | Yes | No |
-| [Write stall retry](#write-stall-retry-configuration) | Resumable uploads | Resumable and appendable uploads | No |
-| [gRPC keepalive](#grpc-keepalive-grpc-only) | No | Yes | Yes |
-
 ## Retry Strategies
 
 ### Standard Retry Configuration
 
 **Applied To:**
-- All HTTP storage clients
-- All gRPC storage clients
+- All HTTP and gRPC storage clients
 
 **Parameters:**
 ```go
@@ -48,8 +38,7 @@ Policy:              storage.RetryAlways
 Implemented [custom retry logic](https://github.com/GoogleCloudPlatform/gcsfuse/blob/master/internal/storage/storageutil/retry.go) for Folder APIs to mitigate stall issues and improve request reliability.
 
 **Applied To:**
-- GetStorageLayout calls (all buckets)
-- All other control client operations (all buckets)
+- All control client operations on all bucket types, except the long-running operation status call (`GetOperation`) that RenameFolder uses for polling (see RenameFolder Polling below)
 
 **Default Parameters:**
 ```go
