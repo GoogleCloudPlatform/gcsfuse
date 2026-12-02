@@ -111,26 +111,11 @@ What is the same in both selections:
 
 ### Storage Operations
 
-GCS APIs used for each storage operation:
-
-| Operation | gRPC storage clients | HTTP storage clients |
-|---|---|---|
-| Read object | `ReadObject` (standard client), `BidiReadObject` (client with bidi configuration) | XML API `GET Object` (JSON API `objects.get` when `ExperimentalEnableJsonRead` is set) |
-| Multi-range read | `BidiReadObject` (client with bidi configuration only) | Not available |
-| Write object (create, append, flush and finalize) | `BidiWriteObject`, with `StartResumableWrite` and `QueryWriteStatus` for resumable uploads | JSON API `objects.insert` |
-| Stat object | `GetObject` | JSON API `objects.get` |
-| List objects | `ListObjects` | JSON API `objects.list` |
-| Update object metadata | `UpdateObject` | JSON API `objects.patch` |
-| Delete object | `DeleteObject` | JSON API `objects.delete` |
-| Copy object | `RewriteObject` | JSON API `objects.rewrite` |
-| Compose objects | `ComposeObject` | JSON API `objects.compose` |
-| Move object | `MoveObject` | JSON API `objects.move` |
-
-The chart below uses the gRPC API names. Green is a gRPC storage client, blue is an HTTP storage client and red is a failure.
+Green is a gRPC storage client, blue is an HTTP storage client and red is a failure.
 
 ```mermaid
 flowchart TD
-    ops["Storage operations<br/>Read: ReadObject, BidiReadObject<br/>Write: BidiWriteObject<br/>Object: GetObject, ListObjects, UpdateObject, DeleteObject,<br/>RewriteObject, ComposeObject, MoveObject"]
+    ops["Storage operations<br/>Read / Write / List / Stat"]
     bucket{"Bucket type?"}
     proto{"--client-protocol"}
     grpcOn{"gRPC default ON and<br/>no custom endpoint?"}
@@ -178,7 +163,7 @@ Control operations use the Storage Control API over gRPC.
 
 ```mermaid
 flowchart TD
-    ops["Control operations<br/>Bucket: GetStorageLayout<br/>Folder: CreateFolder, DeleteFolder, GetFolder, RenameFolder"]
+    ops["Control operations<br/>GetStorageLayout / Folders"]
     hns{"HNS enabled and no<br/>REST custom endpoint?"}
     noClient(["No Storage Control Client<br/>Bucket treated as non-HNS, non-rapid"])
     control(["Storage Control Client"])
