@@ -33,9 +33,7 @@ GCSFuse uses multiple network clients to communicate with Google Cloud Storage (
 **When Used:**
 - When `--client-protocol=grpc` is set
 - First tries DirectPath, defaulting to CloudPath as a secondary failover.
-- Also used when `--client-protocol` is not set and gRPC is enabled by default (see [Default Protocol Selection](#default-protocol-selection)). In this case:
-  - DirectPath is enforced and verified when the bucket is mounted (see [DirectPath Verification Retry](#directpath-verification-retry)).
-  - If the verification fails, GCSFuse falls back to the HTTP/1.1 storage client, or fails to mount the bucket when `--grpc-path-strategy=direct-path-only` is set.
+- Also used when `--client-protocol` is not set and gRPC is default ON. This selection behaves differently from `--client-protocol=grpc` (see [gRPC Default ON Selection](#grpc-default-on-selection)).
 
 ### 3. gRPC Storage Client with Bidi Configuration
 
@@ -65,14 +63,8 @@ GCSFuse uses multiple network clients to communicate with Google Cloud Storage (
 `--client-protocol` has no default value. When it is not set, GCSFuse selects the storage client for a bucket in the following order:
 
 1. **Rapid bucket:** gRPC storage client with bidi configuration. This applies whatever the value of `--client-protocol`.
-2. **gRPC is enabled by default and no custom endpoint is configured:** standard gRPC storage client over DirectPath. If the DirectPath verification fails, GCSFuse falls back to the HTTP/1.1 storage client, or fails to mount the bucket when `--grpc-path-strategy=direct-path-only` is set.
+2. **gRPC is default ON and no custom endpoint is configured:** standard gRPC storage client (see [gRPC Default ON Selection](#grpc-default-on-selection)).
 3. **Otherwise:** HTTP/1.1 storage client.
-
-gRPC is enabled by default through `--enable-grpc-by-default` (Default: false). GCSFuse turns it on automatically only when both of the following hold:
-- The bucket is mounted on GKE through the GCSFuse CSI driver
-- The machine type is a high-performance machine type (GPU and TPU machine types, for example `a3-highgpu-8g`)
-
-It is not turned on automatically when `--enable-grpc-by-default` is set explicitly or when `--disable-autoconfig` is set.
 
 Resulting storage client for a non-rapid bucket when `--client-protocol` is not set:
 
@@ -82,6 +74,30 @@ Resulting storage client for a non-rapid bucket when `--client-protocol` is not 
 | GKE, other machine types | HTTP/1.1 |
 | GKE, high-performance machine type | gRPC over DirectPath, with fallback to HTTP/1.1 |
 | Any environment, with a custom endpoint | HTTP/1.1 |
+
+### gRPC Default ON Selection
+
+gRPC is default ON when `--enable-grpc-by-default` is true (Default: false). GCSFuse turns it on automatically only when both of the following hold:
+- The bucket is mounted on GKE through the GCSFuse CSI driver
+- The machine type is a high-performance machine type (GPU and TPU machine types, for example `a3-highgpu-8g`)
+
+It is not turned on automatically when `--enable-grpc-by-default` is set explicitly or when `--disable-autoconfig` is set. It has no effect when `--client-protocol` is set.
+
+Both selections use the standard gRPC storage client, but they differ in how they connect and in what happens when DirectPath is not available:
+
+| | gRPC default ON (`--client-protocol` not set) | `--client-protocol=grpc` |
+|---|---|---|
+| Where it applies | High-performance machine types on GKE, or when `--enable-grpc-by-default` is set | Any environment |
+| Custom endpoint | gRPC is not selected. The HTTP/1.1 storage client is used | gRPC is used with the custom endpoint |
+| DirectPath | Enforced for all requests | Tried first, not enforced |
+| CloudPath | Not used | Used as failover when DirectPath is not available |
+| Verification when the bucket is mounted | DirectPath connectivity is verified with a stat call (see [DirectPath Verification Retry](#directpath-verification-retry)) | None |
+| When DirectPath is not available | Falls back to the HTTP/1.1 storage client, or fails to mount the bucket with `--grpc-path-strategy=direct-path-only` | Requests go over CloudPath |
+| `--grpc-path-strategy` | Applied | Not applied |
+
+What is the same in both selections:
+- The retry strategies: standard retry configuration, read stall retry, write stall retry and gRPC keepalive
+- Rapid buckets are not affected. They always use the gRPC storage client with bidi configuration, without DirectPath enforcement
 
 ---
 
@@ -150,7 +166,7 @@ RenameFolder is a long-running operation. After the RenameFolder call succeeds, 
 ### DirectPath Verification Retry
 
 **Applied To:**
-- The stat call that verifies DirectPath connectivity when the bucket is mounted and gRPC is selected by default
+- The stat call that verifies DirectPath connectivity when the bucket is mounted and gRPC is default ON (see [gRPC Default ON Selection](#grpc-default-on-selection))
 
 **Parameters:**
 ```go
@@ -246,7 +262,7 @@ Lookup Bucket Type
                   │
                   ├── grpc ──▶ Standard gRPC Client
                   │
-                  ├── not set ──▶ gRPC enabled by default and no custom endpoint?
+                  ├── not set ──▶ gRPC default ON and no custom endpoint?
                   │               │
                   │               ├── NO ───▶ HTTP Storage Client (HTTP/1.1)
                   │               │
