@@ -246,60 +246,95 @@ Keepalive Timeout:   20 seconds
 
 ## Client Selection Decision Tree
 
-**Storage Operations:**
+### Storage Operations
 
-```
-Storage Ops
-│
-├── Read:   NewReaderWithReadHandle, NewMultiRangeDownloader
-├── Write:  CreateObject, CreateObjectChunkWriter, CreateAppendableObjectWriter,
-│           FlushPendingWrites, FinalizeUpload
-├── Object: StatObject, ListObjects, UpdateObject, DeleteObject,
-│           CopyObject, ComposeObjects, MoveObject
-│
-▼
-Lookup Bucket Type
-│
-├── Rapid ──────▶ gRPC Client with Bidi Config
-│
-└── Non-rapid ──▶ Client Protocol?
-                  │
-                  ├── http1 / http2 / httpmtls ──▶ HTTP Storage Client
-                  │
-                  ├── grpc ──▶ Standard gRPC Client
-                  │
-                  ├── not set ──▶ gRPC default ON and no custom endpoint?
-                  │               │
-                  │               ├── NO ───▶ HTTP Storage Client (HTTP/1.1)
-                  │               │
-                  │               └── YES ──▶ DirectPath verification succeeds?
-                  │                           │
-                  │                           ├── YES ──▶ Standard gRPC Client
-                  │                           │
-                  │                           └── NO ───▶ HTTP Storage Client (HTTP/1.1)
-                  │                                       (Error if direct-path-only)
-                  │
-                  └── other ──▶ Error
+GCS APIs used for each storage operation:
+
+| Operation | gRPC storage clients | HTTP storage clients |
+|---|---|---|
+| Read object | `ReadObject` (standard client), `BidiReadObject` (client with bidi configuration) | XML API `GET Object` (JSON API `objects.get` when `ExperimentalEnableJsonRead` is set) |
+| Multi-range read | `BidiReadObject` (client with bidi configuration only) | Not available |
+| Write object (create, append, flush and finalize) | `BidiWriteObject`, with `StartResumableWrite` and `QueryWriteStatus` for resumable uploads | JSON API `objects.insert` |
+| Stat object | `GetObject` | JSON API `objects.get` |
+| List objects | `ListObjects` | JSON API `objects.list` |
+| Update object metadata | `UpdateObject` | JSON API `objects.patch` |
+| Delete object | `DeleteObject` | JSON API `objects.delete` |
+| Copy object | `RewriteObject` | JSON API `objects.rewrite` |
+| Compose objects | `ComposeObject` | JSON API `objects.compose` |
+| Move object | `MoveObject` | JSON API `objects.move` |
+
+The chart below uses the gRPC API names. Green is a gRPC storage client, blue is an HTTP storage client and red is a failure.
+
+```mermaid
+flowchart TD
+    ops["Storage operations<br/>Read: ReadObject, BidiReadObject<br/>Write: BidiWriteObject<br/>Object: GetObject, ListObjects, UpdateObject, DeleteObject,<br/>RewriteObject, ComposeObject, MoveObject"]
+    bucket{"Bucket type?"}
+    proto{"--client-protocol"}
+    grpcOn{"gRPC default ON and<br/>no custom endpoint?"}
+    dpCheck{"DirectPath verification<br/>succeeds?"}
+    strategy{"--grpc-path-strategy"}
+
+    bidi(["gRPC Storage Client<br/>with Bidi Configuration"])
+    grpcExplicit(["Standard gRPC Storage Client<br/>DirectPath first, CloudPath failover"])
+    grpcDefault(["Standard gRPC Storage Client<br/>DirectPath enforced"])
+    http(["HTTP Storage Client<br/>HTTP/1.1, HTTP/2 or mTLS"])
+    http1(["HTTP Storage Client<br/>HTTP/1.1"])
+    invalid(["Error: invalid protocol"])
+    mountFails(["Mount fails"])
+
+    ops --> bucket
+    bucket -- "Rapid" --> bidi
+    bucket -- "Non-rapid" --> proto
+    proto -- "http1 / http2 / httpmtls" --> http
+    proto -- "grpc" --> grpcExplicit
+    proto -- "not set" --> grpcOn
+    proto -- "other" --> invalid
+    grpcOn -- "No" --> http1
+    grpcOn -- "Yes" --> dpCheck
+    dpCheck -- "Yes" --> grpcDefault
+    dpCheck -- "No" --> strategy
+    strategy -- "direct-path-with-fallback" --> http1
+    strategy -- "direct-path-only" --> mountFails
+
+    classDef opsNode fill:#e8eaed,stroke:#5f6368,color:#202124
+    classDef decision fill:#fef7e0,stroke:#f9ab00,color:#202124
+    classDef grpcClient fill:#e6f4ea,stroke:#188038,color:#202124
+    classDef httpClient fill:#e8f0fe,stroke:#1a73e8,color:#202124
+    classDef failure fill:#fce8e6,stroke:#d93025,color:#202124
+
+    class ops opsNode
+    class bucket,proto,grpcOn,dpCheck,strategy decision
+    class bidi,grpcExplicit,grpcDefault grpcClient
+    class http,http1 httpClient
+    class invalid,mountFails failure
 ```
 
-**Control Operations:**
+### Control Operations
 
-```
-Control Ops
-│
-├── Bucket: GetStorageLayout
-├── Folder: CreateFolder, DeleteFolder, GetFolder, RenameFolder
-│
-▼
-HNS enabled and no REST custom endpoint?
-│
-├── NO ───▶ No Control Client
-│
-└── YES ──▶ Storage Control Client
-            │
-            ▼
-            GCSFuse Retries (All APIs, all bucket types)
-            GAX Retries disabled
+Control operations use the Storage Control API over gRPC.
+
+```mermaid
+flowchart TD
+    ops["Control operations<br/>Bucket: GetStorageLayout<br/>Folder: CreateFolder, DeleteFolder, GetFolder, RenameFolder"]
+    hns{"HNS enabled and no<br/>REST custom endpoint?"}
+    noClient(["No Storage Control Client<br/>Bucket treated as non-HNS, non-rapid"])
+    control(["Storage Control Client"])
+    retries["GCSFuse retries for all APIs and all bucket types<br/>GAX retries disabled"]
+
+    ops --> hns
+    hns -- "No" --> noClient
+    hns -- "Yes" --> control
+    control --> retries
+
+    classDef opsNode fill:#e8eaed,stroke:#5f6368,color:#202124
+    classDef decision fill:#fef7e0,stroke:#f9ab00,color:#202124
+    classDef grpcClient fill:#e6f4ea,stroke:#188038,color:#202124
+    classDef neutral fill:#f1f3f4,stroke:#5f6368,color:#202124
+
+    class ops opsNode
+    class hns decision
+    class control grpcClient
+    class noClient,retries neutral
 ```
 
 ---
