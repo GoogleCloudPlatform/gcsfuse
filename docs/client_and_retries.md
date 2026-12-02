@@ -11,8 +11,9 @@ GCSFuse uses multiple network clients to communicate with Google Cloud Storage (
 **Purpose:** Primary storage operations using HTTP protocol
 
 **Protocols:**
-- **HTTP/1.1** (`cfg.HTTP1`): Default protocol
+- **HTTP/1.1** (`cfg.HTTP1`): Default protocol when `--client-protocol` is not set, unless gRPC is selected by default (see [gRPC Storage Client (Standard)](#2-grpc-storage-client-standard))
 - **HTTP/2** (`cfg.HTTP2`): Alternative protocol for better multiplexing
+- **HTTP with mTLS** (`cfg.HTTPMtls`): Delegates connection creation to the Go SDK (enabling mTLS). Uses HTTP/2 by default, falling back to HTTP/1.1 if the server doesn't support it
 
 **Configuration Options:**
 - `MaxConnsPerHost`: The max number of TCP connections allowed per host. This is effective when client-protocol is set to 'http1'. A value of 0 indicates no limit on TCP connections (limited by the machine specifications). (Default: 0)
@@ -26,11 +27,15 @@ GCSFuse uses multiple network clients to communicate with Google Cloud Storage (
 **Purpose:** Storage operations using gRPC protocol for better performance and features.
 **Configuration Options:**
 - `GrpcConnPoolSize`: The number of gRPC channel in grpc client. (Default: 1)
-- `EnableGrpcMetrics`: Enables support for gRPC metrics. (Default: false)
+- `EnableGrpcMetrics`: Enables support for gRPC metrics. (Default: true)
+- `ReadStallRetryConfig`: Same option as for the HTTP storage clients. (Default: true)
 
 **When Used:**
 - When `--client-protocol=grpc` is set
 - First tries DirectPath, defaulting to CloudPath as a secondary failover.
+- Also used when `--client-protocol` is not set and gRPC is enabled by default (`--enable-grpc-by-default`, turned on automatically on GKE for high-performance machine types), provided no custom endpoint is configured. In this case:
+  - DirectPath is enforced and verified when the bucket is mounted (see [DirectPath Verification Retry](#directpath-verification-retry)).
+  - If the verification fails, GCSFuse falls back to the HTTP/1.1 storage client, or fails to mount the bucket when `--grpc-path-strategy=direct-path-only` is set.
 
 ### 3. gRPC Storage Client with Bidi Configuration
 
@@ -41,7 +46,7 @@ GCSFuse uses multiple network clients to communicate with Google Cloud Storage (
 
 ### 4. Storage Control Client
 
-**Purpose:** Handles HNS folder operations and utilizes GetStorageLayout to determine the bucket type using default retry logic.
+**Purpose:** Handles HNS folder operations and utilizes GetStorageLayout to determine the bucket type. All calls go through the [GCSFuse-level control client retry](#gcsfuse-level-control-client-retry-with-stall-detection); the default (GAX) retries of the client library are disabled.
 
 **Operations:**
 - GetStorageLayout
@@ -52,6 +57,8 @@ GCSFuse uses multiple network clients to communicate with Google Cloud Storage (
 
 **When Used:**
 - For HNS buckets folder operations.
+- For the GetStorageLayout call, which is made for every bucket irrespective of its type.
+- Not created when HNS support is disabled (`--enable-hns=false`) or when the custom endpoint is a REST endpoint (its path contains `/storage/v1`). The bucket is then treated as a non-HNS, non-rapid bucket.
 
 ---
 
@@ -65,11 +72,21 @@ GCSFuse uses multiple network clients to communicate with Google Cloud Storage (
 
 **Parameters:**
 ```go
+Initial Backoff:     1 second (Go SDK default, not configurable)
 Max Backoff:         30 seconds (Configurable via `--max-retry-sleep`)
 Multiplier:          2 (Configurable via `--retry-multiplier`)
 Max Attempts:        0 (unlimited) (Configurable via `--max-retry-attempts`)
 Policy:              storage.RetryAlways
 ```
+
+**Retried Errors:**
+- Errors that the Go SDK treats as transient: HTTP 408, 429 and 5xx, gRPC `UNAVAILABLE`, `RESOURCE_EXHAUSTED`, `INTERNAL` and `DEADLINE_EXCEEDED`, and transient network errors
+- HTTP 401 and gRPC `UNAUTHENTICATED`, to work around cases where GCS rejects an access token that the client still considers valid
+
+**Features:**
+- Exponential backoff with jitter
+- No overall time limit. Retries stop only when the maximum number of attempts is reached or the request context is cancelled
+- Uploads are additionally bounded per chunk (see [Write Stall Retry Configuration](#write-stall-retry-configuration))
 
 ---
 
@@ -79,36 +96,68 @@ Implemented [custom retry logic](https://github.com/GoogleCloudPlatform/gcsfuse/
 
 **Applied To:**
 - GetStorageLayout calls (all buckets)
-- All control client operations (rapid buckets)
+- All other control client operations (all buckets)
 
 **Default Parameters:**
 ```go
-Retry Deadline:      30 seconds
-Total Budget:        5 minutes
+Retry Deadline:      30 seconds (per attempt)
 Initial Backoff:     1 second
+Max Backoff:         30 seconds (Configurable via `--max-retry-sleep`)
+Multiplier:          2 (Configurable via `--retry-multiplier`)
+Max Attempts:        0 (unlimited) (Configurable via `--max-retry-attempts`)
 ```
 
 **Features:**
-- Time-bound retry approach
 - Exponential backoff with jitter
 - Stall detection with deadline per attempt
-- Retries on timeout and retryable errors
+- Retries on timeout and retryable errors (the same errors as the standard retry configuration)
+- No overall time budget. Retries stop only when the maximum number of attempts is reached or the request context is cancelled. With the default of unlimited attempts, the GetStorageLayout call made during mount is retried for as long as the error is retryable
+- This is the only retry layer for the control client, as the default (GAX) retries of the client library are disabled
+
+**RenameFolder Polling:**
+
+RenameFolder is a long-running operation. After the RenameFolder call succeeds, GCSFuse polls the operation until it completes:
+- The first poll is made immediately
+- The delay between subsequent polls grows linearly from 50 milliseconds to 30 seconds over 10 minutes, with ±10% jitter
+- Retryable errors while polling are ignored and the polling continues
+- Polling stops only when the operation completes or fails, or when the request context is cancelled
 
 ---
 
-### Read Stall Retry Configuration (HTTP Only)
+### DirectPath Verification Retry
+
+**Applied To:**
+- The stat call that verifies DirectPath connectivity when the bucket is mounted and gRPC is selected by default
+
+**Parameters:**
+```go
+Retry Deadline:      15 seconds (per attempt)
+Max Attempts:        5
+Initial Backoff:     1 second
+Max Backoff:         5 seconds
+Multiplier:          2 (Configurable via `--retry-multiplier`)
+```
+
+**Features:**
+- Uses the GCSFuse-level retry logic. Go SDK retries are disabled for this call
+- An object-not-found response confirms connectivity. Any other error after the retries is treated as DirectPath being unavailable
+
+---
+
+### Read Stall Retry Configuration
 
 **Configuration:** `ReadStallRetryConfig` in config
 
-**Applied To:**
-- HTTP storage clients when `ReadStallRetryConfig.Enable = true`
+**Applied To** (when `ReadStallRetryConfig.Enable = true`):
+- HTTP storage clients, for reads through the XML API. Not applied when `ExperimentalEnableJsonRead` is set
+- gRPC storage clients, including the gRPC storage client with bidi configuration
 
 **Default Parameters:**
 ```go
 Min Timeout:         1.5 seconds (Configurable via `--read-stall-min-req-timeout`)
 Target Percentile:   0.99 (Configurable via `--read-stall-req-target-percentile`)
 Initial Timeout:     20 seconds (Configurable via `--read-stall-initial-req-timeout`)
-Max Timeout:         20 minutes (Configurable via `--read-stall-max-req-timeout`)
+Max Timeout:         1 hour (Fixed in the Go SDK. `--read-stall-max-req-timeout` is currently not applied)
 Increase Rate:       15 (Configurable via `--read-stall-req-increase-rate`)
 ```
 
@@ -116,91 +165,93 @@ Increase Rate:       15 (Configurable via `--read-stall-req-increase-rate`)
 - Handle stalled read operations
 - Dynamic timeout adjustment based on request performance
 
-### Write Stall Retry Configuration (HTTP Only)
+**Features:**
+- The timeout covers starting a read, until the first response is received. A read that times out is retried as per the standard retry configuration
+
+### Write Stall Retry Configuration
+
+**Applied To:**
+- Resumable uploads through the HTTP storage clients
+- Resumable and appendable uploads through the gRPC storage clients
+- The chunk transfer timeout is not applied to uploads that are sent in a single request
 
 **Default Parameters:**
 ```go
 Chunk Transfer Timeout: 10 seconds (Configurable via `--chunk-transfer-timeout-secs`)
+Chunk Retry Deadline:   120 seconds (Configurable via `--chunk-retry-deadline-secs`)
 ```
 
 **Purpose:**
-- Detect and retry (without exponential backoff) stalled chunk write operations within 10 seconds for resumable uploads.
+- Detect a chunk upload that is not completed or acknowledged within the chunk transfer timeout, then cancel and retry it
+- Retry a chunk, for stalls and other retryable errors, with the exponential backoff of the standard retry configuration until the chunk retry deadline is reached
+
+**Limitations:**
+- Appends to an existing unfinalized object on rapid buckets do not use these settings. The Go SDK defaults apply instead: a chunk retry deadline of 32 seconds and no chunk transfer timeout
+
+### gRPC Keepalive (gRPC Only)
+
+**Applied To:**
+- All gRPC storage clients
+- Storage control client
+
+**Parameters:**
+```go
+Keepalive Time:      30 seconds
+Keepalive Timeout:   20 seconds
+```
+
+**Purpose:**
+- Detect connections that stall while a request is in progress. If a keepalive ping is not acknowledged within the timeout, the connection is closed and the affected requests fail with gRPC `UNAVAILABLE`, which is a retryable error
 
 ---
 
 ## Client Selection Decision Tree
 
+**Storage Operations:**
+
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                    Bucket Access Request                    │
-└────────────────────────────┬────────────────────────────────┘
-                             │
-                             ▼
-                  ┌────────────────────┐
-                  │  Operation Type?   │
-                  └──────────┬─────────┘
-                             │
-              ┌──────────────┴──────────────┐
-              │                             │
-         Storage Ops                    Control Ops
-    (Read/Write/List/Stat)       (GetStorageLayout/Folders)
-              │                             │
-              ▼                             ▼
-      ┌───────────────┐            ┌─────────────────────┐
-      │ Lookup Bucket │            │  Storage Control    │
-      │     Type      │            │      Client         │
-      └───────┬───────┘            └──────────┬──────────┘
-              │                               │
-              ▼                               ▼
-        Is rapid? ─── YES ──▶ gRPC Client     │
-              │               with Bidi       │
-              │               Config          │
-              NO                              │
-              │                               │
-              ▼                               │
-    ┌─────────────────────┐                   │
-    │ Client Protocol?    │                   │
-    └──────────┬──────────┘                   │
-               │                              │
-      ┌────────┴────────┬─────────────┐       │
-      │                 │             │       │
-    HTTP1/2           GRPC         OTHER      │
-      │                 │             │       │
-      │                 │             │       │
-      ▼                 ▼             ▼       ▼
-      │                 │           Error     │
-      │                 │                     │
-      │    Standard gRPC Client               │
-      │                                       │
-      ▼                                       │
-HTTP Storage Client                           │
-                                              │
-                                              ▼
-                                ┌─────────────────────────┐
-                                │ Enable HNS?             │
-                                └────────┬────────────────┘
-                                         │
-                                    ┌────┴────┐
-                                    │         │
-                                    YES       NO
-                                    │         │
-                                    │         └──▶ No Control Client
-                                    │
-                                    ▼
-                            ┌─────────────────┐
-                            │   Bucket Type?  │
-                            └────────┬────────┘
-                                     │
-                                ┌────┴────┐
-                                │         │
-                                Rapid    Non-rapid
-                                │         │
-                                │         │
-                                ▼         ▼
-                        GAX + GCSFuse   GAX Retries
-                            Retries      for Folders
-                        (All APIs)      + GCSFuse for
-                                        GetStorageLayout
+Storage Ops (Read/Write/List/Stat)
+│
+▼
+Lookup Bucket Type
+│
+├── Rapid ──────▶ gRPC Client with Bidi Config
+│
+└── Non-rapid ──▶ Client Protocol?
+                  │
+                  ├── http1 / http2 / httpmtls ──▶ HTTP Storage Client
+                  │
+                  ├── grpc ──▶ Standard gRPC Client
+                  │
+                  ├── not set ──▶ gRPC enabled by default and no custom endpoint?
+                  │               │
+                  │               ├── NO ───▶ HTTP Storage Client (HTTP/1.1)
+                  │               │
+                  │               └── YES ──▶ DirectPath verification succeeds?
+                  │                           │
+                  │                           ├── YES ──▶ Standard gRPC Client
+                  │                           │
+                  │                           └── NO ───▶ HTTP Storage Client (HTTP/1.1)
+                  │                                       (Error if direct-path-only)
+                  │
+                  └── other ──▶ Error
+```
+
+**Control Operations:**
+
+```
+Control Ops (GetStorageLayout/Folders)
+│
+▼
+HNS enabled and no REST custom endpoint?
+│
+├── NO ───▶ No Control Client
+│
+└── YES ──▶ Storage Control Client
+            │
+            ▼
+            GCSFuse Retries (All APIs, all bucket types)
+            GAX Retries disabled
 ```
 
 ---
