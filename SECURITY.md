@@ -36,9 +36,10 @@ Security fixes are provided for the following versions:
     `apt`, or `yum`): security fixes are released in the latest minor version.
     Please upgrade to the latest release to receive them.
 *   **GKE users** (Cloud Storage FUSE CSI driver): the minor release streams used
-    by GKE versions that are still within GKE's support window (up to two years)
-    receive backported security fixes, which are delivered through GKE patch
-    releases.
+    by GKE versions that are still within
+    [GKE's support window](https://cloud.google.com/kubernetes-engine/versioning#gke-minor-version-support)
+    (up to two years) receive backported security fixes, which are delivered
+    through GKE patch releases.
 
 ## Disclosure Policy
 
