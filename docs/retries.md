@@ -88,9 +88,9 @@ Multiplier:          2 (Configurable via `--retry-multiplier`)
 
 ### Read Stall Retry Configuration
 
-**Configuration:** `ReadStallRetryConfig` in config
+**Configuration:** `ReadStallRetryConfig` in config. Enabled by default; can be turned off with `--enable-read-stall-retry=false`
 
-**Applied To** (when `ReadStallRetryConfig.Enable = true`):
+**Applied To:**
 - HTTP storage clients, for reads through the XML API. Not applied when `ExperimentalEnableJsonRead` is set
 - gRPC storage clients, including the gRPC storage client with bidi configuration
 
