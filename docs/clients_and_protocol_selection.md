@@ -1,8 +1,10 @@
-# GCSFuse Network Clients and Retry Strategies
+# GCSFuse Network Clients and Protocol Selection
 
 ## Overview
 
-GCSFuse uses multiple network clients to communicate with Google Cloud Storage (GCS). Each client has specific retry strategies tailored to its use case and the operations it performs.
+GCSFuse uses multiple network clients to communicate with Google Cloud Storage (GCS). This document describes each client and how GCSFuse selects the client and protocol for a bucket.
+
+For the retry strategies that these clients use, see [GCSFuse Retry Strategies](retries.md).
 
 ## Network Clients
 
@@ -20,7 +22,7 @@ GCSFuse uses multiple network clients to communicate with Google Cloud Storage (
 - `MaxIdleConnsPerHost`: The number of maximum idle connections allowed per host. (Default: 100)
 - `HttpClientTimeout`: The time duration that http client will wait to get response from the server. A value of 0 indicates no timeout. (Default: 0s)
 - `ExperimentalEnableJsonRead`: By default, GCSFuse uses the GCS XML API to read objects. When this flag is specified, GCSFuse uses the GCS JSON API instead. (Default: false)
-- `ReadStallRetryConfig`: To turn on/off retries for stalled read requests. This is based on a timeout that changes depending on how long similar requests took in the past. (Default: true)
+- `ReadStallRetryConfig`: To turn on/off retries for stalled read requests. This is based on a timeout that changes depending on how long similar requests took in the past (see [Read Stall Retry Configuration](retries.md#read-stall-retry-configuration)). (Default: true)
 
 ### 2. gRPC Storage Client (Standard)
 
@@ -44,7 +46,7 @@ GCSFuse uses multiple network clients to communicate with Google Cloud Storage (
 
 ### 4. Storage Control Client
 
-**Purpose:** Handles HNS folder operations and utilizes GetStorageLayout to determine the bucket type. All calls go through the [GCSFuse-level control client retry](#gcsfuse-level-control-client-retry-with-stall-detection); the default (GAX) retries of the client library are disabled.
+**Purpose:** Handles HNS folder operations and utilizes GetStorageLayout to determine the bucket type. All calls go through the [GCSFuse-level control client retry](retries.md#gcsfuse-level-control-client-retry-with-stall-detection); the default (GAX) retries of the client library are disabled.
 
 **Operations:**
 - GetStorageLayout
@@ -57,6 +59,10 @@ GCSFuse uses multiple network clients to communicate with Google Cloud Storage (
 - For HNS buckets folder operations.
 - For the GetStorageLayout call, which is made for every bucket irrespective of its type.
 - Not created when HNS support is disabled (`--enable-hns=false`) or when the custom endpoint is a REST endpoint (its path contains `/storage/v1`). The bucket is then treated as a non-HNS, non-rapid bucket.
+
+---
+
+## Protocol Selection
 
 ### Default Protocol Selection
 
@@ -91,156 +97,13 @@ Both selections use the standard gRPC storage client, but they differ in how the
 | Custom endpoint | gRPC is not selected. The HTTP/1.1 storage client is used | gRPC is used with the custom endpoint |
 | DirectPath | Enforced for all requests | Tried first, not enforced |
 | CloudPath | Not used | Used as failover when DirectPath is not available |
-| Verification when the bucket is mounted | DirectPath connectivity is verified with a stat call (see [DirectPath Verification Retry](#directpath-verification-retry)) | None |
+| Verification when the bucket is mounted | DirectPath connectivity is verified with a stat call (see [DirectPath Verification Retry](retries.md#directpath-verification-retry)) | None |
 | When DirectPath is not available | Falls back to the HTTP/1.1 storage client, or fails to mount the bucket with `--grpc-path-strategy=direct-path-only` | Requests go over CloudPath |
 | `--grpc-path-strategy` | Applied | Not applied |
 
 What is the same in both selections:
-- The retry strategies: standard retry configuration, read stall retry, write stall retry and gRPC keepalive
+- The [retry strategies](retries.md): standard retry configuration, read stall retry, write stall retry and gRPC keepalive
 - Rapid buckets are not affected. They always use the gRPC storage client with bidi configuration, without DirectPath enforcement
-
----
-
-## Retry Strategies
-
-### Standard Retry Configuration
-
-**Applied To:**
-- All HTTP storage clients
-- All gRPC storage clients
-
-**Parameters:**
-```go
-Initial Backoff:     1 second (Go SDK default, not configurable)
-Max Backoff:         30 seconds (Configurable via `--max-retry-sleep`)
-Multiplier:          2 (Configurable via `--retry-multiplier`)
-Max Attempts:        0 (unlimited) (Configurable via `--max-retry-attempts`)
-Policy:              storage.RetryAlways
-```
-
-**Retried Errors:**
-- Errors that the Go SDK treats as transient: HTTP 408, 429 and 5xx, gRPC `UNAVAILABLE`, `RESOURCE_EXHAUSTED`, `INTERNAL` and `DEADLINE_EXCEEDED`, and transient network errors
-- HTTP 401 and gRPC `UNAUTHENTICATED`, to work around cases where GCS rejects an access token that the client still considers valid
-
-**Features:**
-- Exponential backoff with jitter
-- No overall time limit. Retries stop only when the maximum number of attempts is reached or the request context is cancelled
-- Uploads are additionally bounded per chunk (see [Write Stall Retry Configuration](#write-stall-retry-configuration))
-
----
-
-### GCSFuse-Level Control Client Retry with Stall Detection
-
-Implemented [custom retry logic](https://github.com/GoogleCloudPlatform/gcsfuse/blob/master/internal/storage/storageutil/retry.go) for Folder APIs to mitigate stall issues and improve request reliability.
-
-**Applied To:**
-- GetStorageLayout calls (all buckets)
-- All other control client operations (all buckets)
-
-**Default Parameters:**
-```go
-Retry Deadline:      30 seconds (per attempt)
-Initial Backoff:     1 second
-Max Backoff:         30 seconds (Configurable via `--max-retry-sleep`)
-Multiplier:          2 (Configurable via `--retry-multiplier`)
-Max Attempts:        0 (unlimited) (Configurable via `--max-retry-attempts`)
-```
-
-**Features:**
-- Exponential backoff with jitter
-- Stall detection with deadline per attempt
-- Retries on timeout and retryable errors (the same errors as the standard retry configuration)
-- No overall time budget. Retries stop only when the maximum number of attempts is reached or the request context is cancelled. With the default of unlimited attempts, the GetStorageLayout call made during mount is retried for as long as the error is retryable
-- This is the only retry layer for the control client, as the default (GAX) retries of the client library are disabled
-
-**RenameFolder Polling:**
-
-RenameFolder is a long-running operation. After the RenameFolder call succeeds, GCSFuse polls the operation until it completes:
-- The first poll is made immediately
-- The delay between subsequent polls grows linearly from 50 milliseconds to 30 seconds over 10 minutes, with ±10% jitter
-- Retryable errors while polling are ignored and the polling continues
-- Polling stops only when the operation completes or fails, or when the request context is cancelled
-
----
-
-### DirectPath Verification Retry
-
-**Applied To:**
-- The stat call that verifies DirectPath connectivity when the bucket is mounted and gRPC is default ON (see [gRPC Default ON Selection](#grpc-default-on-selection))
-
-**Parameters:**
-```go
-Retry Deadline:      15 seconds (per attempt)
-Max Attempts:        5
-Initial Backoff:     1 second
-Max Backoff:         5 seconds
-Multiplier:          2 (Configurable via `--retry-multiplier`)
-```
-
-**Features:**
-- Uses the GCSFuse-level retry logic. Go SDK retries are disabled for this call
-- An object-not-found response confirms connectivity. Any other error after the retries is treated as DirectPath being unavailable
-
----
-
-### Read Stall Retry Configuration
-
-**Configuration:** `ReadStallRetryConfig` in config
-
-**Applied To** (when `ReadStallRetryConfig.Enable = true`):
-- HTTP storage clients, for reads through the XML API. Not applied when `ExperimentalEnableJsonRead` is set
-- gRPC storage clients, including the gRPC storage client with bidi configuration
-
-**Default Parameters:**
-```go
-Min Timeout:         1.5 seconds (Configurable via `--read-stall-min-req-timeout`)
-Target Percentile:   0.99 (Configurable via `--read-stall-req-target-percentile`)
-Initial Timeout:     20 seconds (Configurable via `--read-stall-initial-req-timeout`)
-Max Timeout:         1 hour (Fixed in the Go SDK. `--read-stall-max-req-timeout` is currently not applied)
-Increase Rate:       15 (Configurable via `--read-stall-req-increase-rate`)
-```
-
-**Purpose:**
-- Handle stalled read operations
-- Dynamic timeout adjustment based on request performance
-
-**Features:**
-- The timeout covers starting a read, until the first response is received. A read that times out is retried as per the standard retry configuration
-
-### Write Stall Retry Configuration
-
-**Applied To:**
-- Resumable uploads through the HTTP storage clients
-- Resumable and appendable uploads through the gRPC storage clients
-- The chunk transfer timeout is not applied to uploads that are sent in a single request
-
-**Default Parameters:**
-```go
-Chunk Transfer Timeout: 10 seconds (Configurable via `--chunk-transfer-timeout-secs`)
-Chunk Retry Deadline:   120 seconds (Configurable via `--chunk-retry-deadline-secs`)
-```
-
-**Purpose:**
-- Detect a chunk upload that is not completed or acknowledged within the chunk transfer timeout, then cancel and retry it
-- Retry a chunk, for stalls and other retryable errors, with the exponential backoff of the standard retry configuration until the chunk retry deadline is reached
-
-**Limitations:**
-- Appends to an existing unfinalized object on rapid buckets do not use these settings. The Go SDK defaults apply instead: a chunk retry deadline of 32 seconds and no chunk transfer timeout
-
-### gRPC Keepalive (gRPC Only)
-
-**Applied To:**
-- All gRPC storage clients
-- Storage control client
-
-**Parameters:**
-```go
-Keepalive Time:      30 seconds
-Keepalive Timeout:   20 seconds
-```
-
-**Purpose:**
-- Detect connections that stall while a request is in progress. If a keepalive ping is not acknowledged within the timeout, the connection is closed and the affected requests fail with gRPC `UNAVAILABLE`, which is a retryable error
 
 ---
 
