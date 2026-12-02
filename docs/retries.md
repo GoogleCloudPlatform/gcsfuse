@@ -115,7 +115,6 @@ Increase Rate:       15 (Configurable via `--read-stall-req-increase-rate`)
 **Applied To:**
 - Resumable uploads through the HTTP storage clients
 - Resumable and appendable uploads through the gRPC storage clients
-- The chunk transfer timeout is not applied to uploads that are sent in a single request
 
 **Default Parameters:**
 ```go
@@ -128,13 +127,13 @@ Chunk Retry Deadline:   120 seconds (Configurable via `--chunk-retry-deadline-se
 - Retry a chunk, for stalls and other retryable errors, with the exponential backoff of the standard retry configuration until the chunk retry deadline is reached
 
 **Limitations:**
+- The chunk transfer timeout is not applied to uploads that are sent in a single request
 - Appends to an existing unfinalized object on rapid buckets do not use these settings. The Go SDK defaults apply instead: a chunk retry deadline of 32 seconds and no chunk transfer timeout
 
 ### gRPC Keepalive (gRPC Only)
 
 **Applied To:**
-- All gRPC storage clients
-- Storage control client
+- All gRPC storage clients & storage control client
 
 **Parameters:**
 ```go
