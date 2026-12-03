@@ -68,7 +68,7 @@ func newUnbufferedWriteHandlerForTest(bucket gcs.Bucket, obj *gcs.Object) *unbuf
 }
 
 func newFakeBucket() gcs.Bucket {
-	return fake.NewFakeBucket(timeutil.RealClock(), "FakeBucketName", gcs.BucketType{})
+	return fake.NewFakeBucket(timeutil.RealClock(), "FakeBucketName", gcs.BucketInfo{})
 }
 
 // newMockBucketWithWriter returns a mock bucket that creates writer. writerCtx

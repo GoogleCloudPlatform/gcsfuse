@@ -52,7 +52,7 @@ func (b *throttledBucket) Name() string {
 	return b.wrapped.Name()
 }
 
-func (b *throttledBucket) BucketType() gcs.BucketType {
+func (b *throttledBucket) BucketType() gcs.BucketInfo {
 	return b.wrapped.BucketType()
 }
 func (b *throttledBucket) NewReaderWithReadHandle(

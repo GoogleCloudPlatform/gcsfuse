@@ -54,11 +54,11 @@ func TestBufferedWriteTestSuite(t *testing.T) {
 }
 
 func (testSuite *BufferedWriteTest) SetupTest() {
-	bucketType := gcs.BucketType{}
+	bucketType := gcs.BucketInfo{}
 	testSuite.setupTestWithBucketType(bucketType)
 }
 
-func (testSuite *BufferedWriteTest) setupTestWithBucketType(bucketType gcs.BucketType) {
+func (testSuite *BufferedWriteTest) setupTestWithBucketType(bucketType gcs.BucketInfo) {
 	bucket := fake.NewFakeBucket(timeutil.RealClock(), "FakeBucketName", bucketType)
 	testSuite.globalSemaphore = semaphore.NewWeighted(10)
 	bwh, err := newBufferedWriteHandler(&CreateWriteHandlerRequest{
@@ -290,29 +290,29 @@ func (testSuite *BufferedWriteTest) TestFlushWithSignalUploadFailureDuringWrite(
 func (testSuite *BufferedWriteTest) TestFlush_SizeMismatch_ReturnsError() {
 	testCases := []struct {
 		name       string
-		bucketType gcs.BucketType
+		bucketType gcs.BucketInfo
 		obj        *gcs.Object
 	}{
 		{
 			name:       "non_zonal",
-			bucketType: gcs.BucketType{Zonal: false},
+			bucketType: gcs.BucketInfo{Zonal: false},
 		},
 		{
 			name:       "zonal_new_file",
-			bucketType: gcs.BucketType{Zonal: true},
+			bucketType: gcs.BucketInfo{Zonal: true},
 		},
 		{
 			name:       "zonal_append",
-			bucketType: gcs.BucketType{Zonal: true},
+			bucketType: gcs.BucketInfo{Zonal: true},
 			obj:        &gcs.Object{Name: "testObject", Size: 0},
 		},
 		{
 			name:       "rcu_new_file_rapid_writes",
-			bucketType: gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyEnabled),
+			bucketType: gcs.BucketInfo{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyEnabled),
 		},
 		{
 			name:       "rcu_append_rapid_writes",
-			bucketType: gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyEnabled),
+			bucketType: gcs.BucketInfo{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyEnabled),
 			obj:        &gcs.Object{Name: "testObject", Size: 0},
 		},
 	}
@@ -356,25 +356,25 @@ func (testSuite *BufferedWriteTest) TestFlush_SizeMismatch_ReturnsError() {
 func (testSuite *BufferedWriteTest) TestSync_SizeMismatch_ReturnsError() {
 	testCases := []struct {
 		name       string
-		bucketType gcs.BucketType
+		bucketType gcs.BucketInfo
 		obj        *gcs.Object
 	}{
 		{
 			name:       "zonal_new_file",
-			bucketType: gcs.BucketType{Zonal: true},
+			bucketType: gcs.BucketInfo{Zonal: true},
 		},
 		{
 			name:       "zonal_append",
-			bucketType: gcs.BucketType{Zonal: true},
+			bucketType: gcs.BucketInfo{Zonal: true},
 			obj:        &gcs.Object{Name: "testObject", Size: 0},
 		},
 		{
 			name:       "rcu_new_file_rapid_writes",
-			bucketType: gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyEnabled),
+			bucketType: gcs.BucketInfo{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyEnabled),
 		},
 		{
 			name:       "rcu_append_rapid_writes",
-			bucketType: gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyEnabled),
+			bucketType: gcs.BucketInfo{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyEnabled),
 			obj:        &gcs.Object{Name: "testObject", Size: 0},
 		},
 	}
@@ -459,37 +459,37 @@ func (testSuite *BufferedWriteTest) TestSync5InProgressBlocks() {
 func (testSuite *BufferedWriteTest) TestSyncPartialBlockTableDriven() {
 	testCases := []struct {
 		name       string
-		bucketType gcs.BucketType
+		bucketType gcs.BucketInfo
 		numBlocks  float32
 	}{
 		{
 			name:       "multi_regional_bucket_2.5_blocks",
-			bucketType: gcs.BucketType{},
+			bucketType: gcs.BucketInfo{},
 			numBlocks:  2.5,
 		},
 		{
 			name:       "multi_regional_bucket_.5_blocks",
-			bucketType: gcs.BucketType{},
+			bucketType: gcs.BucketInfo{},
 			numBlocks:  .5,
 		},
 		{
 			name:       "zonal_bucket_2.5_blocks",
-			bucketType: gcs.BucketType{Zonal: true},
+			bucketType: gcs.BucketInfo{Zonal: true},
 			numBlocks:  2.5,
 		},
 		{
 			name:       "zonal_bucket_.5_blocks",
-			bucketType: gcs.BucketType{Zonal: true},
+			bucketType: gcs.BucketInfo{Zonal: true},
 			numBlocks:  .5,
 		},
 		{
 			name:       "rcu_bucket_rapid_writes_2.5_blocks",
-			bucketType: gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyEnabled),
+			bucketType: gcs.BucketInfo{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyEnabled),
 			numBlocks:  2.5,
 		},
 		{
 			name:       "rcu_bucket_rapid_writes_.5_blocks",
-			bucketType: gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyEnabled),
+			bucketType: gcs.BucketInfo{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyEnabled),
 			numBlocks:  .5,
 		},
 	}

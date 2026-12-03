@@ -61,7 +61,7 @@ func (d *dummyIOBucket) Name() string {
 }
 
 // BucketType returns the type of the bucket.
-func (d *dummyIOBucket) BucketType() gcs.BucketType {
+func (d *dummyIOBucket) BucketType() gcs.BucketInfo {
 	return d.wrapped.BucketType()
 }
 

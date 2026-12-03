@@ -39,26 +39,26 @@ const (
 	WriteStrategyParallel WriteStrategy = "parallel"
 )
 
-// BucketType represents bucket features.
-type BucketType struct {
+// BucketInfo represents bucket features and configuration derived at mount time.
+type BucketInfo struct {
 	Hierarchical       bool
 	Zonal              bool
 	RCU                bool
 	rapidWriteStrategy cfg.RapidWriteStrategy
 }
 
-func (bt BucketType) WithRapidWriteStrategy(strategy cfg.RapidWriteStrategy) BucketType {
+func (bt BucketInfo) WithRapidWriteStrategy(strategy cfg.RapidWriteStrategy) BucketInfo {
 	bt.rapidWriteStrategy = strategy
 	return bt
 }
 
-func (bt BucketType) IsRapid() bool {
+func (bt BucketInfo) IsRapid() bool {
 	return bt.Zonal || bt.RCU
 }
 
 // WriteStrategy determines the write strategy (Resumable, Appendable, or Parallel)
 // based on bucket type and write configuration.
-func (bt BucketType) WriteStrategy() WriteStrategy {
+func (bt BucketInfo) WriteStrategy() WriteStrategy {
 	if bt.Zonal {
 		return WriteStrategyAppendable
 	}
@@ -99,7 +99,7 @@ type Bucket interface {
 	Name() string
 
 	// Return Type of bucket.
-	BucketType() BucketType
+	BucketType() BucketInfo
 
 	// Create a reader for the contents of a particular generation of an object.
 	// On a nil error, the caller must arrange for the reader to be closed when

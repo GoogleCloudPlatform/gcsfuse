@@ -66,7 +66,7 @@ func newProductionLikeMetadataCacheFS(ctx context.Context, t *testing.T, opts me
 	clock := &timeutil.SimulatedClock{}
 	clock.SetTime(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
 	const bucketName = "test-bucket"
-	uncachedBucket := fake.NewFakeBucket(clock, bucketName, gcs.BucketType{Hierarchical: opts.hierarchical})
+	uncachedBucket := fake.NewFakeBucket(clock, bucketName, gcs.BucketInfo{Hierarchical: opts.hierarchical})
 	// Like the bucket manager, only put the stat cache in front of the bucket
 	// when the metadata cache is enabled.
 	bucket := uncachedBucket

@@ -44,7 +44,7 @@ type bucketHandle struct {
 	gcs.Bucket
 	bucket                   *storage.BucketHandle
 	bucketName               string
-	bucketType               *gcs.BucketType
+	bucketType               *gcs.BucketInfo
 	controlClient            StorageControlClient
 	billingProject           string
 	writeConfig              *cfg.WriteConfig
@@ -55,7 +55,7 @@ func (bh *bucketHandle) Name() string {
 	return bh.bucketName
 }
 
-func (bh *bucketHandle) BucketType() gcs.BucketType {
+func (bh *bucketHandle) BucketType() gcs.BucketInfo {
 	return *bh.bucketType
 }
 

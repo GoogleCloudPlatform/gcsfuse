@@ -375,7 +375,7 @@ func (m *mockBucket) Name() (o0 string) {
 	return
 }
 
-func (m *mockBucket) BucketType() (o0 gcs.BucketType) {
+func (m *mockBucket) BucketType() (o0 gcs.BucketInfo) {
 	// Get a file name and line number for the caller.
 	_, file, line, _ := runtime.Caller(1)
 
@@ -393,7 +393,7 @@ func (m *mockBucket) BucketType() (o0 gcs.BucketType) {
 
 	// o0 string
 	if retVals[0] != nil {
-		o0 = retVals[0].(gcs.BucketType)
+		o0 = retVals[0].(gcs.BucketInfo)
 	}
 
 	return

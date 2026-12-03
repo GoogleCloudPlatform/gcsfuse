@@ -131,7 +131,7 @@ func (b *debugBucket) Name() string {
 	return b.wrapped.Name()
 }
 
-func (b *debugBucket) BucketType() gcs.BucketType {
+func (b *debugBucket) BucketType() gcs.BucketInfo {
 	return b.wrapped.BucketType()
 }
 

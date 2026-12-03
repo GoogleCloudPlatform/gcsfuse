@@ -39,7 +39,7 @@ func setupLargeRead(ctx context.Context, t *testing.T, isZonal bool, enableKerne
 	if isZonal {
 		bucketName = "zonal-bucket"
 	}
-	bucket := fake.NewFakeBucket(timeutil.RealClock(), bucketName, gcs.BucketType{Zonal: isZonal, Hierarchical: false})
+	bucket := fake.NewFakeBucket(timeutil.RealClock(), bucketName, gcs.BucketInfo{Zonal: isZonal, Hierarchical: false})
 
 	serverCfg := &fs.ServerConfig{
 		NewConfig: &cfg.Config{
@@ -138,7 +138,7 @@ func TestNewFileSystem_FuseMaxRequestSizeKbNotSupportedForRapid(t *testing.T) {
 	// Arrange
 	ctx := context.Background()
 	bucketName := "zonal-bucket"
-	bucket := fake.NewFakeBucket(timeutil.RealClock(), bucketName, gcs.BucketType{Zonal: true, Hierarchical: false})
+	bucket := fake.NewFakeBucket(timeutil.RealClock(), bucketName, gcs.BucketInfo{Zonal: true, Hierarchical: false})
 	v := viper.New()
 	v.Set("file-system.fuse-max-request-size-kb", 16384)
 	serverCfg := &fs.ServerConfig{
@@ -171,7 +171,7 @@ func TestNewFileSystem_FuseMaxRequestSizeKbNotSetAllowedForRapid(t *testing.T) {
 	// Arrange
 	ctx := context.Background()
 	bucketName := "zonal-bucket"
-	bucket := fake.NewFakeBucket(timeutil.RealClock(), bucketName, gcs.BucketType{Zonal: true, Hierarchical: false})
+	bucket := fake.NewFakeBucket(timeutil.RealClock(), bucketName, gcs.BucketInfo{Zonal: true, Hierarchical: false})
 	serverCfg := &fs.ServerConfig{
 		NewConfig: &cfg.Config{
 			FileSystem: cfg.FileSystemConfig{

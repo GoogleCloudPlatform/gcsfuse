@@ -636,31 +636,31 @@ func (testSuite *BucketHandleTest) TestBucketHandle_CreateObjectChunkWriter() {
 func (testSuite *BucketHandleTest) TestBucketHandle_WriterAttributes() {
 	tests := []struct {
 		name                 string
-		bucketType           gcs.BucketType
+		bucketType           gcs.BucketInfo
 		finalizeFileForRapid bool
 		expectedAppend       bool
 	}{
 		{
 			name:                 "StandardBucket",
-			bucketType:           gcs.BucketType{},
+			bucketType:           gcs.BucketInfo{},
 			finalizeFileForRapid: true,
 			expectedAppend:       false,
 		},
 		{
 			name:                 "ZonalBucket",
-			bucketType:           gcs.BucketType{Zonal: true},
+			bucketType:           gcs.BucketInfo{Zonal: true},
 			finalizeFileForRapid: false,
 			expectedAppend:       true,
 		},
 		{
 			name:                 "RCUBucket_RapidEnabled",
-			bucketType:           gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyEnabled),
+			bucketType:           gcs.BucketInfo{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyEnabled),
 			finalizeFileForRapid: true,
 			expectedAppend:       true,
 		},
 		{
 			name:                 "RCUBucket_RapidDisabled",
-			bucketType:           gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyDisabled),
+			bucketType:           gcs.BucketInfo{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyDisabled),
 			finalizeFileForRapid: false,
 			expectedAppend:       false,
 		},
@@ -687,7 +687,7 @@ func (testSuite *BucketHandleTest) TestBucketHandle_StorageClassOverrides() {
 	// Define the bucket scenarios to test.
 	bucketScenarios := []struct {
 		name                        string
-		bucketType                  gcs.BucketType
+		bucketType                  gcs.BucketInfo
 		rapidWrite                  cfg.RapidWriteStrategy
 		initialStorageClass         string
 		expectedWriterStorageClass  string
@@ -696,7 +696,7 @@ func (testSuite *BucketHandleTest) TestBucketHandle_StorageClassOverrides() {
 	}{
 		{
 			name:                        "StandardBucket",
-			bucketType:                  gcs.BucketType{RCU: false},
+			bucketType:                  gcs.BucketInfo{RCU: false},
 			initialStorageClass:         "",
 			expectedWriterStorageClass:  "",
 			expectedCreatedStorageClass: "STANDARD",
@@ -704,7 +704,7 @@ func (testSuite *BucketHandleTest) TestBucketHandle_StorageClassOverrides() {
 		},
 		{
 			name:                        "StandardBucket_InheritsStorageClass",
-			bucketType:                  gcs.BucketType{RCU: false},
+			bucketType:                  gcs.BucketInfo{RCU: false},
 			initialStorageClass:         "COLDLINE",
 			expectedWriterStorageClass:  "COLDLINE",
 			expectedCreatedStorageClass: "COLDLINE",
@@ -712,14 +712,14 @@ func (testSuite *BucketHandleTest) TestBucketHandle_StorageClassOverrides() {
 		},
 		{
 			name:                       "ZonalBucket",
-			bucketType:                 gcs.BucketType{Zonal: true},
+			bucketType:                 gcs.BucketInfo{Zonal: true},
 			initialStorageClass:        "",
 			expectedWriterStorageClass: "",    // Zonal buckets do not use the RAPID storage class.
 			canTestCreateObject:        false, // Fails on HTTP append.
 		},
 		{
 			name:                       "RCUBucket_RapidEnabled",
-			bucketType:                 gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyEnabled),
+			bucketType:                 gcs.BucketInfo{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyEnabled),
 			rapidWrite:                 cfg.RapidWriteStrategyEnabled,
 			initialStorageClass:        "STANDARD", // Simulate inheriting from standard source
 			expectedWriterStorageClass: storageClassRapid,
@@ -727,7 +727,7 @@ func (testSuite *BucketHandleTest) TestBucketHandle_StorageClassOverrides() {
 		},
 		{
 			name:                        "RCUBucket_RapidDisabled",
-			bucketType:                  gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyDisabled),
+			bucketType:                  gcs.BucketInfo{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyDisabled),
 			rapidWrite:                  cfg.RapidWriteStrategyDisabled,
 			initialStorageClass:         storageClassRapid, // Simulate inheriting from rapid source
 			expectedWriterStorageClass:  "",
@@ -1709,7 +1709,7 @@ func (testSuite *BucketHandleTest) TestBucketTypeForHierarchicalNameSpaceTrue() 
 
 	testSuite.bucketHandle.BucketType()
 
-	assert.Equal(testSuite.T(), &gcs.BucketType{Hierarchical: true}, testSuite.bucketHandle.bucketType, "Expected Hierarchical bucket type")
+	assert.Equal(testSuite.T(), &gcs.BucketInfo{Hierarchical: true}, testSuite.bucketHandle.bucketType, "Expected Hierarchical bucket type")
 }
 
 func (testSuite *BucketHandleTest) TestBucketTypeForZonalLocationType() {
@@ -1719,7 +1719,7 @@ func (testSuite *BucketHandleTest) TestBucketTypeForZonalLocationType() {
 
 	testSuite.bucketHandle.BucketType()
 
-	assert.Equal(testSuite.T(), &gcs.BucketType{Zonal: true}, testSuite.bucketHandle.bucketType, "Expected Zonal bucket type")
+	assert.Equal(testSuite.T(), &gcs.BucketInfo{Zonal: true}, testSuite.bucketHandle.bucketType, "Expected Zonal bucket type")
 }
 
 func (testSuite *BucketHandleTest) TestBucketTypeForZonalLocationTypeAndHierarchicalNameSpaceTrue() {
@@ -1730,7 +1730,7 @@ func (testSuite *BucketHandleTest) TestBucketTypeForZonalLocationTypeAndHierarch
 
 	testSuite.bucketHandle.BucketType()
 
-	assert.Equal(testSuite.T(), &gcs.BucketType{Hierarchical: true, Zonal: true}, testSuite.bucketHandle.bucketType, "Expected Zonal bucket type")
+	assert.Equal(testSuite.T(), &gcs.BucketInfo{Hierarchical: true, Zonal: true}, testSuite.bucketHandle.bucketType, "Expected Zonal bucket type")
 }
 
 func (testSuite *BucketHandleTest) TestBucketTypeForHierarchicalNameSpaceFalse() {
@@ -1740,7 +1740,7 @@ func (testSuite *BucketHandleTest) TestBucketTypeForHierarchicalNameSpaceFalse()
 
 	testSuite.bucketHandle.BucketType()
 
-	assert.Equal(testSuite.T(), &gcs.BucketType{}, testSuite.bucketHandle.bucketType, "Expected default bucket type")
+	assert.Equal(testSuite.T(), &gcs.BucketInfo{}, testSuite.bucketHandle.bucketType, "Expected default bucket type")
 }
 
 func (testSuite *BucketHandleTest) TestBucketHandleWithError() {
@@ -1780,7 +1780,7 @@ func (testSuite *BucketHandleTest) TestBucketTypeWithHierarchicalNamespaceIsNil(
 
 	testSuite.bucketHandle.BucketType()
 
-	assert.Equal(testSuite.T(), &gcs.BucketType{}, testSuite.bucketHandle.bucketType, "Expected default bucket type")
+	assert.Equal(testSuite.T(), &gcs.BucketInfo{}, testSuite.bucketHandle.bucketType, "Expected default bucket type")
 }
 
 func (testSuite *BucketHandleTest) TestDefaultBucketTypeWithControlClientNil() {
@@ -1790,7 +1790,7 @@ func (testSuite *BucketHandleTest) TestDefaultBucketTypeWithControlClientNil() {
 
 	testSuite.bucketHandle.BucketType()
 
-	assert.Equal(testSuite.T(), &gcs.BucketType{}, testSuite.bucketHandle.bucketType, "Expected default bucket type")
+	assert.Equal(testSuite.T(), &gcs.BucketInfo{}, testSuite.bucketHandle.bucketType, "Expected default bucket type")
 }
 
 func (testSuite *BucketHandleTest) TestDeleteFolderWhenFolderExitForHierarchicalBucket() {
@@ -1802,7 +1802,7 @@ func (testSuite *BucketHandleTest) TestDeleteFolderWhenFolderExitForHierarchical
 	testSuite.mockClient.On("DeleteFolder", ctx, mock.MatchedBy(func(req *controlpb.DeleteFolderRequest) bool {
 		return req.Name == deleteFolderReq.Name
 	}), mock.Anything).Return(nil)
-	testSuite.bucketHandle.bucketType = &gcs.BucketType{Hierarchical: true}
+	testSuite.bucketHandle.bucketType = &gcs.BucketInfo{Hierarchical: true}
 
 	err := testSuite.bucketHandle.DeleteFolder(ctx, TestFolderName)
 
@@ -1819,7 +1819,7 @@ func (testSuite *BucketHandleTest) TestDeleteFolderWhenFolderNotExistForHierarch
 	testSuite.mockClient.On("DeleteFolder", mock.Anything, mock.MatchedBy(func(req *controlpb.DeleteFolderRequest) bool {
 		return req.Name == deleteFolderReq.Name
 	}), mock.Anything).Return(errors.New("mock error"))
-	testSuite.bucketHandle.bucketType = &gcs.BucketType{Hierarchical: true}
+	testSuite.bucketHandle.bucketType = &gcs.BucketInfo{Hierarchical: true}
 
 	err := testSuite.bucketHandle.DeleteFolder(ctx, missingFolderName)
 
@@ -1840,7 +1840,7 @@ func (testSuite *BucketHandleTest) TestGetFolderWhenFolderExistsForHierarchicalB
 	testSuite.mockClient.On("GetFolder", ctx, mock.MatchedBy(func(req *controlpb.GetFolderRequest) bool {
 		return req.Name == getFolderReq.Name
 	}), mock.Anything).Return(&mockFolder, nil)
-	testSuite.bucketHandle.bucketType = &gcs.BucketType{Hierarchical: true}
+	testSuite.bucketHandle.bucketType = &gcs.BucketInfo{Hierarchical: true}
 
 	result, err := testSuite.bucketHandle.GetFolder(ctx, &gcs.GetFolderRequest{Name: TestFolderName})
 
@@ -1859,7 +1859,7 @@ func (testSuite *BucketHandleTest) TestGetFolderWhenFolderDoesNotExistsForHierar
 	testSuite.mockClient.On("GetFolder", ctx, mock.MatchedBy(func(req *controlpb.GetFolderRequest) bool {
 		return req.Name == getFolderReq.Name
 	}), mock.Anything).Return(nil, status.Error(codes.NotFound, "folder not found"))
-	testSuite.bucketHandle.bucketType = &gcs.BucketType{Hierarchical: true}
+	testSuite.bucketHandle.bucketType = &gcs.BucketInfo{Hierarchical: true}
 
 	result, err := testSuite.bucketHandle.GetFolder(ctx, &gcs.GetFolderRequest{Name: missingFolderName})
 
@@ -1877,7 +1877,7 @@ func (testSuite *BucketHandleTest) TestRenameFolderWithError() {
 	testSuite.mockClient.On("RenameFolder", mock.Anything, mock.MatchedBy(func(req *controlpb.RenameFolderRequest) bool {
 		return req.Name == renameFolderReq.Name && req.DestinationFolderId == renameFolderReq.DestinationFolderId
 	}), mock.Anything).Return(nil, errors.New("mock error"))
-	testSuite.bucketHandle.bucketType = &gcs.BucketType{Hierarchical: true}
+	testSuite.bucketHandle.bucketType = &gcs.BucketInfo{Hierarchical: true}
 
 	_, err := testSuite.bucketHandle.RenameFolder(ctx, TestFolderName, TestRenameFolder)
 
@@ -1893,7 +1893,7 @@ func (testSuite *BucketHandleTest) TestCreateFolderWithError() {
 	testSuite.mockClient.On("CreateFolder", context.Background(), mock.MatchedBy(func(req *controlpb.CreateFolderRequest) bool {
 		return req.Parent == createFolderReq.Parent && req.FolderId == createFolderReq.FolderId
 	}), mock.Anything).Return(nil, errors.New("mock error"))
-	testSuite.bucketHandle.bucketType = &gcs.BucketType{Hierarchical: true}
+	testSuite.bucketHandle.bucketType = &gcs.BucketInfo{Hierarchical: true}
 
 	folder, err := testSuite.bucketHandle.CreateFolder(context.Background(), TestFolderName)
 
@@ -1913,7 +1913,7 @@ func (testSuite *BucketHandleTest) TestCreateFolderWithGivenName() {
 	testSuite.mockClient.On("CreateFolder", context.Background(), mock.MatchedBy(func(req *controlpb.CreateFolderRequest) bool {
 		return req.Parent == createFolderReq.Parent && req.FolderId == createFolderReq.FolderId
 	}), mock.Anything).Return(&mockFolder, nil)
-	testSuite.bucketHandle.bucketType = &gcs.BucketType{Hierarchical: true}
+	testSuite.bucketHandle.bucketType = &gcs.BucketInfo{Hierarchical: true}
 
 	folder, err := testSuite.bucketHandle.CreateFolder(context.Background(), TestFolderName)
 
