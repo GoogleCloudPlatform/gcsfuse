@@ -39,7 +39,7 @@ const (
 	WriteStrategyParallel WriteStrategy = "parallel"
 )
 
-// BucketInfo represents bucket features and configuration derived at mount time.
+// BucketInfo represents bucket features and configuration.
 type BucketInfo struct {
 	Hierarchical       bool
 	Zonal              bool
