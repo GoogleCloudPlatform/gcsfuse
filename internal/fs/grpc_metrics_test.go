@@ -517,6 +517,12 @@ func setupGRPCMetricsFixture(ctx context.Context, t *testing.T, opts grpcMetrics
 	if opts.failAuthTokenRefresh {
 		maxRetryAttempts = 1
 	}
+	writeConfig := cfg.WriteConfig{
+		EnableStreamingWrites: opts.enableStreamingWrites,
+		BlockSizeMb:           1,
+		MaxBlocksPerFile:      10,
+		GlobalMaxBlocks:       4,
+	}
 	clientConfig := storageutil.StorageClientConfig{
 		ClientProtocol:    cfg.GRPC,
 		CustomEndpoint:    lis.Addr().String(),
@@ -528,7 +534,7 @@ func setupGRPCMetricsFixture(ctx context.Context, t *testing.T, opts grpcMetrics
 		RetryMultiplier:   2,
 		MaxRetrySleep:     5 * time.Millisecond,
 		MetricHandle:      mh,
-		WriteConfig:       &cfg.WriteConfig{},
+		WriteConfig:       &writeConfig,
 	}
 	if opts.useTLSAndAuth {
 		clientConfig.KeyFile = writeFakeServiceAccountKeyFile(t, "http://"+metadataAddr+"/token")
@@ -569,12 +575,7 @@ func setupGRPCMetricsFixture(ctx context.Context, t *testing.T, opts grpcMetrics
 	server, err := fs.NewFileSystem(ctx, &fs.ServerConfig{
 		SequentialReadSizeMb: 200,
 		NewConfig: &cfg.Config{
-			Write: cfg.WriteConfig{
-				EnableStreamingWrites: opts.enableStreamingWrites,
-				BlockSizeMb:           1,
-				MaxBlocksPerFile:      10,
-				GlobalMaxBlocks:       4,
-			},
+			Write: writeConfig,
 			Read: cfg.ReadConfig{
 				BlockSizeMb:        1,
 				MaxBlocksPerHandle: 10,
