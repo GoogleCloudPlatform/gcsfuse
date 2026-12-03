@@ -154,18 +154,18 @@ flowchart TD
 - **HTTP with mTLS** (`cfg.HTTPMtls`): Delegates connection creation to the Go SDK (enabling mTLS). Uses HTTP/2 by default, falling back to HTTP/1.1 if the server doesn't support it
 
 **Configuration Options:**
-- `MaxConnsPerHost`: The max number of TCP connections allowed per host. This is effective when client-protocol is set to 'http1'. A value of 0 indicates no limit on TCP connections (limited by the machine specifications). (Default: 0)
-- `MaxIdleConnsPerHost`: The number of maximum idle connections allowed per host. (Default: 100)
-- `HttpClientTimeout`: The time duration that http client will wait to get response from the server. A value of 0 indicates no timeout. (Default: 0s)
+- `MaxConnsPerHost`: The maximum number of TCP connections allowed per host. This is effective when `--client-protocol` is set to `http1`. A value of 0 indicates no limit on TCP connections (limited by the machine specifications). (Default: 0)
+- `MaxIdleConnsPerHost`: The maximum number of idle connections allowed per host. (Default: 100)
+- `HttpClientTimeout`: The time duration that the HTTP client will wait to get a response from the server. A value of 0 indicates no timeout. (Default: 0s)
 - `ExperimentalEnableJsonRead`: By default, GCSFuse uses the GCS XML API to read objects. When this flag is specified, GCSFuse uses the GCS JSON API instead. (Default: false)
-- `ReadStallRetryConfig`: To turn on/off retries for stalled read requests. This is based on a timeout that changes depending on how long similar requests took in the past (see [Read Stall Retry Configuration](retries.md#read-stall-retry-configuration)). (Default: true)
+- `ReadStallRetryConfig`: Enables or disables retries for stalled read requests. This is based on a timeout that changes depending on how long similar requests took in the past (see [Read Stall Retry Configuration](retries.md#read-stall-retry-configuration)). (Default: true)
 
 ### 2. gRPC Storage Client (Standard)
 
 **Purpose:** Storage operations using gRPC protocol for better performance and features.
 
 **Configuration Options:**
-- `GrpcConnPoolSize`: The number of gRPC channel in grpc client. (Default: 1)
+- `GrpcConnPoolSize`: The number of gRPC channels in the gRPC client. (Default: 1)
 - `EnableGrpcMetrics`: Enables support for gRPC metrics. (Default: true)
 - `ReadStallRetryConfig`: Same option as for the HTTP storage clients. (Default: true)
 
