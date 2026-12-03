@@ -2101,66 +2101,125 @@ func (t *FileTest) TestRegisterFileHandle() {
 	}
 }
 
+type failingWriteTempFile struct {
+	gcsx.TempFile
+	writeErr error
+}
+
+func (f *failingWriteTempFile) WriteAt(p []byte, off int64) (int, error) {
+	if f.writeErr != nil {
+		return 0, f.writeErr
+	}
+	return f.TempFile.WriteAt(p, off)
+}
+
 func (t *FileTest) TestDeRegisterFileHandle() {
 	tbl := []struct {
-		name             string
-		readonly         bool
-		currentVal       int32
-		expectedVal      int32
-		hasContent       bool
-		localFileCache   bool
-		expectContentNil bool
+		name              string
+		readonly          bool
+		currentVal        int32
+		expectedVal       int32
+		hasContent        bool
+		localFileCache    bool
+		isLocal           bool
+		stagedWriteFailed bool
+		unlinked          bool
+		expectContentNil  bool
+		expectUnlinked    bool
 	}{
 		{
-			name:             "ReadOnlyHandle",
-			readonly:         true,
-			currentVal:       10,
-			expectedVal:      10,
-			hasContent:       true,
-			localFileCache:   false,
-			expectContentNil: false,
+			name:              "ReadOnlyHandle",
+			readonly:          true,
+			currentVal:        10,
+			expectedVal:       10,
+			hasContent:        true,
+			stagedWriteFailed: true,
+			expectContentNil:  false,
+			expectUnlinked:    false,
 		},
 		{
-			name:             "NonZeroCurrentValueForWriteHandle",
-			readonly:         false,
-			currentVal:       10,
-			expectedVal:      9,
-			hasContent:       true,
-			localFileCache:   false,
-			expectContentNil: false,
+			name:              "NonZeroCurrentValueForWriteHandle",
+			readonly:          false,
+			currentVal:        10,
+			expectedVal:       9,
+			hasContent:        true,
+			stagedWriteFailed: true,
+			expectContentNil:  false,
+			expectUnlinked:    false,
 		},
 		{
-			name:             "LastWriteHandleToDeregister_DestroysContent",
+			name:              "LastWriteHandle_NoErrorAndNotUnlinked_PreservesContent",
+			readonly:          false,
+			currentVal:        1,
+			expectedVal:       0,
+			hasContent:        true,
+			stagedWriteFailed: false,
+			unlinked:          false,
+			expectContentNil:  false,
+			expectUnlinked:    false,
+		},
+		{
+			name:              "LastWriteHandle_StagedWriteFailed_DestroysContent",
+			readonly:          false,
+			currentVal:        1,
+			expectedVal:       0,
+			hasContent:        true,
+			stagedWriteFailed: true,
+			expectContentNil:  true,
+			expectUnlinked:    false,
+		},
+		{
+			name:              "LastWriteHandle_StagedWriteFailed_LocalFile_DestroysContentAndUnlinks",
+			readonly:          false,
+			currentVal:        1,
+			expectedVal:       0,
+			hasContent:        true,
+			isLocal:           true,
+			stagedWriteFailed: true,
+			expectContentNil:  true,
+			expectUnlinked:    true,
+		},
+		{
+			name:             "LastWriteHandle_Unlinked_DestroysContent",
 			readonly:         false,
 			currentVal:       1,
 			expectedVal:      0,
 			hasContent:       true,
-			localFileCache:   false,
+			unlinked:         true,
 			expectContentNil: true,
+			expectUnlinked:   true,
 		},
 		{
-			name:             "LastWriteHandleToDeregister_LocalFileCache_PreservesContent",
-			readonly:         false,
-			currentVal:       1,
-			expectedVal:      0,
-			hasContent:       true,
-			localFileCache:   true,
-			expectContentNil: false,
+			name:              "LastWriteHandle_LocalFileCache_PreservesContent",
+			readonly:          false,
+			currentVal:        1,
+			expectedVal:       0,
+			hasContent:        true,
+			localFileCache:    true,
+			stagedWriteFailed: true,
+			expectContentNil:  false,
+			expectUnlinked:    false,
 		},
 		{
-			name:             "LastWriteHandleToDeregister_NoContent",
-			readonly:         false,
-			currentVal:       1,
-			expectedVal:      0,
-			hasContent:       false,
-			localFileCache:   false,
-			expectContentNil: true,
+			name:              "LastWriteHandle_NoContent",
+			readonly:          false,
+			currentVal:        1,
+			expectedVal:       0,
+			hasContent:        false,
+			stagedWriteFailed: true,
+			expectContentNil:  true,
+			expectUnlinked:    false,
 		},
 	}
 	for _, tc := range tbl {
 		t.Run(tc.name, func() {
+			if tc.isLocal {
+				t.createInodeWithLocalParam(fileName, true)
+			}
 			t.in.writeHandleCount = tc.currentVal
 			t.in.localFileCache = tc.localFileCache
+			t.in.stagedWriteFailed = tc.stagedWriteFailed
+			t.in.unlinked = tc.unlinked
 			if tc.hasContent {
 				err := t.in.CreateEmptyTempFile(t.ctx)
 				require.NoError(t.T(), err)
@@ -2172,10 +2231,14 @@ func (t *FileTest) TestDeRegisterFileHandle() {
 			t.in.DeRegisterFileHandle(t.ctx, tc.readonly)
 
 			assert.Equal(t.T(), tc.expectedVal, t.in.writeHandleCount)
+			assert.Equal(t.T(), tc.expectUnlinked, t.in.IsUnlinked())
 			if tc.expectContentNil {
 				assert.Nil(t.T(), t.in.content)
 			} else {
 				assert.NotNil(t.T(), t.in.content)
+			}
+			if tc.expectedVal == 0 {
+				assert.False(t.T(), t.in.stagedWriteFailed)
 			}
 		})
 	}
@@ -2185,26 +2248,25 @@ func (t *FileTest) TestTempFileCleanup_StreamingWritesEnabled_RandomWriteFallbac
 	t.createInodeWithEmptyObject()
 	t.writeCtx.Config = &cfg.Config{Write: *getWriteConfig()}
 	t.createStreamingWriteHandler(true, WriteMode)
-	// Step 1: Open write handle.
+	// Step 1: Open write handle and perform sequential write (handled by streamingWriteHandler).
 	t.in.RegisterFileHandle(false)
-	require.Equal(t.T(), int32(1), t.in.writeHandleCount)
-	// Step 2: Perform sequential write (handled by streamingWriteHandler).
 	gcsSynced, err := t.in.Write(t.ctx, []byte("hello"), 0, WriteMode, t.writeCtx)
 	require.NoError(t.T(), err)
 	require.False(t.T(), gcsSynced)
 	require.NotNil(t.T(), t.in.streamingWriteHandler)
-	require.Nil(t.T(), t.in.content)
-	// Step 3: Perform out-of-order/random write at offset 1024 (triggers fallback to temp file).
+	// Step 2: Out-of-order write falls back to temp file, then a write error occurs (e.g. ENOSPC).
 	gcsSynced, err = t.in.Write(t.ctx, []byte("world"), 1024, WriteMode, t.writeCtx)
 	require.NoError(t.T(), err)
 	require.True(t.T(), gcsSynced)
-	require.Nil(t.T(), t.in.streamingWriteHandler)
-	require.NotNil(t.T(), t.in.content) // Temp file on disk is active
+	require.NotNil(t.T(), t.in.content)
+	t.in.content = &failingWriteTempFile{TempFile: t.in.content, writeErr: errors.New("no space left on device")}
+	_, err = t.in.Write(t.ctx, []byte("more"), 2048, WriteMode, t.writeCtx)
+	require.Error(t.T(), err)
 
-	// Step 4: Application closes write handle without a successful flush (e.g. error on close or skipped flush).
-	t.in.DeRegisterFileHandle(false)
+	// Step 3: Close write handle without flush.
+	t.in.DeRegisterFileHandle(t.ctx, false)
 
-	// Step 5: Verify all resources (both streamingWriteHandler and temp file on disk) are destroyed immediately.
+	// Step 4: Verify temp file is destroyed immediately.
 	assert.Equal(t.T(), int32(0), t.in.writeHandleCount)
 	assert.Nil(t.T(), t.in.streamingWriteHandler)
 	assert.Nil(t.T(), t.in.content)
@@ -2214,50 +2276,61 @@ func (t *FileTest) TestTempFileCleanup_StreamingWritesDisabled_StagedWrites() {
 	t.createInodeWithEmptyObject()
 	// Disable streaming writes (pure staged writes / writeback cache mode).
 	t.writeCtx.Config = &cfg.Config{Write: cfg.WriteConfig{EnableStreamingWrites: false}}
-	// Step 1: Open write handle.
+	// Step 1: Open write handle and stage data to local temp file.
 	t.in.RegisterFileHandle(false)
-	require.Equal(t.T(), int32(1), t.in.writeHandleCount)
-	// Step 2: Perform random/staged write (goes directly to local temp file).
 	gcsSynced, err := t.in.Write(t.ctx, []byte("staged data"), 0, WriteMode, t.writeCtx)
 	require.NoError(t.T(), err)
 	require.False(t.T(), gcsSynced)
-	require.Nil(t.T(), t.in.streamingWriteHandler)
-	require.NotNil(t.T(), t.in.content) // Local disk temp file is holding space
-	// Step 3: Perform second write at offset 4096.
-	gcsSynced, err = t.in.Write(t.ctx, []byte("random chunk"), 4096, WriteMode, t.writeCtx)
-	require.NoError(t.T(), err)
-	require.False(t.T(), gcsSynced)
 	require.NotNil(t.T(), t.in.content)
+	// Step 2: Inject a write error (simulating ENOSPC where kernel skips FUSE_FLUSH).
+	t.in.content = &failingWriteTempFile{TempFile: t.in.content, writeErr: errors.New("no space left on device")}
+	_, err = t.in.Write(t.ctx, []byte("random chunk"), 4096, WriteMode, t.writeCtx)
+	require.Error(t.T(), err)
 
-	// Step 4: Write/flush fails and application closes the handle.
-	t.in.DeRegisterFileHandle(false)
+	// Step 3: Close handle without flush.
+	t.in.DeRegisterFileHandle(t.ctx, false)
 
-	// Step 5: Verify temp file on disk is immediately destroyed, reclaiming disk blocks.
+	// Step 4: Verify temp file is immediately destroyed.
+	assert.Equal(t.T(), int32(0), t.in.writeHandleCount)
+	assert.Nil(t.T(), t.in.content)
+}
+
+func (t *FileTest) TestTempFileCleanup_NormalFlushThenRelease() {
+	t.createInodeWithEmptyObject()
+	t.writeCtx.Config = &cfg.Config{Write: cfg.WriteConfig{EnableStreamingWrites: false}}
+	t.in.RegisterFileHandle(false)
+	_, err := t.in.Write(t.ctx, []byte("staged data"), 0, WriteMode, t.writeCtx)
+	require.NoError(t.T(), err)
+	err = t.in.Flush(t.ctx, t.writeCtx)
+	require.NoError(t.T(), err)
+	require.Nil(t.T(), t.in.content)
+
+	t.in.DeRegisterFileHandle(t.ctx, false)
+
 	assert.Equal(t.T(), int32(0), t.in.writeHandleCount)
 	assert.Nil(t.T(), t.in.content)
 }
 
 func (t *FileTest) TestTempFileCleanup_MultipleWriteHandles() {
 	t.createInodeWithEmptyObject()
-	t.writeCtx.Config = &cfg.Config{Write: *getWriteConfig()}
-	t.createStreamingWriteHandler(true, WriteMode)
-	// Step 1: Open two write handles (concurrent writers on same inode).
+	t.writeCtx.Config = &cfg.Config{Write: cfg.WriteConfig{EnableStreamingWrites: false}}
+	// Step 1: Open two write handles, stage data, and inject a write error.
 	t.in.RegisterFileHandle(false)
 	t.in.RegisterFileHandle(false)
-	require.Equal(t.T(), int32(2), t.in.writeHandleCount)
-	// Step 2: Trigger fallback to temp file via out-of-order write.
 	_, err := t.in.Write(t.ctx, []byte("random"), 500, WriteMode, t.writeCtx)
 	require.NoError(t.T(), err)
-	require.NotNil(t.T(), t.in.content)
-	// Step 3: First writer closes its handle; temp file must NOT be destroyed yet because second writer is still active.
-	t.in.DeRegisterFileHandle(false)
+	t.in.content = &failingWriteTempFile{TempFile: t.in.content, writeErr: errors.New("no space left on device")}
+	_, err = t.in.Write(t.ctx, []byte("fail"), 1024, WriteMode, t.writeCtx)
+	require.Error(t.T(), err)
+	// Step 2: First writer closes; temp file stays alive while second writer is still open.
+	t.in.DeRegisterFileHandle(t.ctx, false)
 	require.Equal(t.T(), int32(1), t.in.writeHandleCount)
 	require.NotNil(t.T(), t.in.content)
 
-	// Step 4: Second writer closes its handle.
-	t.in.DeRegisterFileHandle(false)
+	// Step 3: Second writer closes.
+	t.in.DeRegisterFileHandle(t.ctx, false)
 
-	// Now temp file is cleanly destroyed.
+	// Temp file is destroyed on last write handle release.
 	assert.Equal(t.T(), int32(0), t.in.writeHandleCount)
 	assert.Nil(t.T(), t.in.content)
 }

@@ -3268,8 +3268,20 @@ func (fs *fileSystem) ReleaseFileHandle(
 
 	// Destroy the handle.
 	fileHandle.Lock()
-	defer fileHandle.Unlock()
 	fileHandle.Destroy(ctx)
+	fileHandle.Unlock()
+
+	in := fileHandle.Inode()
+	in.Lock()
+	isUnlinkedLocal := in.IsLocal() && in.IsUnlinked()
+	in.Unlock()
+	if isUnlinkedLocal {
+		fs.mu.Lock()
+		if fs.localFileInodes[in.Name()] == in {
+			delete(fs.localFileInodes, in.Name())
+		}
+		fs.mu.Unlock()
+	}
 
 	return
 }
