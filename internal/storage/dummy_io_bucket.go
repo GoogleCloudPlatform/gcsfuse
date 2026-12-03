@@ -129,6 +129,14 @@ func (d *dummyIOBucket) FinalizeUpload(
 	return d.wrapped.FinalizeUpload(ctx, writer)
 }
 
+// AbortUpload cancels an in-progress parallel upload, releases its buffers,
+// and aborts the upload session on GCS so uploaded parts are discarded.
+func (d *dummyIOBucket) AbortUpload(
+	ctx context.Context,
+	writer gcs.Writer) error {
+	return d.wrapped.AbortUpload(ctx, writer)
+}
+
 // FlushPendingWrites flushes pending data in the writer buffer for zonal buckets.
 // TODO: Add custom logic for Write path if needed
 func (d *dummyIOBucket) FlushPendingWrites(

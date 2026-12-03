@@ -85,6 +85,9 @@ type Writer interface {
 	Flush() (int64, error)
 	ObjectName() string
 	Attrs() *storage.ObjectAttrs
+	// Abort cancels an in-progress parallel upload, releases its buffers, and
+	// aborts the upload session on GCS so uploaded parts are discarded.
+	Abort() error
 }
 
 // Bucket represents a GCS bucket, pre-bound with a bucket name and necessary
@@ -157,6 +160,10 @@ type Bucket interface {
 	// FinalizeUpload closes the storage.Writer which completes the write
 	// operation and creates an object on GCS.
 	FinalizeUpload(ctx context.Context, writer Writer) (*MinObject, error)
+
+	// AbortUpload cancels an in-progress parallel upload, releases its buffers,
+	// and aborts the upload session on GCS so uploaded parts are discarded.
+	AbortUpload(ctx context.Context, writer Writer) error
 
 	// FlushPendingWrites is used for zonal buckets to flush any pending data in
 	// the writer buffer. The object is not finalized and can be appended further.
