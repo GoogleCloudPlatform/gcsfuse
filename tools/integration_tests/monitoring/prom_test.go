@@ -22,6 +22,7 @@ import (
 
 	"github.com/googlecloudplatform/gcsfuse/v4/tools/integration_tests/util/setup"
 	"github.com/pkg/xattr"
+	promclient "github.com/prometheus/client_model/go"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 )
@@ -86,6 +87,31 @@ func (p *PromTest) TestReadMetrics() {
 	assertNonZeroCountMetric(p.T(), "gcs_reader_count", "io_method", "closed", prometheusPort)
 	assertNonZeroCountMetric(p.T(), "gcs_download_bytes_count", "", "", prometheusPort)
 	assertNonZeroHistogramMetric(p.T(), "gcs_request_latencies", "gcs_method", "NewReader", prometheusPort)
+	waitForHistogramSamples(p.T(), "read_block_sizes", 1, prometheusPort)
+}
+
+func (p *PromTest) TestMetadataCacheMetrics() {
+	prometheusPort := p.prometheusPort
+	_, err := os.Stat(path.Join(testEnv.testDirPath, "hello.txt"))
+
+	require.NoError(p.T(), err)
+	// The first lookup of a new object misses the metadata cache, fetches the
+	// object from GCS and inserts a positive entry into the cache.
+	waitForNonZeroMetric(p.T(), "metadata_cache_read_count", promclient.MetricType_COUNTER, "cache_hit", "false", prometheusPort)
+	waitForNonZeroMetric(p.T(), "metadata_cache_size", promclient.MetricType_GAUGE, "entry_status", "positive", prometheusPort)
+}
+
+func (p *PromTest) TestStreamingWriteFallbackMetrics() {
+	prometheusPort := p.prometheusPort
+	// Streaming writes only support new or empty files, so writing to the
+	// existing non-empty hello.txt falls back to staged writes.
+	f, err := os.OpenFile(path.Join(testEnv.testDirPath, "hello.txt"), os.O_RDWR, 0)
+	require.NoError(p.T(), err)
+	_, err = f.WriteAt([]byte("gcsfuse"), 0)
+	require.NoError(p.T(), err)
+	require.NoError(p.T(), f.Close())
+
+	waitForNonZeroMetric(p.T(), "fs_streaming_write_fallback_count", promclient.MetricType_COUNTER, "write_fallback_reason", "existing_file", prometheusPort)
 }
 
 func TestPromOTELSuite(t *testing.T) {

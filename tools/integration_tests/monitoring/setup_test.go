@@ -192,6 +192,35 @@ func waitForHistogramSamples(t *testing.T, metricName string, minSamples uint64,
 	})
 }
 
+// waitForNonZeroMetric waits until metricName of the given type has a series
+// with labelName=labelValue and a value > 0, failing the test if that does not
+// happen within metricsTimeout. Counters and gauges are supported.
+func waitForNonZeroMetric(t *testing.T, metricName string, metricType promclient.MetricType, labelName, labelValue string, prometheusPort int) {
+	t.Helper()
+	operations.RetryUntil(testEnv.ctx, t, metricsPollInterval, metricsTimeout, func() (struct{}, error) {
+		mf, err := parsePromFormat(t, prometheusPort)
+		if err != nil {
+			return struct{}{}, err
+		}
+		family, ok := mf[metricName]
+		if !ok || family.GetType() != metricType {
+			return struct{}{}, fmt.Errorf("metric %s of type %v not exported yet", metricName, metricType)
+		}
+		for _, m := range family.GetMetric() {
+			value := m.GetCounter().GetValue()
+			if metricType == promclient.MetricType_GAUGE {
+				value = m.GetGauge().GetValue()
+			}
+			for _, l := range m.GetLabel() {
+				if l.GetName() == labelName && l.GetValue() == labelValue && value > 0 {
+					return struct{}{}, nil
+				}
+			}
+		}
+		return struct{}{}, fmt.Errorf("metric %s with label %s=%s not found or zero", metricName, labelName, labelValue)
+	})
+}
+
 // cumulativeBucketCount returns the number of samples <= upperBound, i.e. the
 // cumulative count of the bucket with exactly that upper bound.
 func cumulativeBucketCount(t *testing.T, hist *promclient.Histogram, upperBound float64) uint64 {
