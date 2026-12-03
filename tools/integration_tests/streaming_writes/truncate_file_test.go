@@ -187,3 +187,22 @@ func (t *StreamingWritesSuite) TestTruncateDownAndDeleteFile() {
 	require.NoError(t.T(), err)
 	ValidateObjectNotFoundErrOnGCS(testEnv.ctx, testEnv.storageClient, testDirName, t.fileName, t.T())
 }
+
+func (t *StreamingWritesSuite) TestUnlinkFollowedByTruncateDownDoesNotCreateObject() {
+	// Write less than 1 block so the GCS writer is not yet created for regional buckets.
+	operations.WriteWithoutClose(t.f1, "foobar", t.T())
+	operations.VerifyStatFile(t.filePath, int64(len("foobar")), FilePerms, t.T())
+	err := os.Remove(t.filePath)
+	require.NoError(t.T(), err)
+
+	// Truncating below the written size after unlink must succeed, update fstat size,
+	// and not trigger a fallback flush that creates the deleted object on GCS.
+	err = t.f1.Truncate(3)
+	require.NoError(t.T(), err)
+
+	fi, err := t.f1.Stat()
+	require.NoError(t.T(), err)
+	assert.Equal(t.T(), int64(3), fi.Size())
+	operations.CloseFileShouldNotThrowError(t.T(), t.f1)
+	ValidateObjectNotFoundErrOnGCS(testEnv.ctx, testEnv.storageClient, testDirName, t.fileName, t.T())
+}

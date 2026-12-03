@@ -44,6 +44,11 @@ type bufferedWriteHandlerImpl struct {
 	// 2. If write is started after the truncate offset, dummy data is created
 	// as per the truncatedSize and then new data is appended to it.
 	truncatedSize int64
+	// unlinked is set by Unlink. Once set, writes and truncates only update the
+	// size, and Sync and Flush do nothing, so that the deleted object isn't
+	// created. They return no error, even after an upload failure, so that
+	// applications holding the file open can finish cleanly.
+	unlinked bool
 }
 
 var _ WriteHandler = (*bufferedWriteHandlerImpl)(nil)
@@ -81,6 +86,13 @@ func newBufferedWriteHandler(req *CreateWriteHandlerRequest) (bwh WriteHandler, 
 }
 
 func (wh *bufferedWriteHandlerImpl) Write(ctx context.Context, data []byte, offset int64) (err error) {
+	// After Unlink, writes only update the size reported by WriteFileInfo.
+	if wh.unlinked {
+		if len(data) > 0 {
+			wh.totalSize = max(wh.totalSize, offset+int64(len(data)))
+		}
+		return nil
+	}
 	// Fail early if the uploadHandler has already failed.
 	err = wh.uploadHandler.UploadError()
 	if err != nil {
@@ -144,6 +156,9 @@ func (wh *bufferedWriteHandlerImpl) appendBuffer(ctx context.Context, data []byt
 }
 
 func (wh *bufferedWriteHandlerImpl) Sync(ctx context.Context) (o *gcs.MinObject, err error) {
+	if wh.unlinked {
+		return nil, nil
+	}
 	// Upload current block (for both regional and zonal buckets).
 	if wh.current != nil && wh.current.Size() != 0 {
 		err = wh.uploadHandler.Upload(ctx, wh.current)
@@ -180,8 +195,11 @@ func (wh *bufferedWriteHandlerImpl) Sync(ctx context.Context) (o *gcs.MinObject,
 	return o, nil
 }
 
-// Flush finalizes the upload.
+// Flush finalizes the upload. After Unlink, it does nothing.
 func (wh *bufferedWriteHandlerImpl) Flush(ctx context.Context) (*gcs.MinObject, error) {
+	if wh.unlinked {
+		return nil, nil
+	}
 	// Fail early if upload already failed.
 	err := wh.uploadHandler.UploadError()
 	if err != nil {
@@ -225,6 +243,13 @@ func (wh *bufferedWriteHandlerImpl) SetMtime(mtime time.Time) {
 }
 
 func (wh *bufferedWriteHandlerImpl) Truncate(size int64) error {
+	// After Unlink, truncates only update the size and must not fall back to
+	// staged writes.
+	if wh.unlinked {
+		wh.totalSize = size
+		wh.truncatedSize = -1
+		return nil
+	}
 	if size < wh.totalSize {
 		return ErrOutOfOrderWrite
 	}
@@ -272,6 +297,7 @@ func (wh *bufferedWriteHandlerImpl) writeDataForTruncatedSize(ctx context.Contex
 }
 
 func (wh *bufferedWriteHandlerImpl) Unlink() {
+	wh.unlinked = true
 	wh.uploadHandler.CancelUpload()
 	// Since bwh is not cleared after unlink, we will not release last block yet.
 	// Last block will be released when file handle for this file is closed.
