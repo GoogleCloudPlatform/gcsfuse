@@ -69,14 +69,11 @@ func (p *WriterBufferPool) Get(maxSize int) ([]byte, error) {
 	}
 
 	blockBytes := int64(p.blockSizeBytes)
-	remaining := p.globalByteBudget.Add(-blockBytes)
+	p.globalByteBudget.Add(-blockBytes)
 	buf, err := mmapBytes(p.blockSizeBytes)
 	if err != nil {
 		p.globalByteBudget.Add(blockBytes)
 		return nil, err
-	}
-	if remaining < 0 {
-		logger.Tracef("WriterBufferPool.Get: globalByteBudget over-committed (%d bytes)", remaining)
 	}
 	return buf, nil
 }
@@ -125,7 +122,7 @@ func (p *WriterBufferPool) Put(buf []byte) {
 	select {
 	case p.freeBlocksCh <- buf:
 	default:
-		logger.Tracef("WriterBufferPool.Put: freeBlocksCh full (capacity %d), unmapping block", cap(p.freeBlocksCh))
+		logger.Warnf("WriterBufferPool.Put: freeBlocksCh full (capacity %d), unmapping block", cap(p.freeBlocksCh))
 		p.unmapAndRelease(buf)
 	}
 }
