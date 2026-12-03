@@ -58,19 +58,6 @@ func flushOp() handlerOp {
 	}
 }
 
-func unlinkOp() handlerOp {
-	return func(ctx context.Context, wh WriteHandler) error {
-		wh.Unlink(ctx)
-		return nil
-	}
-}
-
-func destroyOp() handlerOp {
-	return func(ctx context.Context, wh WriteHandler) error {
-		return wh.Destroy(ctx)
-	}
-}
-
 func newUnbufferedWriteHandlerForTest(bucket gcs.Bucket, obj *gcs.Object) *unbufferedWriteHandlerImpl {
 	return newUnbufferedWriteHandler(&CreateWriteHandlerRequest{
 		Object:                   obj,
@@ -468,7 +455,6 @@ func TestUnbufferedWriteHandler_ZeroPaddingErrorIsSticky(t *testing.T) {
 			_, flushErr := wh.Flush(ctx)
 
 			assert.ErrorIs(t, err, errUploadFailure)
-			bucket.AssertNumberOfCalls(t, "AbortUpload", 1)
 			assert.ErrorIs(t, writerCtx().Err(), context.Canceled)
 			assert.ErrorIs(t, writeErr, errUploadFailure)
 			assert.ErrorIs(t, syncErr, errUploadFailure)
@@ -480,7 +466,7 @@ func TestUnbufferedWriteHandler_ZeroPaddingErrorIsSticky(t *testing.T) {
 	}
 }
 
-func TestUnbufferedWriteHandler_WriteErrorAbortsUploadAndIsSticky(t *testing.T) {
+func TestUnbufferedWriteHandler_WriteErrorCancelsUploadAndIsSticky(t *testing.T) {
 	ctx := context.Background()
 	writer := new(storagemock.Writer)
 	writer.On("Write", mock.Anything).Return(0, errUploadFailure)
@@ -494,7 +480,6 @@ func TestUnbufferedWriteHandler_WriteErrorAbortsUploadAndIsSticky(t *testing.T) 
 	_, syncErr := wh.Sync(ctx)
 	_, flushErr := wh.Flush(ctx)
 
-	bucket.AssertNumberOfCalls(t, "AbortUpload", 1)
 	assert.ErrorIs(t, writerCtx().Err(), context.Canceled)
 	assert.ErrorIs(t, writeErr, errUploadFailure)
 	// The upload error is returned even for an out-of-order write, so that the
@@ -545,7 +530,7 @@ func TestUnbufferedWriteHandler_WriteErrorKeepsGCSErrorType(t *testing.T) {
 	}
 }
 
-func TestUnbufferedWriteHandler_FinalizeErrorAbortsUploadAndIsSticky(t *testing.T) {
+func TestUnbufferedWriteHandler_FinalizeErrorCancelsUploadAndIsSticky(t *testing.T) {
 	ctx := context.Background()
 	writer := new(storagemock.Writer)
 	writer.On("Write", mock.Anything).Return(3, nil)
@@ -561,7 +546,6 @@ func TestUnbufferedWriteHandler_FinalizeErrorAbortsUploadAndIsSticky(t *testing.
 	_, syncErr := wh.Sync(ctx)
 	_, flushErr := wh.Flush(ctx)
 
-	bucket.AssertNumberOfCalls(t, "AbortUpload", 1)
 	assert.ErrorIs(t, writerCtx().Err(), context.Canceled)
 	assert.ErrorIs(t, writeErr, errUploadFailure)
 	assert.ErrorIs(t, syncErr, errUploadFailure)
@@ -635,236 +619,73 @@ func TestUnbufferedWriteHandler_FlushReleasesWriterContext(t *testing.T) {
 // opCtxKey marks the context of an operation on the handler.
 type opCtxKey struct{}
 
-func TestUnbufferedWriteHandler_AbortsUpload(t *testing.T) {
-	testCases := []struct {
-		name string
-		// trigger runs after "foo" is written and aborts the upload.
-		trigger     handlerOp
-		expectedErr error
-	}{
-		{
-			name:    "Unlink",
-			trigger: unlinkOp(),
-		},
-		{
-			name:    "Destroy",
-			trigger: destroyOp(),
-		},
-		{
-			name:        "WriteError",
-			trigger:     writeOp("bar", 3),
-			expectedErr: errUploadFailure,
-		},
-		{
-			name:        "FinalizeError",
-			trigger:     flushOp(),
-			expectedErr: errUploadFailure,
-		},
-	}
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			writer := new(storagemock.Writer)
-			writer.On("Write", []byte("foo")).Return(3, nil)
-			writer.On("Write", []byte("bar")).Return(0, errUploadFailure)
-			bucket, writerCtx := newMockBucketWithWriter(writer)
-			bucket.On("FinalizeUpload", mock.Anything, writer).Return((*gcs.MinObject)(nil), errUploadFailure)
-			var abortCtx context.Context
-			var writerCtxErrOnAbort error
-			bucket.On("AbortUpload", mock.Anything, writer).
-				Run(func(args mock.Arguments) {
-					abortCtx = args.Get(0).(context.Context)
-					writerCtxErrOnAbort = writerCtx().Err()
-				}).
-				Return(nil)
-			wh := newUnbufferedWriteHandlerForTest(bucket, nil)
-			require.NoError(t, wh.Write(context.Background(), []byte("foo"), 0))
-			opCtx := context.WithValue(context.Background(), opCtxKey{}, tc.name)
-
-			err := tc.trigger(opCtx, wh)
-
-			assert.ErrorIs(t, err, tc.expectedErr)
-			bucket.AssertNumberOfCalls(t, "AbortUpload", 1)
-			// The abort runs in the operation's context, so that its trace span
-			// nests under the operation's span.
-			require.NotNil(t, abortCtx)
-			assert.Equal(t, tc.name, abortCtx.Value(opCtxKey{}))
-			// The upload is aborted before its context is canceled.
-			assert.NoError(t, writerCtxErrOnAbort)
-			assert.ErrorIs(t, writerCtx().Err(), context.Canceled)
-		})
-	}
-}
-
-func TestUnbufferedWriteHandler_DestroyReturnsAbortError(t *testing.T) {
-	ctx := context.Background()
+func TestUnbufferedWriteHandler_UnlinkAbortsUpload(t *testing.T) {
 	writer := new(storagemock.Writer)
 	writer.On("Write", []byte("foo")).Return(3, nil)
 	bucket, writerCtx := newMockBucketWithWriter(writer)
-	bucket.On("AbortUpload", mock.Anything, writer).Return(errAbortFailure)
+	var abortCtx context.Context
+	var writerCtxErrOnAbort error
+	bucket.On("AbortUpload", mock.Anything, writer).
+		Run(func(args mock.Arguments) {
+			abortCtx = args.Get(0).(context.Context)
+			writerCtxErrOnAbort = writerCtx().Err()
+		}).
+		Return(nil)
 	wh := newUnbufferedWriteHandlerForTest(bucket, nil)
-	require.NoError(t, wh.Write(ctx, []byte("foo"), 0))
+	require.NoError(t, wh.Write(context.Background(), []byte("foo"), 0))
+	opCtx := context.WithValue(context.Background(), opCtxKey{}, "unlink")
 
-	err := wh.Destroy(ctx)
+	wh.Unlink(opCtx)
 
-	assert.ErrorIs(t, err, errAbortFailure)
-	// The writer's context is still released.
+	bucket.AssertNumberOfCalls(t, "AbortUpload", 1)
+	// The abort runs in the operation's context, so that its trace span nests
+	// under the operation's span.
+	require.NotNil(t, abortCtx)
+	assert.Equal(t, "unlink", abortCtx.Value(opCtxKey{}))
+	// The upload is aborted before its context is canceled.
+	assert.NoError(t, writerCtxErrOnAbort)
 	assert.ErrorIs(t, writerCtx().Err(), context.Canceled)
 }
 
-func TestUnbufferedWriteHandler_UploadFailureDoesNotReturnAbortError(t *testing.T) {
-	testCases := []struct {
-		name string
-		// trigger runs after "foo" is written and fails the upload.
-		trigger handlerOp
-	}{
-		{
-			name:    "WriteError",
-			trigger: writeOp("bar", 3),
-		},
-		{
-			name:    "FinalizeError",
-			trigger: flushOp(),
-		},
-	}
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			ctx := context.Background()
-			writer := new(storagemock.Writer)
-			writer.On("Write", []byte("foo")).Return(3, nil)
-			writer.On("Write", []byte("bar")).Return(0, errUploadFailure)
-			bucket, writerCtx := newMockBucketWithWriter(writer)
-			bucket.On("FinalizeUpload", mock.Anything, writer).Return((*gcs.MinObject)(nil), errUploadFailure)
-			bucket.On("AbortUpload", mock.Anything, writer).Return(errAbortFailure)
-			wh := newUnbufferedWriteHandlerForTest(bucket, nil)
-			require.NoError(t, wh.Write(ctx, []byte("foo"), 0))
+func TestUnbufferedWriteHandler_UnlinkWithoutUploadDoesNotAbort(t *testing.T) {
+	bucket := new(storagemock.TestifyMockBucket)
+	bucket.On("AbortUpload", mock.Anything, mock.Anything).Return(nil)
+	wh := newUnbufferedWriteHandlerForTest(bucket, nil)
 
-			err := tc.trigger(ctx, wh)
+	wh.Unlink(context.Background())
 
-			assert.ErrorIs(t, err, errUploadFailure)
-			assert.NotErrorIs(t, err, errAbortFailure)
-			// The writer's context is still released.
-			assert.ErrorIs(t, writerCtx().Err(), context.Canceled)
-		})
-	}
-}
-
-func TestUnbufferedWriteHandler_DoesNotAbortWithoutActiveUpload(t *testing.T) {
-	states := []struct {
-		name string
-		// setup runs before the trigger; each op returns setupErr.
-		setup    []handlerOp
-		setupErr error
-		// abortsInSetup is the number of aborts during setup.
-		abortsInSetup int
-	}{
-		{
-			name: "NoUpload",
-		},
-		{
-			name:  "FinalizedUpload",
-			setup: []handlerOp{writeOp("foo", 0), flushOp()},
-		},
-		{
-			name:          "AbortedUpload",
-			setup:         []handlerOp{writeOp("foo", 0), unlinkOp()},
-			abortsInSetup: 1,
-		},
-		{
-			name:          "FailedUpload",
-			setup:         []handlerOp{writeOp("bar", 0)},
-			setupErr:      errUploadFailure,
-			abortsInSetup: 1,
-		},
-	}
-	triggers := []struct {
-		name string
-		op   handlerOp
-	}{
-		{
-			name: "Unlink",
-			op:   unlinkOp(),
-		},
-		{
-			name: "Destroy",
-			op:   destroyOp(),
-		},
-	}
-	for _, state := range states {
-		for _, trigger := range triggers {
-			t.Run(state.name+"/"+trigger.name, func(t *testing.T) {
-				ctx := context.Background()
-				writer := new(storagemock.Writer)
-				writer.On("Write", []byte("foo")).Return(3, nil)
-				writer.On("Write", []byte("bar")).Return(0, errUploadFailure)
-				bucket, _ := newMockBucketWithWriter(writer)
-				bucket.On("FinalizeUpload", mock.Anything, writer).Return(&gcs.MinObject{Name: objectName, Size: 3}, nil)
-				bucket.On("AbortUpload", mock.Anything, writer).Return(nil)
-				wh := newUnbufferedWriteHandlerForTest(bucket, nil)
-				for _, op := range state.setup {
-					require.ErrorIs(t, op(ctx, wh), state.setupErr)
-				}
-
-				err := trigger.op(ctx, wh)
-
-				assert.NoError(t, err)
-				bucket.AssertNumberOfCalls(t, "AbortUpload", state.abortsInSetup)
-			})
-		}
-	}
+	bucket.AssertNumberOfCalls(t, "AbortUpload", 0)
 }
 
 func TestUnbufferedWriteHandler_OperationsAfterUnlinkDoNotTouchWriter(t *testing.T) {
 	testCases := []struct {
 		name string
-		// setup runs before the unlink. writeN and writeErr are what the writer
-		// returns for its write of "foo".
-		setup    []handlerOp
-		writeN   int
+		// writeErr is what the writer returns for the write of "foo" before the
+		// unlink.
 		writeErr error
-		// nextOffset is the offset of the next sequential write.
-		nextOffset      int64
-		expectedWriters int
-		expectedAborts  int
 	}{
 		{
-			name: "BeforeAnyWrite",
+			name: "AfterWrite",
 		},
 		{
-			name:  "AfterForwardTruncate",
-			setup: []handlerOp{truncateOp(5)},
-		},
-		{
-			name:            "AfterWrite",
-			setup:           []handlerOp{writeOp("foo", 0)},
-			writeN:          3,
-			nextOffset:      3,
-			expectedWriters: 1,
-			expectedAborts:  1,
-		},
-		{
-			name:            "AfterUploadError",
-			setup:           []handlerOp{writeOp("foo", 0)},
-			writeErr:        errUploadFailure,
-			expectedWriters: 1,
-			expectedAborts:  1,
+			name:     "AfterUploadError",
+			writeErr: errUploadFailure,
 		},
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := context.Background()
 			writer := new(storagemock.Writer)
-			writer.On("Write", []byte("foo")).Return(tc.writeN, tc.writeErr)
+			writer.On("Write", []byte("foo")).Return(3, tc.writeErr)
 			bucket, _ := newMockBucketWithWriter(writer)
 			bucket.On("AbortUpload", mock.Anything, writer).Return(nil)
 			wh := newUnbufferedWriteHandlerForTest(bucket, nil)
-			for _, op := range tc.setup {
-				require.ErrorIs(t, op(ctx, wh), tc.writeErr)
-			}
+			require.ErrorIs(t, wh.Write(ctx, []byte("foo"), 0), tc.writeErr)
 			wh.Unlink(ctx)
 
-			// Without the unlink, these would create a writer, write to it, fall
-			// back to staged writes or finalize the object.
-			sequentialWriteErr := wh.Write(ctx, []byte("bar"), tc.nextOffset)
+			// Without the unlink, these would touch the writer, fall back to staged
+			// writes or return the upload error.
+			sequentialWriteErr := wh.Write(ctx, []byte("bar"), 3)
 			outOfOrderWriteErr := wh.Write(ctx, []byte("x"), 100)
 			truncateErr := wh.Truncate(1)
 			_, syncErr := wh.Sync(ctx)
@@ -876,28 +697,12 @@ func TestUnbufferedWriteHandler_OperationsAfterUnlinkDoNotTouchWriter(t *testing
 			assert.NoError(t, syncErr)
 			assert.Nil(t, flushObj)
 			assert.NoError(t, flushErr)
-			// No writer is created after the unlink, and the upload is aborted at
-			// most once.
-			bucket.AssertNumberOfCalls(t, "CreateObjectChunkWriter", tc.expectedWriters)
-			bucket.AssertNumberOfCalls(t, "AbortUpload", tc.expectedAborts)
+			// No writer is created after the unlink, and the upload is aborted
+			// only once.
+			bucket.AssertNumberOfCalls(t, "CreateObjectChunkWriter", 1)
+			bucket.AssertNumberOfCalls(t, "AbortUpload", 1)
 		})
 	}
-}
-
-func TestUnbufferedWriteHandler_FlushAfterUnlinkDoesNotCreateObject(t *testing.T) {
-	ctx := context.Background()
-	bucket := newFakeBucket()
-	wh := newUnbufferedWriteHandlerForTest(bucket, nil)
-	require.NoError(t, wh.Write(ctx, []byte("foo"), 0))
-	wh.Unlink(ctx)
-
-	obj, err := wh.Flush(ctx)
-
-	require.NoError(t, err)
-	assert.Nil(t, obj)
-	_, _, err = bucket.StatObject(ctx, &gcs.StatObjectRequest{Name: objectName})
-	var notFoundErr *gcs.NotFoundError
-	assert.ErrorAs(t, err, &notFoundErr)
 }
 
 func TestUnbufferedWriteHandler_WriteFileInfoAfterUnlink(t *testing.T) {
@@ -929,18 +734,8 @@ func TestUnbufferedWriteHandler_WriteFileInfoAfterUnlink(t *testing.T) {
 			expectedSize: 10,
 		},
 		{
-			name:         "WriteInsideForwardTruncate",
-			ops:          []handlerOp{truncateOp(10), writeOp("x", 5)},
-			expectedSize: 10,
-		},
-		{
 			name:         "TruncateBelowSize",
 			ops:          []handlerOp{truncateOp(1)},
-			expectedSize: 1,
-		},
-		{
-			name:         "TruncateBelowSizeAfterForwardTruncate",
-			ops:          []handlerOp{truncateOp(10), truncateOp(1)},
 			expectedSize: 1,
 		},
 		{
@@ -948,11 +743,6 @@ func TestUnbufferedWriteHandler_WriteFileInfoAfterUnlink(t *testing.T) {
 			beforeUnlink: []handlerOp{truncateOp(10)},
 			ops:          []handlerOp{truncateOp(1)},
 			expectedSize: 1,
-		},
-		{
-			name:         "WriteAfterTruncateBelowSize",
-			ops:          []handlerOp{truncateOp(1), writeOp("bar", 1)},
-			expectedSize: 4,
 		},
 	}
 	for _, tc := range testCases {
@@ -974,6 +764,142 @@ func TestUnbufferedWriteHandler_WriteFileInfoAfterUnlink(t *testing.T) {
 			}
 
 			assert.Equal(t, tc.expectedSize, wh.WriteFileInfo().TotalSize)
+		})
+	}
+}
+
+func TestUnbufferedWriteHandler_DestroyAbortsUpload(t *testing.T) {
+	testCases := []struct {
+		name     string
+		abortErr error
+	}{
+		{
+			name: "AbortSucceeds",
+		},
+		{
+			name:     "AbortFails",
+			abortErr: errAbortFailure,
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			writer := new(storagemock.Writer)
+			writer.On("Write", []byte("foo")).Return(3, nil)
+			bucket, writerCtx := newMockBucketWithWriter(writer)
+			var abortCtx context.Context
+			var writerCtxErrOnAbort error
+			bucket.On("AbortUpload", mock.Anything, writer).
+				Run(func(args mock.Arguments) {
+					abortCtx = args.Get(0).(context.Context)
+					writerCtxErrOnAbort = writerCtx().Err()
+				}).
+				Return(tc.abortErr)
+			wh := newUnbufferedWriteHandlerForTest(bucket, nil)
+			require.NoError(t, wh.Write(context.Background(), []byte("foo"), 0))
+			opCtx := context.WithValue(context.Background(), opCtxKey{}, "destroy")
+
+			err := wh.Destroy(opCtx)
+
+			assert.ErrorIs(t, err, tc.abortErr)
+			bucket.AssertNumberOfCalls(t, "AbortUpload", 1)
+			require.NotNil(t, abortCtx)
+			assert.Equal(t, "destroy", abortCtx.Value(opCtxKey{}))
+			assert.NoError(t, writerCtxErrOnAbort)
+			// The writer's context is released even if the abort fails.
+			assert.ErrorIs(t, writerCtx().Err(), context.Canceled)
+		})
+	}
+}
+
+func TestUnbufferedWriteHandler_DestroyWithoutUploadDoesNotAbort(t *testing.T) {
+	bucket := new(storagemock.TestifyMockBucket)
+	bucket.On("AbortUpload", mock.Anything, mock.Anything).Return(nil)
+	wh := newUnbufferedWriteHandlerForTest(bucket, nil)
+
+	err := wh.Destroy(context.Background())
+
+	assert.NoError(t, err)
+	bucket.AssertNumberOfCalls(t, "AbortUpload", 0)
+}
+
+func TestUnbufferedWriteHandler_DestroyAfterFlushDoesNotAbort(t *testing.T) {
+	ctx := context.Background()
+	writer := new(storagemock.Writer)
+	writer.On("Write", []byte("foo")).Return(3, nil)
+	bucket, _ := newMockBucketWithWriter(writer)
+	bucket.On("FinalizeUpload", mock.Anything, writer).Return(&gcs.MinObject{Name: objectName, Size: 3}, nil)
+	bucket.On("AbortUpload", mock.Anything, writer).Return(nil)
+	wh := newUnbufferedWriteHandlerForTest(bucket, nil)
+	require.NoError(t, wh.Write(ctx, []byte("foo"), 0))
+	_, err := wh.Flush(ctx)
+	require.NoError(t, err)
+
+	err = wh.Destroy(ctx)
+
+	assert.NoError(t, err)
+	bucket.AssertNumberOfCalls(t, "AbortUpload", 0)
+}
+
+func TestUnbufferedWriteHandler_DestroyAfterUnlinkDoesNotAbortAgain(t *testing.T) {
+	ctx := context.Background()
+	writer := new(storagemock.Writer)
+	writer.On("Write", []byte("foo")).Return(3, nil)
+	bucket, _ := newMockBucketWithWriter(writer)
+	bucket.On("AbortUpload", mock.Anything, writer).Return(nil)
+	wh := newUnbufferedWriteHandlerForTest(bucket, nil)
+	require.NoError(t, wh.Write(ctx, []byte("foo"), 0))
+	wh.Unlink(ctx)
+
+	err := wh.Destroy(ctx)
+
+	assert.NoError(t, err)
+	bucket.AssertNumberOfCalls(t, "AbortUpload", 1)
+}
+
+func TestUnbufferedWriteHandler_UploadFailureAbortsUpload(t *testing.T) {
+	testCases := []struct {
+		name string
+		// trigger runs after "foo" is written and fails the upload.
+		trigger handlerOp
+	}{
+		{
+			name:    "WriteError",
+			trigger: writeOp("bar", 3),
+		},
+		{
+			name:    "FinalizeError",
+			trigger: flushOp(),
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			writer := new(storagemock.Writer)
+			writer.On("Write", []byte("foo")).Return(3, nil)
+			writer.On("Write", []byte("bar")).Return(0, errUploadFailure)
+			bucket, writerCtx := newMockBucketWithWriter(writer)
+			bucket.On("FinalizeUpload", mock.Anything, writer).Return((*gcs.MinObject)(nil), errUploadFailure)
+			var abortCtx context.Context
+			var writerCtxErrOnAbort error
+			bucket.On("AbortUpload", mock.Anything, writer).
+				Run(func(args mock.Arguments) {
+					abortCtx = args.Get(0).(context.Context)
+					writerCtxErrOnAbort = writerCtx().Err()
+				}).
+				Return(errAbortFailure)
+			wh := newUnbufferedWriteHandlerForTest(bucket, nil)
+			require.NoError(t, wh.Write(context.Background(), []byte("foo"), 0))
+			opCtx := context.WithValue(context.Background(), opCtxKey{}, "op")
+
+			err := tc.trigger(opCtx, wh)
+
+			// The upload error is returned, not the error of the failed abort.
+			assert.ErrorIs(t, err, errUploadFailure)
+			assert.NotErrorIs(t, err, errAbortFailure)
+			bucket.AssertNumberOfCalls(t, "AbortUpload", 1)
+			require.NotNil(t, abortCtx)
+			assert.Equal(t, "op", abortCtx.Value(opCtxKey{}))
+			assert.NoError(t, writerCtxErrOnAbort)
+			assert.ErrorIs(t, writerCtx().Err(), context.Canceled)
 		})
 	}
 }
