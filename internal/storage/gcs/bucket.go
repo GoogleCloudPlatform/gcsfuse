@@ -47,6 +47,7 @@ type BucketType struct {
 	rapidWriteStrategy cfg.RapidWriteStrategy
 	// parallelUploadEnabled makes rapid writes on Rapid Cache Ultra buckets use
 	// parallel uploads instead of the appendable API.
+	// TODO(b/576160379): Remove when the experimental flag is removed.
 	parallelUploadEnabled bool
 }
 
