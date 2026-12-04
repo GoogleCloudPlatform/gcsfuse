@@ -203,8 +203,9 @@ func (bh *bucketHandle) getStorageClassForCreateObject(defaultStorageClass strin
 	// If rapid writes are disabled, we explicitly clear the storage class to prevent
 	// inheriting the RAPID storage class from an overwritten object and write it to
 	// the bucket's default storage class.
-	if bh.BucketType().RCU {
-		if bh.writeConfig != nil && bh.writeConfig.RapidWrite == cfg.RapidWriteStrategyEnabled {
+	bt := bh.BucketType()
+	if bt.RCU {
+		if bt.WriteStrategy() != gcs.WriteStrategyResumable {
 			return storageClassRapid
 		}
 		return ""
@@ -224,6 +225,15 @@ func (bh *bucketHandle) CreateObject(ctx context.Context, req *gcs.CreateObjectR
 	// Creating a NewWriter with requested attributes, using Go Storage Client.
 	// Chuck size for resumable upload is default i.e. 16MB.
 	wc := obj.NewWriter(ctx)
+	defer func() {
+		if err != nil && wc.EnableParallelUpload {
+			// Abort the parallel upload, so that its buffers and upload session
+			// aren't leaked.
+			if abortErr := wc.Abort(); abortErr != nil {
+				logger.Warnf("CreateObject: aborting the upload of %q: %v", req.Name, abortErr)
+			}
+		}
+	}()
 	wc.ChunkRetryDeadline = time.Duration(req.ChunkRetryDeadlineSecs) * time.Second
 	wc.ChunkTransferTimeout = time.Duration(req.ChunkTransferTimeoutSecs) * time.Second
 	wc = storageutil.SetAttrsInWriter(wc, req)
@@ -245,13 +255,6 @@ func (bh *bucketHandle) CreateObject(ctx context.Context, req *gcs.CreateObjectR
 	// Copy the contents to the writer.
 	if _, err = io.Copy(wc, req.Contents); err != nil {
 		err = fmt.Errorf("failed io.Copy for %q: %w", req.Name, err)
-		if wc.EnableParallelUpload {
-			// Abort the parallel upload, so that its buffers and upload session
-			// aren't leaked.
-			if abortErr := wc.Abort(); abortErr != nil {
-				logger.Warnf("CreateObject: aborting the upload of %q: %v", req.Name, abortErr)
-			}
-		}
 		return
 	}
 
