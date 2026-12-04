@@ -834,6 +834,15 @@ func (testSuite *BucketHandleTest) TestBucketHandle_StorageClassOverrides() {
 			canTestCreateObject:        false, // Fails on HTTP append.
 		},
 		{
+			name:                        "RCUBucket_ParallelUploadEnabled",
+			bucketType:                  gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyDisabled).WithParallelUploadEnabled(true),
+			rapidWrite:                  cfg.RapidWriteStrategyDisabled,
+			initialStorageClass:         "STANDARD",
+			expectedWriterStorageClass:  storageClassRapid,
+			expectedCreatedStorageClass: storageClassRapid,
+			canTestCreateObject:         true,
+		},
+		{
 			name:                        "RCUBucket_RapidDisabled",
 			bucketType:                  gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyDisabled),
 			rapidWrite:                  cfg.RapidWriteStrategyDisabled,

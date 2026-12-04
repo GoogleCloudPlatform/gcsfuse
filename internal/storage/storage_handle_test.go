@@ -335,6 +335,14 @@ func (testSuite *StorageHandleTest) TestLookupBucketType_RapidCacheInfo() {
 			expectedWriteStrategy: gcs.WriteStrategyParallel,
 		},
 		{
+			name:                  "rapid-cache-ultra with parallel upload enabled and RapidWrite disabled",
+			writeConfig:           &cfg.WriteConfig{RapidWrite: cfg.RapidWriteStrategyDisabled, ExperimentalEnableParallelUpload: true},
+			rapidCacheInfo:        &controlpb.StorageLayout_RapidCacheInfo{CacheType: rapidCacheUltraType},
+			expectedRCU:           true,
+			expectedIsRapid:       true,
+			expectedWriteStrategy: gcs.WriteStrategyParallel,
+		},
+		{
 			name:                  "rapid-cache-ultra with RapidWrite disabled",
 			writeConfig:           &cfg.WriteConfig{RapidWrite: cfg.RapidWriteStrategyDisabled},
 			rapidCacheInfo:        &controlpb.StorageLayout_RapidCacheInfo{CacheType: rapidCacheUltraType},
