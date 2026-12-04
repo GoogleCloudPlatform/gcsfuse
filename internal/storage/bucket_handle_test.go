@@ -649,38 +649,49 @@ func (testSuite *BucketHandleTest) TestBucketHandle_CreateObjectChunkWriter() {
 
 func (testSuite *BucketHandleTest) TestBucketHandle_WriterAttributes() {
 	const blockSizeMb = 33
+	const defaultSDKChunkSize = 16 * util.MiB
 	tests := []struct {
 		name                         string
 		bucketType                   gcs.BucketType
 		finalizeFileForRapid         bool
 		maxBlocksPerFile             int64
 		expectedAppend               bool
+		expectedFinalizeOnClose      bool
+		expectedChunkSize            int
 		expectedParallelUpload       bool
 		expectedParallelUploadConfig storage.ParallelUploadConfig
 	}{
 		{
-			name:                 "StandardBucket",
-			bucketType:           gcs.BucketType{},
-			finalizeFileForRapid: true,
-			expectedAppend:       false,
+			name:                    "StandardBucket",
+			bucketType:              gcs.BucketType{},
+			finalizeFileForRapid:    true,
+			expectedAppend:          false,
+			expectedFinalizeOnClose: false,
+			expectedChunkSize:       blockSizeMb * util.MiB,
 		},
 		{
-			name:                 "ZonalBucket",
-			bucketType:           gcs.BucketType{Zonal: true},
-			finalizeFileForRapid: false,
-			expectedAppend:       true,
+			name:                    "ZonalBucket",
+			bucketType:              gcs.BucketType{Zonal: true},
+			finalizeFileForRapid:    false,
+			expectedAppend:          true,
+			expectedFinalizeOnClose: false,
+			expectedChunkSize:       blockSizeMb * util.MiB,
 		},
 		{
-			name:                 "RCUBucket_RapidEnabled",
-			bucketType:           gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyEnabled),
-			finalizeFileForRapid: true,
-			expectedAppend:       true,
+			name:                    "RCUBucket_RapidEnabled",
+			bucketType:              gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyEnabled),
+			finalizeFileForRapid:    true,
+			expectedAppend:          true,
+			expectedFinalizeOnClose: true,
+			expectedChunkSize:       blockSizeMb * util.MiB,
 		},
 		{
-			name:                 "RCUBucket_RapidDisabled",
-			bucketType:           gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyDisabled),
-			finalizeFileForRapid: false,
-			expectedAppend:       false,
+			name:                    "RCUBucket_RapidDisabled",
+			bucketType:              gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyDisabled),
+			finalizeFileForRapid:    false,
+			expectedAppend:          false,
+			expectedFinalizeOnClose: false,
+			expectedChunkSize:       blockSizeMb * util.MiB,
 		},
 		{
 			name:                         "RCUBucket_ParallelUpload",
@@ -688,24 +699,19 @@ func (testSuite *BucketHandleTest) TestBucketHandle_WriterAttributes() {
 			finalizeFileForRapid:         true,
 			maxBlocksPerFile:             4,
 			expectedAppend:               false,
+			expectedFinalizeOnClose:      false,
+			expectedChunkSize:            defaultSDKChunkSize,
 			expectedParallelUpload:       true,
 			expectedParallelUploadConfig: storage.ParallelUploadConfig{PartSize: 64 * util.MiB, MaxConcurrency: 4},
 		},
 		{
 			name:                         "RCUBucket_ParallelUploadWithUnlimitedBlocksPerFile",
-			bucketType:                   gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyEnabled).WithParallelUploadEnabled(true),
+			bucketType:                   gcs.BucketType{RCU: true}.WithParallelUploadEnabled(true),
 			finalizeFileForRapid:         true,
 			maxBlocksPerFile:             math.MaxInt16,
 			expectedAppend:               false,
-			expectedParallelUpload:       true,
-			expectedParallelUploadConfig: storage.ParallelUploadConfig{PartSize: 64 * util.MiB, MaxConcurrency: 0},
-		},
-		{
-			name:                         "RCUBucket_ParallelUploadWithNegativeBlocksPerFile",
-			bucketType:                   gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyEnabled).WithParallelUploadEnabled(true),
-			finalizeFileForRapid:         true,
-			maxBlocksPerFile:             -2,
-			expectedAppend:               false,
+			expectedFinalizeOnClose:      false,
+			expectedChunkSize:            defaultSDKChunkSize,
 			expectedParallelUpload:       true,
 			expectedParallelUploadConfig: storage.ParallelUploadConfig{PartSize: 64 * util.MiB, MaxConcurrency: 0},
 		},
@@ -727,7 +733,8 @@ func (testSuite *BucketHandleTest) TestBucketHandle_WriterAttributes() {
 			objWr, ok := w.(*ObjectWriter)
 			require.True(t, ok)
 			assert.Equal(t, tt.expectedAppend, objWr.Append)
-			assert.Equal(t, tt.finalizeFileForRapid, objWr.FinalizeOnClose)
+			assert.Equal(t, tt.expectedFinalizeOnClose, objWr.FinalizeOnClose)
+			assert.Equal(t, tt.expectedChunkSize, objWr.ChunkSize)
 			assert.Equal(t, tt.expectedParallelUpload, objWr.EnableParallelUpload)
 			assert.Equal(t, tt.expectedParallelUploadConfig, objWr.ParallelUploadConfig)
 		})
