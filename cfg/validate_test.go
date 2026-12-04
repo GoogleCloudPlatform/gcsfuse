@@ -792,6 +792,24 @@ func Test_isValidWriteStreamingConfig_ErrorScenarios(t *testing.T) {
 			GlobalMaxBlocks:       20,
 			MaxBlocksPerFile:      0,
 		}},
+		{"parallel_upload_zero_max_blocks_per_file", WriteConfig{
+			BlockSizeMb:                      32,
+			EnableStreamingWrites:            false,
+			ExperimentalEnableParallelUpload: true,
+			MaxBlocksPerFile:                 0,
+		}},
+		{"parallel_upload_negative_max_blocks_per_file", WriteConfig{
+			BlockSizeMb:                      32,
+			EnableStreamingWrites:            false,
+			ExperimentalEnableParallelUpload: true,
+			MaxBlocksPerFile:                 -2,
+		}},
+		{"parallel_upload_zero_block_size", WriteConfig{
+			BlockSizeMb:                      0,
+			EnableStreamingWrites:            false,
+			ExperimentalEnableParallelUpload: true,
+			MaxBlocksPerFile:                 4,
+		}},
 	}
 
 	for _, tc := range testCases {
@@ -961,6 +979,13 @@ func Test_isValidWriteStreamingConfig_SuccessScenarios(t *testing.T) {
 			EnableStreamingWrites: false,
 			GlobalMaxBlocks:       -10,
 			MaxBlocksPerFile:      -10,
+		}},
+		{"parallel_upload_with_streaming_writes_disabled", WriteConfig{
+			BlockSizeMb:                      32,
+			EnableStreamingWrites:            false,
+			ExperimentalEnableParallelUpload: true,
+			GlobalMaxBlocks:                  -10,
+			MaxBlocksPerFile:                 4,
 		}},
 		{"valid_write_config_fractional", WriteConfig{
 			BlockSizeMb:           0.5,
