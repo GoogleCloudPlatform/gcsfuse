@@ -468,14 +468,14 @@ func setupGRPCMetricsFixture(ctx context.Context, t *testing.T, opts grpcMetrics
 	t.Setenv("GOOGLE_CLOUD_PROJECT", "test-project")
 	t.Setenv("GOOGLE_CLOUD_DISABLE_DIRECT_PATH", "true")
 	if opts.enableOTelMetrics {
-		t.Setenv("GCP_STORAGE_GO_ENABLE_OTEL_METRICS", "true")
+		t.Setenv("GOOGLE_CLOUD_GO_STORAGE_ENABLE_METRICS", "true")
 	} else {
-		t.Setenv("GCP_STORAGE_GO_ENABLE_OTEL_METRICS", "false")
+		t.Setenv("GOOGLE_CLOUD_GO_STORAGE_ENABLE_METRICS", "false")
 	}
 	if opts.enableOTelDebugMetrics {
-		t.Setenv("GCP_STORAGE_GO_ENABLE_OTEL_DEBUG_METRICS", "true")
+		t.Setenv("GOOGLE_CLOUD_GO_STORAGE_ENABLE_DEBUG_METRICS", "true")
 	} else {
-		t.Setenv("GCP_STORAGE_GO_ENABLE_OTEL_DEBUG_METRICS", "false")
+		t.Setenv("GOOGLE_CLOUD_GO_STORAGE_ENABLE_DEBUG_METRICS", "false")
 	}
 	if opts.enableReadStallRetry {
 		t.Setenv("DYNAMIC_READ_REQ_INCREASE_RATE", "")
