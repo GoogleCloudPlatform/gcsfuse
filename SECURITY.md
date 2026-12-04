@@ -37,7 +37,7 @@ Security fixes are provided for the following versions:
     Please upgrade to the latest release to receive them.
 *   **GKE users** (Cloud Storage FUSE CSI driver): the minor release streams used
     by GKE versions that are still within
-    [GKE's support window](https://cloud.google.com/kubernetes-engine/versioning#gke-minor-version-support)
+    [GKE's support window](https://docs.cloud.google.com/kubernetes-engine/docs/release-notes#current_versions)
     (up to two years) receive backported security fixes, which are delivered
     through GKE patch releases.
 
