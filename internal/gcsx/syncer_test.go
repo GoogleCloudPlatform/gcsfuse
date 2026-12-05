@@ -832,6 +832,12 @@ func TestNewSyncer_ComposeCreator(t *testing.T) {
 			useRapidStorageClass: true,
 			wantCompose:          false,
 		},
+		{
+			name:                 "rcu_bucket_parallel_upload",
+			bucketType:           gcs.BucketType{RCU: true}.WithParallelUploadEnabled(true),
+			useRapidStorageClass: false,
+			wantCompose:          false,
+		},
 	}
 
 	for _, tc := range testCases {

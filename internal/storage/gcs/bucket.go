@@ -45,10 +45,18 @@ type BucketType struct {
 	Zonal              bool
 	RCU                bool
 	rapidWriteStrategy cfg.RapidWriteStrategy
+	// parallelUploadEnabled enables parallel uploads on Rapid Cache Ultra buckets.
+	// TODO(b/576160379): Remove when the experimental flag is removed.
+	parallelUploadEnabled bool
 }
 
 func (bt BucketType) WithRapidWriteStrategy(strategy cfg.RapidWriteStrategy) BucketType {
 	bt.rapidWriteStrategy = strategy
+	return bt
+}
+
+func (bt BucketType) WithParallelUploadEnabled(enabled bool) BucketType {
+	bt.parallelUploadEnabled = enabled
 	return bt
 }
 
@@ -62,8 +70,14 @@ func (bt BucketType) WriteStrategy() WriteStrategy {
 	if bt.Zonal {
 		return WriteStrategyAppendable
 	}
-	if bt.RCU && bt.rapidWriteStrategy == cfg.RapidWriteStrategyEnabled {
-		return WriteStrategyAppendable
+	if bt.RCU {
+		// TODO(b/576160379): Revisit experimental flag gating.
+		if bt.parallelUploadEnabled {
+			return WriteStrategyParallel
+		}
+		if bt.rapidWriteStrategy == cfg.RapidWriteStrategyEnabled {
+			return WriteStrategyAppendable
+		}
 	}
 	return WriteStrategyResumable
 }
@@ -143,11 +157,11 @@ type Bucket interface {
 
 	// CreateObjectChunkWriter creates a *storage.Writer that can be used for
 	// chunked uploads. Depending on the underlying bucket's capabilities, it is
-	// used for either resumable uploads or appendable object uploads. For standard
-	// resumable uploads, the object becomes available for reading only after the
+	// used for resumable, appendable or parallel uploads. For resumable and
+	// parallel uploads, the object becomes available for reading only after the
 	// writer is closed (finalized). For appendable uploads, the unfinalized
 	// object is available for reading immediately.
-	CreateObjectChunkWriter(ctx context.Context, req *CreateObjectRequest, chunkSize int, callBack func(bytesUploadedSoFar int64)) (Writer, error)
+	CreateObjectChunkWriter(ctx context.Context, req *CreateObjectRequest, callBack func(bytesUploadedSoFar int64)) (Writer, error)
 
 	// CreateAppendableObjectWriter creates a Writer for "Takeover"
 	// operations. It allows appending to an existing, unfinalized object by
