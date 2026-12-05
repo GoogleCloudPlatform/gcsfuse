@@ -129,12 +129,12 @@ when writing large files.
   the default behavior is to not create this zero-byte file, which increases
   write performance. If needed, it can be re-enabled by setting the
   `create-empty-file: true` configuration in the config file.
-- If the application never sends fsync for a file, it will leave behind its
-  temp-file (in temp-dir), which will not be cleared until the user unmounts
-  the bucket. As an example, if you are writing a large file, and temp-dir
-  does not have enough free space available, then you will get 'out of space'
-  error. Then the temp-file will not be deleted until you do an fsync for that
-  file, or unmount the bucket.
+- If a staged write, truncate, flush, or sync fails (for example, due to an out
+  of space error in `temp-dir` or a Cloud Storage upload error), or if the file
+  is unlinked, the staging temp-file is destroyed and its uncommitted changes
+  are discarded when the last open write handle for that file is closed. For a
+  newly created local file that has not yet been synced to Cloud Storage, the
+  local directory entry is also removed.
 
 ___
 
