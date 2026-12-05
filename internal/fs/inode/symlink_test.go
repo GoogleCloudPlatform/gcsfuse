@@ -36,7 +36,7 @@ func setupSymlinkTest(t *testing.T) *gcsx.SyncerBucket {
 		/*chunkRetryDeadlineSecs=*/ 120,
 		/*chunkTransferTimeoutSecs=*/ 10,
 		".gcsfuse_tmp/",
-		fake.NewFakeBucket(timeutil.RealClock(), "some-bucket", gcs.BucketType{}),
+		fake.NewFakeBucket(timeutil.RealClock(), "some-bucket", gcs.BucketInfo{}),
 		false,
 	)
 	return &bucket

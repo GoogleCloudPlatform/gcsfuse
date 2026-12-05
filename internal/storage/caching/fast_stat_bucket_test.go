@@ -877,7 +877,7 @@ func (t *ListObjectsTest) EmptyListing() {
 	expected := &gcs.Listing{}
 
 	ExpectCall(t.wrapped, "BucketType")().
-		WillOnce(Return(gcs.BucketType{}))
+		WillOnce(Return(gcs.BucketInfo{}))
 
 	ExpectCall(t.wrapped, "ListObjects")(Any(), Any()).
 		WillOnce(Return(expected, nil))
@@ -894,7 +894,7 @@ func (t *ListObjectsTest) EmptyListingForHNS() {
 	expected := &gcs.Listing{}
 
 	ExpectCall(t.wrapped, "BucketType")().
-		WillOnce(Return(gcs.BucketType{Hierarchical: true}))
+		WillOnce(Return(gcs.BucketInfo{Hierarchical: true}))
 
 	ExpectCall(t.wrapped, "ListObjects")(Any(), Any()).
 		WillOnce(Return(expected, nil))
@@ -916,7 +916,7 @@ func (t *ListObjectsTest) NonEmptyListing() {
 	}
 
 	ExpectCall(t.wrapped, "BucketType")().
-		WillOnce(Return(gcs.BucketType{}))
+		WillOnce(Return(gcs.BucketInfo{}))
 
 	ExpectCall(t.wrapped, "ListObjects")(Any(), Any()).
 		WillOnce(Return(expected, nil))
@@ -943,7 +943,7 @@ func (t *ListObjectsTest) NonEmptyListingForHNS() {
 	}
 
 	ExpectCall(t.wrapped, "BucketType")().
-		WillOnce(Return(gcs.BucketType{Hierarchical: true}))
+		WillOnce(Return(gcs.BucketInfo{Hierarchical: true}))
 
 	ExpectCall(t.wrapped, "ListObjects")(Any(), Any()).
 		WillOnce(Return(expected, nil))
@@ -968,7 +968,7 @@ func (t *ListObjectsTest) NonEmptyListingWithCancelledContext() {
 		MinObjects: []*gcs.MinObject{o0, o1},
 	}
 	ExpectCall(t.wrapped, "BucketType")().
-		WillOnce(Return(gcs.BucketType{}))
+		WillOnce(Return(gcs.BucketInfo{}))
 	// Create a cancellable context.
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel() // Cancel immediately.
@@ -993,7 +993,7 @@ func (t *ListObjectsTest) NonEmptyListingWithCancelledContextForHNS() {
 		CollapsedRuns: []string{"p0", "p1/"},
 	}
 	ExpectCall(t.wrapped, "BucketType")().
-		WillOnce(Return(gcs.BucketType{Hierarchical: true}))
+		WillOnce(Return(gcs.BucketInfo{Hierarchical: true}))
 	// Create a cancellable context.
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel() // Cancel immediately.
@@ -1041,7 +1041,7 @@ func (t *ListObjectsTest_InsertListing) callAndVerify(ctx context.Context, isHNS
 func (t *ListObjectsTest_InsertListing) callAndVerifyWithRequest(ctx context.Context, isHNS bool, listing *gcs.Listing, req *gcs.ListObjectsRequest, expectedInserts []*gcs.MinObject, expectedImplicitDirs []string, expectNegativeEntry bool) {
 	// Wrapped
 	ExpectCall(t.wrapped, "BucketType")().
-		WillOnce(Return(gcs.BucketType{Hierarchical: isHNS}))
+		WillOnce(Return(gcs.BucketInfo{Hierarchical: isHNS}))
 	ExpectCall(t.wrapped, "ListObjects")(Any(), Any()).
 		WillOnce(Return(listing, nil))
 	// Register expectations.
