@@ -111,6 +111,9 @@ func (uh *UploadHandler) Upload(ctx context.Context, block block.Block) error {
 
 // createObjectWriter creates a GCS object writer.
 func (uh *UploadHandler) createObjectWriter(ctx context.Context) (err error) {
+	if err = ctx.Err(); err != nil {
+		return
+	}
 	req := gcs.NewCreateObjectRequest(uh.obj, uh.objectName, nil, uh.chunkRetryDeadline, uh.chunkTransferTimeout)
 	// We need a new context here, since the first writeFile() call will be complete
 	// (and context will be cancelled) by the time complete upload is done.

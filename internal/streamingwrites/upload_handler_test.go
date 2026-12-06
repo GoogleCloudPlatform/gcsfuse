@@ -852,3 +852,15 @@ func (t *UploadHandlerTest) TestCreateObjectWriter_CallerContextCancelAfterRetur
 
 	assert.NoError(t.T(), writerCtx.Err())
 }
+
+func (t *UploadHandlerTest) TestCreateObjectWriter_AlreadyCanceledContextFailsFast() {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	err := t.uh.createObjectWriter(ctx)
+
+	assert.ErrorIs(t.T(), err, context.Canceled)
+	assert.Nil(t.T(), t.uh.writer)
+	t.mockBucket.AssertNotCalled(t.T(), "CreateObjectChunkWriter", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+	t.mockBucket.AssertNotCalled(t.T(), "CreateAppendableObjectWriter", mock.Anything, mock.Anything)
+}
