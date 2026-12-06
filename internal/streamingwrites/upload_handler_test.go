@@ -480,7 +480,8 @@ func (t *UploadHandlerTest) TestMultipleBlockAwaitBlocksUpload() {
 	}
 
 	// AwaitBlocksUpload.
-	t.uh.AwaitBlocksUpload()
+	err := t.uh.AwaitBlocksUpload(context.Background())
+	require.NoError(t.T(), err)
 
 	assert.Equal(t.T(), 5, t.uh.blockPool.TotalFreeBlocks())
 	assert.Equal(t.T(), 0, len(t.uh.uploadCh))
@@ -646,4 +647,208 @@ func (t *UploadHandlerTest) TestDestroyWithUploaderGoroutineInProgress() {
 
 	assert.Equal(t.T(), 1, t.uh.blockPool.TotalFreeBlocks())
 	assertAllBlocksProcessed(t.T(), t.uh)
+}
+
+func (t *UploadHandlerTest) TestFinalize_CanceledWhileWaitingForBlockUpload() {
+	writer := &storagemock.Writer{}
+	var writerCtx context.Context
+	writeStarted := make(chan struct{})
+	t.mockBucket.On("BucketType").Return(gcs.BucketType{})
+	t.mockBucket.On("CreateObjectChunkWriter", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		Run(func(args mock.Arguments) {
+			writerCtx = args.Get(0).(context.Context)
+		}).
+		Return(writer, nil)
+	writer.On("Write", mock.Anything).Run(func(args mock.Arguments) {
+		close(writeStarted)
+		<-writerCtx.Done()
+	}).Return(0, context.Canceled)
+
+	b, err := t.blockPool.Get()
+	require.NoError(t.T(), err)
+	_, err = b.Write([]byte("taco"))
+	require.NoError(t.T(), err)
+	require.NoError(t.T(), t.uh.Upload(context.Background(), b))
+	<-writeStarted
+
+	ctx, cancel := context.WithCancel(context.Background())
+	type finalizeResult struct {
+		obj *gcs.MinObject
+		err error
+	}
+	resCh := make(chan finalizeResult, 1)
+	go func() {
+		obj, err := t.uh.Finalize(ctx)
+		resCh <- finalizeResult{obj: obj, err: err}
+	}()
+
+	cancel()
+
+	select {
+	case res := <-resCh:
+		assert.Nil(t.T(), res.obj)
+		assert.ErrorIs(t.T(), res.err, context.Canceled)
+	case <-time.After(2 * time.Second):
+		t.T().Fatal("Finalize did not unblock after context cancellation")
+	}
+
+	assert.ErrorIs(t.T(), t.uh.UploadError(), context.Canceled)
+	assert.Equal(t.T(), 1, t.uh.blockPool.TotalFreeBlocks())
+	t.mockBucket.AssertNotCalled(t.T(), "FinalizeUpload", mock.Anything, mock.Anything)
+	// Subsequent Destroy should be a safe no-op.
+	t.uh.Destroy()
+}
+
+func (t *UploadHandlerTest) TestFinalize_CanceledDuringFinalizeUpload() {
+	writer := &storagemock.Writer{}
+	var writerCtx context.Context
+	finalizeStarted := make(chan struct{})
+	t.mockBucket.On("BucketType").Return(gcs.BucketType{})
+	t.mockBucket.On("CreateObjectChunkWriter", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		Run(func(args mock.Arguments) {
+			writerCtx = args.Get(0).(context.Context)
+		}).
+		Return(writer, nil)
+	t.mockBucket.On("FinalizeUpload", mock.Anything, writer).
+		Run(func(args mock.Arguments) {
+			close(finalizeStarted)
+			<-writerCtx.Done()
+		}).
+		Return((*gcs.MinObject)(nil), context.Canceled)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	type finalizeResult struct {
+		obj *gcs.MinObject
+		err error
+	}
+	resCh := make(chan finalizeResult, 1)
+	go func() {
+		obj, err := t.uh.Finalize(ctx)
+		resCh <- finalizeResult{obj: obj, err: err}
+	}()
+
+	<-finalizeStarted
+	cancel()
+
+	select {
+	case res := <-resCh:
+		assert.Nil(t.T(), res.obj)
+		assert.ErrorIs(t.T(), res.err, context.Canceled)
+	case <-time.After(2 * time.Second):
+		t.T().Fatal("Finalize did not unblock during FinalizeUpload after context cancellation")
+	}
+	assert.ErrorIs(t.T(), t.uh.UploadError(), context.Canceled)
+}
+
+func (t *UploadHandlerTest) TestFinalize_AlreadyCanceledContext() {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	obj, err := t.uh.Finalize(ctx)
+
+	assert.Nil(t.T(), obj)
+	assert.ErrorIs(t.T(), err, context.Canceled)
+	assert.ErrorIs(t.T(), t.uh.UploadError(), context.Canceled)
+	t.mockBucket.AssertNotCalled(t.T(), "CreateObjectChunkWriter", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+	t.mockBucket.AssertNotCalled(t.T(), "FinalizeUpload", mock.Anything, mock.Anything)
+}
+
+func (t *UploadHandlerTest) TestAwaitBlocksUpload_CanceledWhileWaiting() {
+	writer := &storagemock.Writer{}
+	var writerCtx context.Context
+	writeStarted := make(chan struct{})
+	t.mockBucket.On("BucketType").Return(gcs.BucketType{})
+	t.mockBucket.On("CreateObjectChunkWriter", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		Run(func(args mock.Arguments) {
+			writerCtx = args.Get(0).(context.Context)
+		}).
+		Return(writer, nil)
+	writer.On("Write", mock.Anything).Run(func(args mock.Arguments) {
+		close(writeStarted)
+		<-writerCtx.Done()
+	}).Return(0, context.Canceled)
+
+	b, err := t.blockPool.Get()
+	require.NoError(t.T(), err)
+	_, err = b.Write([]byte("taco"))
+	require.NoError(t.T(), err)
+	require.NoError(t.T(), t.uh.Upload(context.Background(), b))
+	<-writeStarted
+
+	ctx, cancel := context.WithCancel(context.Background())
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- t.uh.AwaitBlocksUpload(ctx)
+	}()
+
+	cancel()
+
+	select {
+	case err := <-errCh:
+		assert.ErrorIs(t.T(), err, context.Canceled)
+	case <-time.After(2 * time.Second):
+		t.T().Fatal("AwaitBlocksUpload did not unblock after context cancellation")
+	}
+	assert.ErrorIs(t.T(), t.uh.UploadError(), context.Canceled)
+	assert.Equal(t.T(), 1, t.uh.blockPool.TotalFreeBlocks())
+	t.uh.Destroy()
+}
+
+func (t *UploadHandlerTest) TestFlushPendingWrites_CanceledDuringFlush() {
+	writer := &storagemock.Writer{}
+	var writerCtx context.Context
+	flushStarted := make(chan struct{})
+	t.mockBucket.On("BucketType").Return(gcs.BucketType{})
+	t.mockBucket.On("CreateObjectChunkWriter", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		Run(func(args mock.Arguments) {
+			writerCtx = args.Get(0).(context.Context)
+		}).
+		Return(writer, nil)
+	t.mockBucket.On("FlushPendingWrites", mock.Anything, writer).
+		Run(func(args mock.Arguments) {
+			close(flushStarted)
+			<-writerCtx.Done()
+		}).
+		Return((*gcs.MinObject)(nil), context.Canceled)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	type flushResult struct {
+		obj *gcs.MinObject
+		err error
+	}
+	resCh := make(chan flushResult, 1)
+	go func() {
+		obj, err := t.uh.FlushPendingWrites(ctx)
+		resCh <- flushResult{obj: obj, err: err}
+	}()
+
+	<-flushStarted
+	cancel()
+
+	select {
+	case res := <-resCh:
+		assert.Nil(t.T(), res.obj)
+		assert.ErrorIs(t.T(), res.err, context.Canceled)
+	case <-time.After(2 * time.Second):
+		t.T().Fatal("FlushPendingWrites did not unblock after context cancellation")
+	}
+	assert.ErrorIs(t.T(), t.uh.UploadError(), context.Canceled)
+}
+
+func (t *UploadHandlerTest) TestCreateObjectWriter_CallerContextCancelAfterReturnDoesNotCancelWriter() {
+	writer := &storagemock.Writer{}
+	var writerCtx context.Context
+	t.mockBucket.On("BucketType").Return(gcs.BucketType{})
+	t.mockBucket.On("CreateObjectChunkWriter", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		Run(func(args mock.Arguments) {
+			writerCtx = args.Get(0).(context.Context)
+		}).
+		Return(writer, nil)
+
+	writeCtx, cancelWrite := context.WithCancel(context.Background())
+	require.NoError(t.T(), t.uh.createObjectWriter(writeCtx))
+	// Simulate FUSE canceling WriteFile's context once the call returns.
+	cancelWrite()
+
+	assert.NoError(t.T(), writerCtx.Err())
 }
