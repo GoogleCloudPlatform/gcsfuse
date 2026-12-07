@@ -82,7 +82,7 @@ Multiplier:          2 (Configurable via `--retry-multiplier`)
 
 **Features:**
 - Uses the GCSFuse-level retry logic. Go SDK retries are disabled for this call
-- An object-not-found response confirms connectivity. Any other error after the retries is treated as DirectPath being unavailable
+- A successful response or an object-not-found response confirms connectivity. Any other error after the retries is treated as DirectPath being unavailable
 
 ---
 
