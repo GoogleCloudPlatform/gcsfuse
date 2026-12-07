@@ -43,6 +43,10 @@ const FullBucketPathHNS = "projects/_/buckets/%s"
 
 const storageClassRapid = "RAPID"
 
+// parallelUploadPartAlignment is the minimum size and alignment of parallel
+// upload parts.
+const parallelUploadPartAlignment = 32 * util.MiB
+
 type bucketHandle struct {
 	gcs.Bucket
 	bucket                   *storage.BucketHandle
@@ -214,6 +218,7 @@ func (bh *bucketHandle) getStorageClassForCreateObject(defaultStorageClass strin
 
 // newObjectWriter creates a Go storage Writer with common attributes and
 // strategy-specific configuration for CreateObject and CreateObjectChunkWriter.
+// TODO: Drop the separate callBack parameter from CreateObjectChunkWriter and use req.CallBack instead.
 func (bh *bucketHandle) newObjectWriter(ctx context.Context, req *gcs.CreateObjectRequest, callBack func(bytesUploadedSoFar int64)) *storage.Writer {
 	req.StorageClass = bh.getStorageClassForCreateObject(req.StorageClass)
 
@@ -225,7 +230,6 @@ func (bh *bucketHandle) newObjectWriter(ctx context.Context, req *gcs.CreateObje
 	wc.ChunkTransferTimeout = time.Duration(req.ChunkTransferTimeoutSecs) * time.Second
 	wc = storageutil.SetAttrsInWriter(wc, req)
 	wc.ProgressFunc = callBack
-	wc.Append = false
 
 	switch bh.BucketType().WriteStrategy() {
 	case gcs.WriteStrategyAppendable:
@@ -240,12 +244,9 @@ func (bh *bucketHandle) newObjectWriter(ctx context.Context, req *gcs.CreateObje
 		// Rapid Cache Ultra buckets are. This behavior is controlled by the finalizeFileForRapid flag.
 		wc.FinalizeOnClose = bh.writeConfig.FinalizeFileForRapid
 	case gcs.WriteStrategyParallel:
-		// TODO(b/540721232): Follow up on parallel upload writer support.
-		// TODO(b/592912668): Follow up on preconditions for parallel uploads.
 		// The SDK starts MaxConcurrency upload goroutines for each object, so an
 		// unlimited write.max-blocks-per-file (-1, rationalized to math.MaxInt16)
 		// uses the SDK's default concurrency instead.
-		// TODO(b/576160379): Revisit default concurrency for parallel uploads.
 		maxConcurrency := int(bh.writeConfig.MaxBlocksPerFile)
 		if bh.writeConfig.MaxBlocksPerFile == math.MaxInt16 {
 			maxConcurrency = 0
@@ -305,16 +306,12 @@ func (bh *bucketHandle) CreateObjectChunkWriter(ctx context.Context, req *gcs.Cr
 	return &ObjectWriter{wc}, nil
 }
 
-// parallelUploadPartAlignment is the minimum size and alignment of parallel
-// upload parts.
-const parallelUploadPartAlignment = 32 * util.MiB
-
 // parallelUploadPartSize returns the part size, in bytes, for parallel uploads:
 // write.block-size-mb rounded up to a multiple of 32 MiB.
 func parallelUploadPartSize(blockSizeMb float64) int {
 	blockSize := int(blockSizeMb * float64(util.MiB))
-	parts := max(1, (blockSize+parallelUploadPartAlignment-1)/parallelUploadPartAlignment)
-	return parts * parallelUploadPartAlignment
+	multiples := max(1, (blockSize+parallelUploadPartAlignment-1)/parallelUploadPartAlignment)
+	return multiples * parallelUploadPartAlignment
 }
 
 func (bh *bucketHandle) CreateAppendableObjectWriter(ctx context.Context,
