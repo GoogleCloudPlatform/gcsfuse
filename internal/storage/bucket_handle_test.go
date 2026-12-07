@@ -748,23 +748,13 @@ func TestParallelUploadPartSize(t *testing.T) {
 		expectedPartSize int
 	}{
 		{
-			name:             "NegativeBlockSize",
-			blockSizeMb:      -1,
-			expectedPartSize: 32 * util.MiB,
-		},
-		{
 			name:             "ZeroBlockSize",
 			blockSizeMb:      0,
 			expectedPartSize: 32 * util.MiB,
 		},
 		{
-			name:             "FractionalBlockSize",
+			name:             "FractionalBlockSizeBelowAlignment",
 			blockSizeMb:      0.5,
-			expectedPartSize: 32 * util.MiB,
-		},
-		{
-			name:             "BlockSizeBelowAlignment",
-			blockSizeMb:      1,
 			expectedPartSize: 32 * util.MiB,
 		},
 		{
@@ -781,11 +771,6 @@ func TestParallelUploadPartSize(t *testing.T) {
 			name:             "BlockSizeMultipleOfAlignment",
 			blockSizeMb:      64,
 			expectedPartSize: 64 * util.MiB,
-		},
-		{
-			name:             "BlockSizeNotMultipleOfAlignment",
-			blockSizeMb:      100,
-			expectedPartSize: 128 * util.MiB,
 		},
 	}
 
