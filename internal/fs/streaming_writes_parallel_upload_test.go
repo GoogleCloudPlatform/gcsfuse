@@ -96,6 +96,7 @@ func (t *StreamingWritesParallelUploadTest) closeF1() error {
 }
 
 func (t *StreamingWritesParallelUploadTest) readObject(name string) string {
+	t.T().Helper()
 	content, err := storageutil.ReadObject(ctx, bucket, name)
 	require.NoError(t.T(), err)
 	return string(content)
@@ -145,10 +146,7 @@ func (t *StreamingWritesParallelUploadTest) TestSyncDoesNotMakeWrittenDataVisibl
 }
 
 func (t *StreamingWritesParallelUploadTest) TestCloseFinalizesWrittenData() {
-	_, err := t.f1.Write([]byte("foo"))
-	require.NoError(t.T(), err)
-	require.NoError(t.T(), t.f1.Sync())
-	_, err = t.f1.Write([]byte("bar"))
+	_, err := t.f1.Write([]byte("foobar"))
 	require.NoError(t.T(), err)
 
 	err = t.closeF1()
@@ -209,7 +207,7 @@ func (t *StreamingWritesParallelUploadTest) TestUnlinkBeforeWriteCreatesNoObject
 	operations.ValidateObjectNotFoundErr(ctx, t.T(), bucket, t.fileName)
 }
 
-func (t *StreamingWritesParallelUploadTest) TestWritesAfterUnlinkAreDiscarded() {
+func (t *StreamingWritesParallelUploadTest) TestUnlinkAfterWriteAbortsUpload() {
 	_, err := t.f1.Write([]byte("foo"))
 	require.NoError(t.T(), err)
 	require.NoError(t.T(), os.Remove(t.f1.Name()))
@@ -267,10 +265,12 @@ func (t *StreamingWritesParallelUploadTest) TestWriteAfterReadUsesStagedWrites()
 	_, err = t.f1.Write([]byte("bar"))
 	require.NoError(t.T(), err)
 
-	err = t.closeF1()
+	// Sync uploads immediately for staged writes, whereas it is a no-op for parallel uploads.
+	err = t.f1.Sync()
 
 	require.NoError(t.T(), err)
 	assert.Equal(t.T(), "foobar", t.readObject(t.fileName))
+	assert.NoError(t.T(), t.closeF1())
 }
 
 func (t *StreamingWritesParallelUploadTest) TestAppendToExistingObjectUsesStagedWrites() {
@@ -281,10 +281,12 @@ func (t *StreamingWritesParallelUploadTest) TestAppendToExistingObjectUsesStaged
 	_, err = f.Write([]byte("xyz"))
 	require.NoError(t.T(), err)
 
-	err = f.Close()
+	// Sync uploads immediately for staged writes, whereas it is a no-op for parallel uploads.
+	err = f.Sync()
 
 	require.NoError(t.T(), err)
 	assert.Equal(t.T(), "tacoxyz", t.readObject(existingFileName))
+	assert.NoError(t.T(), f.Close())
 }
 
 func (t *StreamingWritesParallelUploadTest) TestObjectClobberedDuringWriteReturnsStaleFileHandleOnClose() {

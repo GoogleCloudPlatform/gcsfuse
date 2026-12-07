@@ -1459,8 +1459,9 @@ func (fs *fileSystem) initStreamingWriteHandlerAndSyncFileIfEligible(ctx context
 	if initialized {
 		// Calling syncFile is safe here as we have file inode lock and the streaming write handler is initialized.
 		// Thus sync method of the streaming write handler will be invoked.
-		// 1. In case of zonal bucket it creates unfinalized new generation object.
-		// 2. In case of non zonal bucket it's no-op as we don't have pending buffers to upload.
+		// 1. For appendable uploads, it creates an unfinalized new generation object.
+		// 2. For resumable uploads, it is a no-op as there are no pending buffers to upload yet.
+		// 3. For parallel uploads (unbufferedWriteHandlerImpl), Sync is always a no-op.
 		err = fs.syncFile(ctx, f)
 		if err != nil {
 			return err
