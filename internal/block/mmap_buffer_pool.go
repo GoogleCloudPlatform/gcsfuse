@@ -18,48 +18,59 @@ import (
 	"fmt"
 	"sync/atomic"
 	"syscall"
+	"time"
 
 	"cloud.google.com/go/storage/experimental"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/logger"
 )
 
-var _ experimental.BufferPool = (*WriterBufferPool)(nil)
+const throttleLogInterval = 10 * time.Second
 
-// WriterBufferPool is a per-writer mmap-backed implementation of
-// experimental.BufferPool for gRPC parallel uploads.
+// lastThrottleLogUnixNano rate-limits TryGet throttling warnings across all
+// MmapBufferPool instances in the mount process.
+var lastThrottleLogUnixNano atomic.Int64
+
+var _ experimental.BufferPool = (*MmapBufferPool)(nil)
+
+// MmapBufferPool is an mmap-backed implementation of experimental.BufferPool.
 //
-// Each Go SDK storage.Writer gets its own WriterBufferPool while sharing the
+// Each Go SDK storage.Writer gets its own MmapBufferPool while sharing the
 // mount-wide globalByteBudget across active uploads. Concurrent Get, TryGet,
-// and Put calls are safe without a mutex. Destroy must be called only after
-// Writer.Close or Writer.Abort returns.
-type WriterBufferPool struct {
+// and Put calls are safe without a mutex. Callers must always invoke
+// Writer.Close or Writer.Abort before Destroy on every path (including Write
+// errors and context cancellation).
+type MmapBufferPool struct {
 	blockSizeBytes   int
 	globalByteBudget *atomic.Int64
 	freeBlocksCh     chan []byte
 }
 
-// NewWriterBufferPool creates a WriterBufferPool that caches up to
+// NewMmapBufferPool creates an MmapBufferPool that caches up to
 // maxBlocksPerFile free blocks (the per-writer concurrency bound enforced by
 // the Go SDK) and tracks allocations against globalByteBudget.
-func NewWriterBufferPool(blockSizeBytes int, maxBlocksPerFile int, globalByteBudget *atomic.Int64) (*WriterBufferPool, error) {
+func NewMmapBufferPool(blockSizeBytes int, maxBlocksPerFile int, globalByteBudget *atomic.Int64) (*MmapBufferPool, error) {
 	if blockSizeBytes <= 0 || maxBlocksPerFile <= 0 {
-		return nil, fmt.Errorf("invalid configuration for WriterBufferPool, blockSizeBytes: %d, maxBlocksPerFile: %d", blockSizeBytes, maxBlocksPerFile)
+		return nil, fmt.Errorf("invalid configuration for MmapBufferPool, blockSizeBytes: %d, maxBlocksPerFile: %d", blockSizeBytes, maxBlocksPerFile)
 	}
 	if globalByteBudget == nil {
-		return nil, fmt.Errorf("invalid configuration for WriterBufferPool: globalByteBudget must not be nil")
+		return nil, fmt.Errorf("invalid configuration for MmapBufferPool: globalByteBudget must not be nil")
 	}
-	return &WriterBufferPool{
+	return &MmapBufferPool{
 		blockSizeBytes:   blockSizeBytes,
 		globalByteBudget: globalByteBudget,
 		freeBlocksCh:     make(chan []byte, maxBlocksPerFile),
 	}, nil
 }
 
-// Get always returns a block (reusing a cached one or allocating via mmap),
-// even if globalByteBudget goes negative, so a writer never deadlocks.
-func (p *WriterBufferPool) Get(maxSize int) ([]byte, error) {
-	if maxSize != p.blockSizeBytes {
-		return nil, fmt.Errorf("WriterBufferPool.Get: requested maxSize %d does not match blockSizeBytes %d", maxSize, p.blockSizeBytes)
+// Get always returns a blockSizeBytes slice for any maxSize > 0 (reusing a
+// cached block or allocating via mmap), even if globalByteBudget goes
+// negative, so a writer never deadlocks. Any maxSize > 0 is accepted rather
+// than requiring maxSize == blockSizeBytes because the Go SDK's parallelWriter
+// handles slicing smaller parts and using multiple blocks for larger parts
+// (avoiding upload failures if the server ever assigns a different PartSize).
+func (p *MmapBufferPool) Get(maxSize int) ([]byte, error) {
+	if maxSize <= 0 {
+		return nil, fmt.Errorf("MmapBufferPool.Get: invalid maxSize %d", maxSize)
 	}
 
 	select {
@@ -72,18 +83,21 @@ func (p *WriterBufferPool) Get(maxSize int) ([]byte, error) {
 	p.globalByteBudget.Add(-blockBytes)
 	buf, err := mmapBytes(p.blockSizeBytes)
 	if err != nil {
-		p.globalByteBudget.Add(blockBytes)
+		remaining := p.globalByteBudget.Add(blockBytes)
+		logger.Errorf("MmapBufferPool.Get: mmap failed (%d bytes): %v (remaining budget: %d bytes)", p.blockSizeBytes, err, remaining)
 		return nil, err
 	}
 	return buf, nil
 }
 
-// TryGet reuses a cached block, or allocates via mmap only when at least
-// blockSizeBytes remain in globalByteBudget, throttling concurrency when the
-// global memory limit is reached.
-func (p *WriterBufferPool) TryGet(maxSize int) ([]byte, bool, error) {
-	if maxSize != p.blockSizeBytes {
-		return nil, false, fmt.Errorf("WriterBufferPool.TryGet: requested maxSize %d does not match blockSizeBytes %d", maxSize, p.blockSizeBytes)
+// TryGet returns a blockSizeBytes slice for any maxSize > 0 by reusing a
+// cached block or allocating via mmap only when at least blockSizeBytes remain
+// in globalByteBudget, throttling concurrency when the global memory limit is
+// reached. As with Get, any maxSize > 0 is accepted because the Go SDK handles
+// slicing and multi-block parts.
+func (p *MmapBufferPool) TryGet(maxSize int) ([]byte, bool, error) {
+	if maxSize <= 0 {
+		return nil, false, fmt.Errorf("MmapBufferPool.TryGet: invalid maxSize %d", maxSize)
 	}
 
 	select {
@@ -93,28 +107,27 @@ func (p *WriterBufferPool) TryGet(maxSize int) ([]byte, bool, error) {
 	}
 
 	if !p.tryReserveBudget() {
+		p.logThrottled()
 		return nil, false, nil
 	}
 
 	buf, err := mmapBytes(p.blockSizeBytes)
 	if err != nil {
-		p.globalByteBudget.Add(int64(p.blockSizeBytes))
+		remaining := p.globalByteBudget.Add(int64(p.blockSizeBytes))
+		logger.Errorf("MmapBufferPool.TryGet: mmap failed (%d bytes): %v (remaining budget: %d bytes)", p.blockSizeBytes, err, remaining)
 		return nil, false, err
 	}
 	return buf, true, nil
 }
 
-// Put caches buf in freeBlocksCh for reuse, or immediately unmaps it to reclaim
-// memory when globalByteBudget is negative or freeBlocksCh is full. Buffers
-// with unexpected capacity are logged and ignored.
-func (p *WriterBufferPool) Put(buf []byte) {
+// Put restores buf to full block length and caches it in freeBlocksCh via a
+// non-blocking send for reuse until Destroy is called (avoiding per-segment
+// mmap/munmap thrashing under memory pressure). If freeBlocksCh is full, Put
+// logs a warning and immediately unmaps the block. Buffers with unexpected
+// capacity are logged and ignored.
+func (p *MmapBufferPool) Put(buf []byte) {
 	if cap(buf) != p.blockSizeBytes {
-		logger.Warnf("WriterBufferPool.Put: ignoring buffer with unexpected capacity %d (expected %d)", cap(buf), p.blockSizeBytes)
-		return
-	}
-
-	if p.globalByteBudget.Load() < 0 {
-		p.unmapAndRelease(buf)
+		logger.Warnf("MmapBufferPool.Put: ignoring buffer with unexpected capacity %d (expected %d)", cap(buf), p.blockSizeBytes)
 		return
 	}
 
@@ -122,16 +135,15 @@ func (p *WriterBufferPool) Put(buf []byte) {
 	select {
 	case p.freeBlocksCh <- buf:
 	default:
-		logger.Warnf("WriterBufferPool.Put: freeBlocksCh full (capacity %d), unmapping block", cap(p.freeBlocksCh))
+		logger.Warnf("MmapBufferPool.Put: freeBlocksCh full (capacity %d), unmapping block", cap(p.freeBlocksCh))
 		p.unmapAndRelease(buf)
 	}
 }
 
-// Destroy drains freeBlocksCh, unmaps all cached blocks, and returns their
-// bytes to globalByteBudget. Writer.Close and Writer.Abort guarantee all
-// in-flight blocks are returned via Put before returning, so no Put can arrive
-// during or after Destroy. Safe to call multiple times.
-func (p *WriterBufferPool) Destroy() {
+// Destroy unmaps all cached blocks and returns their bytes to globalByteBudget.
+// Must be called only after Writer.Close or Writer.Abort returns (even on Write
+// errors or context cancellation). Safe to call multiple times.
+func (p *MmapBufferPool) Destroy() {
 	for {
 		select {
 		case buf := <-p.freeBlocksCh:
@@ -142,15 +154,15 @@ func (p *WriterBufferPool) Destroy() {
 	}
 }
 
-func (p *WriterBufferPool) unmapAndRelease(buf []byte) {
+func (p *MmapBufferPool) unmapAndRelease(buf []byte) {
 	if err := syscall.Munmap(buf[:cap(buf)]); err != nil {
-		logger.Errorf("WriterBufferPool: munmap error: %v", err)
+		logger.Errorf("MmapBufferPool: munmap error: %v", err)
 		return
 	}
 	p.globalByteBudget.Add(int64(p.blockSizeBytes))
 }
 
-func (p *WriterBufferPool) tryReserveBudget() bool {
+func (p *MmapBufferPool) tryReserveBudget() bool {
 	blockBytes := int64(p.blockSizeBytes)
 	for {
 		cur := p.globalByteBudget.Load()
@@ -160,6 +172,14 @@ func (p *WriterBufferPool) tryReserveBudget() bool {
 		if p.globalByteBudget.CompareAndSwap(cur, cur-blockBytes) {
 			return true
 		}
+	}
+}
+
+func (p *MmapBufferPool) logThrottled() {
+	now := time.Now().UnixNano()
+	last := lastThrottleLogUnixNano.Load()
+	if now-last >= int64(throttleLogInterval) && lastThrottleLogUnixNano.CompareAndSwap(last, now) {
+		logger.Warnf("MmapBufferPool.TryGet: global memory budget exhausted (remaining: %d bytes), throttling parallel upload concurrency", p.globalByteBudget.Load())
 	}
 }
 

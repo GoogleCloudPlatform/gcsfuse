@@ -18,6 +18,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -34,15 +35,15 @@ func newTestBudget(initialBytes int64) *atomic.Int64 {
 	return b
 }
 
-func newTestWriterBufferPool(t *testing.T, blockSizeBytes, maxBlocksPerFile int, budget *atomic.Int64) *WriterBufferPool {
+func newTestMmapBufferPool(t *testing.T, blockSizeBytes, maxBlocksPerFile int, budget *atomic.Int64) *MmapBufferPool {
 	t.Helper()
-	pool, err := NewWriterBufferPool(blockSizeBytes, maxBlocksPerFile, budget)
+	pool, err := NewMmapBufferPool(blockSizeBytes, maxBlocksPerFile, budget)
 	require.NoError(t, err)
 	t.Cleanup(pool.Destroy)
 	return pool
 }
 
-func TestNewWriterBufferPool_InvalidConfig(t *testing.T) {
+func TestNewMmapBufferPool_InvalidConfig(t *testing.T) {
 	validBudget := newTestBudget(4 * testPoolBlockSizeBytes)
 	testCases := []struct {
 		name             string
@@ -72,7 +73,7 @@ func TestNewWriterBufferPool_InvalidConfig(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			pool, err := NewWriterBufferPool(tc.blockSizeBytes, tc.maxBlocksPerFile, tc.budget)
+			pool, err := NewMmapBufferPool(tc.blockSizeBytes, tc.maxBlocksPerFile, tc.budget)
 
 			require.Error(t, err)
 			assert.Nil(t, pool)
@@ -80,7 +81,7 @@ func TestNewWriterBufferPool_InvalidConfig(t *testing.T) {
 	}
 }
 
-func TestWriterBufferPool_Get_AllocatesFromMmap(t *testing.T) {
+func TestMmapBufferPool_Get_AllocatesFromMmap(t *testing.T) {
 	testCases := []struct {
 		name                string
 		initialBudget       int64
@@ -101,7 +102,7 @@ func TestWriterBufferPool_Get_AllocatesFromMmap(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			budget := newTestBudget(tc.initialBudget)
-			pool := newTestWriterBufferPool(t, testPoolBlockSizeBytes, 2, budget)
+			pool := newTestMmapBufferPool(t, testPoolBlockSizeBytes, 2, budget)
 
 			buf, err := pool.Get(testPoolBlockSizeBytes)
 
@@ -114,9 +115,9 @@ func TestWriterBufferPool_Get_AllocatesFromMmap(t *testing.T) {
 	}
 }
 
-func TestWriterBufferPool_Get_ReusesCachedBlock(t *testing.T) {
+func TestMmapBufferPool_Get_ReusesCachedBlock(t *testing.T) {
 	budget := newTestBudget(2 * testPoolBlockSizeBytes)
-	pool := newTestWriterBufferPool(t, testPoolBlockSizeBytes, 2, budget)
+	pool := newTestMmapBufferPool(t, testPoolBlockSizeBytes, 2, budget)
 	seedBuf, err := pool.Get(testPoolBlockSizeBytes)
 	require.NoError(t, err)
 	seedPtr := &seedBuf[0]
@@ -131,7 +132,7 @@ func TestWriterBufferPool_Get_ReusesCachedBlock(t *testing.T) {
 	assert.Equal(t, int64(testPoolBlockSizeBytes), budget.Load())
 }
 
-func TestWriterBufferPool_Get_SizeMismatchReturnsError(t *testing.T) {
+func TestMmapBufferPool_Get_AnyPositiveMaxSizeReturnsBlock(t *testing.T) {
 	testCases := []struct {
 		name    string
 		reqSize int
@@ -149,25 +150,38 @@ func TestWriterBufferPool_Get_SizeMismatchReturnsError(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			budget := newTestBudget(2 * testPoolBlockSizeBytes)
-			pool := newTestWriterBufferPool(t, testPoolBlockSizeBytes, 2, budget)
-			cached, err := pool.Get(testPoolBlockSizeBytes)
-			require.NoError(t, err)
-			pool.Put(cached)
+			pool := newTestMmapBufferPool(t, testPoolBlockSizeBytes, 2, budget)
 
 			buf, err := pool.Get(tc.reqSize)
 
-			require.Error(t, err)
-			assert.Nil(t, buf)
-			assert.Equal(t, 1, len(pool.freeBlocksCh))
+			require.NoError(t, err)
+			defer pool.Put(buf)
+			require.Len(t, buf, testPoolBlockSizeBytes)
+			assert.Equal(t, testPoolBlockSizeBytes, cap(buf))
 			assert.Equal(t, int64(testPoolBlockSizeBytes), budget.Load())
 		})
 	}
 }
 
-func TestWriterBufferPool_Get_MmapFailureRestoresBudget(t *testing.T) {
+func TestMmapBufferPool_Get_InvalidMaxSizeReturnsError(t *testing.T) {
+	budget := newTestBudget(2 * testPoolBlockSizeBytes)
+	pool := newTestMmapBufferPool(t, testPoolBlockSizeBytes, 2, budget)
+	cached, err := pool.Get(testPoolBlockSizeBytes)
+	require.NoError(t, err)
+	pool.Put(cached)
+
+	buf, err := pool.Get(-1)
+
+	require.Error(t, err)
+	assert.Nil(t, buf)
+	assert.Equal(t, 1, len(pool.freeBlocksCh))
+	assert.Equal(t, int64(testPoolBlockSizeBytes), budget.Load())
+}
+
+func TestMmapBufferPool_Get_MmapFailureRestoresBudget(t *testing.T) {
 	const initialBudget = int64(2 * hugeBlockSizeBytes)
 	budget := newTestBudget(initialBudget)
-	pool := newTestWriterBufferPool(t, hugeBlockSizeBytes, 2, budget)
+	pool := newTestMmapBufferPool(t, hugeBlockSizeBytes, 2, budget)
 
 	buf, err := pool.Get(hugeBlockSizeBytes)
 
@@ -177,9 +191,9 @@ func TestWriterBufferPool_Get_MmapFailureRestoresBudget(t *testing.T) {
 	assert.Equal(t, initialBudget, budget.Load())
 }
 
-func TestWriterBufferPool_TryGet_AllocatesWhenBudgetSufficient(t *testing.T) {
+func TestMmapBufferPool_TryGet_AllocatesWhenBudgetSufficient(t *testing.T) {
 	budget := newTestBudget(testPoolBlockSizeBytes)
-	pool := newTestWriterBufferPool(t, testPoolBlockSizeBytes, 2, budget)
+	pool := newTestMmapBufferPool(t, testPoolBlockSizeBytes, 2, budget)
 
 	buf, ok, err := pool.TryGet(testPoolBlockSizeBytes)
 
@@ -191,10 +205,10 @@ func TestWriterBufferPool_TryGet_AllocatesWhenBudgetSufficient(t *testing.T) {
 	assert.Equal(t, int64(0), budget.Load())
 }
 
-func TestWriterBufferPool_TryGet_ReturnsFalseWhenBudgetInsufficient(t *testing.T) {
+func TestMmapBufferPool_TryGet_ReturnsFalseWhenBudgetInsufficient(t *testing.T) {
 	const initialBudget = int64(testPoolBlockSizeBytes - 1)
 	budget := newTestBudget(initialBudget)
-	pool := newTestWriterBufferPool(t, testPoolBlockSizeBytes, 2, budget)
+	pool := newTestMmapBufferPool(t, testPoolBlockSizeBytes, 2, budget)
 
 	buf, ok, err := pool.TryGet(testPoolBlockSizeBytes)
 
@@ -204,9 +218,28 @@ func TestWriterBufferPool_TryGet_ReturnsFalseWhenBudgetInsufficient(t *testing.T
 	assert.Equal(t, initialBudget, budget.Load())
 }
 
-func TestWriterBufferPool_TryGet_ReusesCachedBlockWhenBudgetExhausted(t *testing.T) {
+func TestMmapBufferPool_TryGet_RateLimitsThrottleLogTimestamp(t *testing.T) {
+	budget := newTestBudget(0)
+	staleTime := time.Now().Add(-2 * throttleLogInterval).UnixNano()
+	lastThrottleLogUnixNano.Store(staleTime)
+	pool := newTestMmapBufferPool(t, testPoolBlockSizeBytes, 2, budget)
+
+	_, ok, err := pool.TryGet(testPoolBlockSizeBytes)
+	require.NoError(t, err)
+	require.False(t, ok)
+	updatedTime := lastThrottleLogUnixNano.Load()
+	assert.Greater(t, updatedTime, staleTime)
+
+	// Immediate second throttle stays within throttleLogInterval and does not update the timestamp.
+	_, ok, err = pool.TryGet(testPoolBlockSizeBytes)
+	require.NoError(t, err)
+	require.False(t, ok)
+	assert.Equal(t, updatedTime, lastThrottleLogUnixNano.Load())
+}
+
+func TestMmapBufferPool_TryGet_ReusesCachedBlockWhenBudgetExhausted(t *testing.T) {
 	budget := newTestBudget(testPoolBlockSizeBytes)
-	pool := newTestWriterBufferPool(t, testPoolBlockSizeBytes, 2, budget)
+	pool := newTestMmapBufferPool(t, testPoolBlockSizeBytes, 2, budget)
 	seedBuf, err := pool.Get(testPoolBlockSizeBytes)
 	require.NoError(t, err)
 	seedPtr := &seedBuf[0]
@@ -222,7 +255,7 @@ func TestWriterBufferPool_TryGet_ReusesCachedBlockWhenBudgetExhausted(t *testing
 	assert.Equal(t, int64(0), budget.Load())
 }
 
-func TestWriterBufferPool_TryGet_SizeMismatchReturnsError(t *testing.T) {
+func TestMmapBufferPool_TryGet_AnyPositiveMaxSizeReturnsBlock(t *testing.T) {
 	testCases := []struct {
 		name    string
 		reqSize int
@@ -240,26 +273,40 @@ func TestWriterBufferPool_TryGet_SizeMismatchReturnsError(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			budget := newTestBudget(2 * testPoolBlockSizeBytes)
-			pool := newTestWriterBufferPool(t, testPoolBlockSizeBytes, 2, budget)
-			cached, err := pool.Get(testPoolBlockSizeBytes)
-			require.NoError(t, err)
-			pool.Put(cached)
+			pool := newTestMmapBufferPool(t, testPoolBlockSizeBytes, 2, budget)
 
 			buf, ok, err := pool.TryGet(tc.reqSize)
 
-			require.Error(t, err)
-			assert.False(t, ok)
-			assert.Nil(t, buf)
-			assert.Equal(t, 1, len(pool.freeBlocksCh))
+			require.NoError(t, err)
+			require.True(t, ok)
+			defer pool.Put(buf)
+			require.Len(t, buf, testPoolBlockSizeBytes)
+			assert.Equal(t, testPoolBlockSizeBytes, cap(buf))
 			assert.Equal(t, int64(testPoolBlockSizeBytes), budget.Load())
 		})
 	}
 }
 
-func TestWriterBufferPool_TryGet_MmapFailureRestoresBudget(t *testing.T) {
+func TestMmapBufferPool_TryGet_InvalidMaxSizeReturnsError(t *testing.T) {
+	budget := newTestBudget(2 * testPoolBlockSizeBytes)
+	pool := newTestMmapBufferPool(t, testPoolBlockSizeBytes, 2, budget)
+	cached, err := pool.Get(testPoolBlockSizeBytes)
+	require.NoError(t, err)
+	pool.Put(cached)
+
+	buf, ok, err := pool.TryGet(-1)
+
+	require.Error(t, err)
+	assert.False(t, ok)
+	assert.Nil(t, buf)
+	assert.Equal(t, 1, len(pool.freeBlocksCh))
+	assert.Equal(t, int64(testPoolBlockSizeBytes), budget.Load())
+}
+
+func TestMmapBufferPool_TryGet_MmapFailureRestoresBudget(t *testing.T) {
 	const initialBudget = int64(2 * hugeBlockSizeBytes)
 	budget := newTestBudget(initialBudget)
-	pool := newTestWriterBufferPool(t, hugeBlockSizeBytes, 2, budget)
+	pool := newTestMmapBufferPool(t, hugeBlockSizeBytes, 2, budget)
 
 	buf, ok, err := pool.TryGet(hugeBlockSizeBytes)
 
@@ -270,9 +317,9 @@ func TestWriterBufferPool_TryGet_MmapFailureRestoresBudget(t *testing.T) {
 	assert.Equal(t, initialBudget, budget.Load())
 }
 
-func TestWriterBufferPool_Put_CachesBlockWhenWithinBudget(t *testing.T) {
+func TestMmapBufferPool_Put_CachesBlock(t *testing.T) {
 	budget := newTestBudget(2 * testPoolBlockSizeBytes)
-	pool := newTestWriterBufferPool(t, testPoolBlockSizeBytes, 2, budget)
+	pool := newTestMmapBufferPool(t, testPoolBlockSizeBytes, 2, budget)
 	buf, err := pool.Get(testPoolBlockSizeBytes)
 	require.NoError(t, err)
 
@@ -282,21 +329,9 @@ func TestWriterBufferPool_Put_CachesBlockWhenWithinBudget(t *testing.T) {
 	assert.Equal(t, int64(testPoolBlockSizeBytes), budget.Load())
 }
 
-func TestWriterBufferPool_Put_UnmapsImmediatelyWhenOverBudget(t *testing.T) {
-	budget := newTestBudget(testPoolBlockSizeBytes / 2)
-	pool := newTestWriterBufferPool(t, testPoolBlockSizeBytes, 2, budget)
-	buf, err := pool.Get(testPoolBlockSizeBytes)
-	require.NoError(t, err)
-
-	pool.Put(buf)
-
-	assert.Equal(t, 0, len(pool.freeBlocksCh))
-	assert.Equal(t, int64(testPoolBlockSizeBytes/2), budget.Load())
-}
-
-func TestWriterBufferPool_Put_UnmapsWhenFreeChannelIsFull(t *testing.T) {
+func TestMmapBufferPool_Put_UnmapsWhenFreeChannelIsFull(t *testing.T) {
 	budget := newTestBudget(3 * testPoolBlockSizeBytes)
-	pool := newTestWriterBufferPool(t, testPoolBlockSizeBytes, 1, budget)
+	pool := newTestMmapBufferPool(t, testPoolBlockSizeBytes, 1, budget)
 	buf1, err := pool.Get(testPoolBlockSizeBytes)
 	require.NoError(t, err)
 	buf2, err := pool.Get(testPoolBlockSizeBytes)
@@ -309,9 +344,9 @@ func TestWriterBufferPool_Put_UnmapsWhenFreeChannelIsFull(t *testing.T) {
 	assert.Equal(t, int64(2*testPoolBlockSizeBytes), budget.Load())
 }
 
-func TestWriterBufferPool_Put_RestoresSliceLength(t *testing.T) {
+func TestMmapBufferPool_Put_RestoresSliceLength(t *testing.T) {
 	budget := newTestBudget(2 * testPoolBlockSizeBytes)
-	pool := newTestWriterBufferPool(t, testPoolBlockSizeBytes, 2, budget)
+	pool := newTestMmapBufferPool(t, testPoolBlockSizeBytes, 2, budget)
 	buf, err := pool.Get(testPoolBlockSizeBytes)
 	require.NoError(t, err)
 	bufPtr := &buf[0]
@@ -325,9 +360,9 @@ func TestWriterBufferPool_Put_RestoresSliceLength(t *testing.T) {
 	assert.Same(t, bufPtr, &reused[0])
 }
 
-func TestWriterBufferPool_Put_IgnoresUnexpectedCapacity(t *testing.T) {
+func TestMmapBufferPool_Put_IgnoresUnexpectedCapacity(t *testing.T) {
 	budget := newTestBudget(2 * testPoolBlockSizeBytes)
-	pool := newTestWriterBufferPool(t, testPoolBlockSizeBytes, 2, budget)
+	pool := newTestMmapBufferPool(t, testPoolBlockSizeBytes, 2, budget)
 	validBuf, err := pool.Get(testPoolBlockSizeBytes)
 	require.NoError(t, err)
 	defer pool.Put(validBuf)
@@ -360,10 +395,10 @@ func TestWriterBufferPool_Put_IgnoresUnexpectedCapacity(t *testing.T) {
 	}
 }
 
-func TestWriterBufferPool_Destroy_DrainsCachedBlocksAndIsIdempotent(t *testing.T) {
+func TestMmapBufferPool_Destroy_DrainsCachedBlocksAndIsIdempotent(t *testing.T) {
 	const initialBudget = int64(4 * testPoolBlockSizeBytes)
 	budget := newTestBudget(initialBudget)
-	pool, err := NewWriterBufferPool(testPoolBlockSizeBytes, 3, budget)
+	pool, err := NewMmapBufferPool(testPoolBlockSizeBytes, 3, budget)
 	require.NoError(t, err)
 	buf1, err := pool.Get(testPoolBlockSizeBytes)
 	require.NoError(t, err)
@@ -379,7 +414,7 @@ func TestWriterBufferPool_Destroy_DrainsCachedBlocksAndIsIdempotent(t *testing.T
 	assert.Equal(t, initialBudget, budget.Load())
 }
 
-func TestWriterBufferPool_ConcurrentAccessConservesGlobalBudget(t *testing.T) {
+func TestMmapBufferPool_ConcurrentAccessConservesGlobalBudget(t *testing.T) {
 	const (
 		initialBudget    = int64(2 * testPoolBlockSizeBytes)
 		numWorkers       = 4
@@ -387,7 +422,7 @@ func TestWriterBufferPool_ConcurrentAccessConservesGlobalBudget(t *testing.T) {
 		iterations       = 20
 	)
 	budget := newTestBudget(initialBudget)
-	pool, err := NewWriterBufferPool(testPoolBlockSizeBytes, maxBlocksPerFile, budget)
+	pool, err := NewMmapBufferPool(testPoolBlockSizeBytes, maxBlocksPerFile, budget)
 	require.NoError(t, err)
 
 	var wg sync.WaitGroup
