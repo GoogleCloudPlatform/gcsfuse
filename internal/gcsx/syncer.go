@@ -62,7 +62,7 @@ func NewSyncer(
 	// Rapid buckets do not currently support Compose,
 	// so we always write objects in their entirety.
 	var composeCreator objectCreator
-	if !bucket.BucketType().Zonal && (!bucket.BucketType().RCU || (!useRapidStorageClass && bucket.BucketType().WriteStrategy() != gcs.WriteStrategyParallel)) {
+	if !bucket.BucketType().Zonal && (!bucket.BucketType().RCU || !useRapidStorageClass) {
 		composeCreator = newComposeObjectCreator(
 			tmpObjectPrefix,
 			bucket)
