@@ -127,8 +127,9 @@ Chunk Retry Deadline:   120 seconds (Configurable via `--chunk-retry-deadline-se
 - Retry a chunk, for stalls and other retryable errors, with the exponential backoff of the standard retry configuration until the chunk retry deadline is reached
 
 **Limitations:**
-- The chunk transfer timeout is not applied to uploads that are sent in a single request
-- For uploads that are sent in a single request, only the gRPC storage clients apply the chunk retry deadline. The HTTP storage clients retry such an upload with the exponential backoff of the standard retry configuration, without a deadline
+- On non-rapid buckets, an object smaller than one chunk (by default 32 MiB for streaming writes, 16 MiB for other uploads) is uploaded in a single request. For such an upload:
+  - The HTTP storage clients apply neither setting. They retry it with the exponential backoff of the standard retry configuration, without a deadline
+  - The gRPC storage clients apply the chunk retry deadline, but not the chunk transfer timeout
 - Appends to an existing unfinalized object on rapid buckets do not use these settings. The Go SDK defaults apply instead: a chunk retry deadline of 32 seconds and no chunk transfer timeout
 
 ### gRPC Keepalive (gRPC Only)
