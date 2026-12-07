@@ -48,8 +48,10 @@ flowchart TD
     rapid{"Rapid bucket?"}
     proto{"--client-protocol"}
     custom{"Custom endpoint<br/>configured?"}
+    grpcFlag{"--enable-grpc-by-default"}
     gke{"Mounted on GKE through<br/>the GCSFuse CSI driver?"}
     machine{"High-performance machine type?<br/>GPU or TPU machine types"}
+    grpcOn["gRPC is default ON"]
     dpCheck{"DirectPath verification<br/>succeeds?"}
     strategy{"--grpc-path-strategy"}
 
@@ -67,11 +69,15 @@ flowchart TD
     proto -- "grpc" --> grpcExplicit
     proto -- "not set" --> custom
     custom -- "Yes" --> http1
-    custom -- "No" --> gke
+    custom -- "No" --> grpcFlag
+    grpcFlag -- "true" --> grpcOn
+    grpcFlag -- "false" --> http1
+    grpcFlag -- "not set" --> gke
     gke -- "No" --> http1
     gke -- "Yes" --> machine
     machine -- "No" --> http1
-    machine -- "Yes: gRPC is default ON" --> dpCheck
+    machine -- "Yes" --> grpcOn
+    grpcOn --> dpCheck
     dpCheck -- "Yes" --> grpcDefault
     dpCheck -- "No" --> strategy
     strategy -- "direct-path-with-fallback" --> http1
@@ -83,16 +89,14 @@ flowchart TD
     classDef httpClient fill:#e8f0fe,stroke:#1a73e8,color:#202124
     classDef failure fill:#fce8e6,stroke:#d93025,color:#202124
 
-    class ops opsNode
-    class rapid,proto,custom,gke,machine,dpCheck,strategy decision
+    class ops,grpcOn opsNode
+    class rapid,proto,custom,grpcFlag,gke,machine,dpCheck,strategy decision
     class bidi,grpcExplicit,grpcDefault grpcClient
     class http,http1 httpClient
     class mountFails failure
 ```
 
-The GKE and machine-type checks are how GCSFuse turns `--enable-grpc-by-default` (Default: false) on automatically. Two flags change that:
-- Setting `--enable-grpc-by-default` explicitly replaces both checks: `true` makes gRPC default ON on any machine, and `false` keeps HTTP/1.1.
-- `--disable-autoconfig` turns the automatic behaviour off.
+When `--enable-grpc-by-default` is not set, the GKE and machine-type checks decide whether gRPC is default ON. `--disable-autoconfig` skips these checks, and HTTP/1.1 is then used.
 
 ### gRPC Default ON Selection
 
