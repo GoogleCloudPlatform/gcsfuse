@@ -144,7 +144,7 @@ flowchart TD
 
 ## Network Clients
 
-### 1. HTTP Storage Clients (HTTP/1.1 and HTTP/2)
+### 1. HTTP Storage Clients
 
 **Purpose:** Primary storage operations using HTTP protocol
 
