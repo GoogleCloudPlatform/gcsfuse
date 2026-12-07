@@ -154,11 +154,13 @@ flowchart TD
 - **HTTP with mTLS** (`cfg.HTTPMtls`): Delegates connection creation to the Go SDK (enabling mTLS). Uses HTTP/2 by default, falling back to HTTP/1.1 if the server doesn't support it
 
 **Configuration Options:**
-- `MaxConnsPerHost`: The maximum number of TCP connections allowed per host. This is effective when `--client-protocol` is set to `http1`. A value of 0 indicates no limit on TCP connections (limited by the machine specifications). (Default: 0)
-- `MaxIdleConnsPerHost`: The maximum number of idle connections allowed per host. (Default: 100)
-- `HttpClientTimeout`: The time duration that the HTTP client will wait to get a response from the server. A value of 0 indicates no timeout. (Default: 0s)
+- `MaxConnsPerHost`: The maximum number of TCP connections allowed per host. Applies to HTTP/1.1 and HTTP/2. A value of 0 indicates no limit on TCP connections (limited by the machine specifications). (Default: 0)
+- `MaxIdleConnsPerHost`: The maximum number of idle connections allowed per host. Applies to HTTP/1.1 only. (Default: 100)
+- `HttpClientTimeout`: The time duration that the HTTP client will wait to get a response from the server. Applies to HTTP/1.1 and HTTP/2. A value of 0 indicates no timeout. (Default: 0s)
 - `ExperimentalEnableJsonRead`: By default, GCSFuse uses the GCS XML API to read objects. When this flag is specified, GCSFuse uses the GCS JSON API instead. (Default: false)
 - `ReadStallRetryConfig`: Enables or disables retries for stalled read requests. This is based on a timeout that changes depending on how long similar requests took in the past (see [Read Stall Retry Configuration](retries.md#read-stall-retry-configuration)). (Default: true)
+
+`MaxConnsPerHost`, `MaxIdleConnsPerHost` and `HttpClientTimeout` are not applied to HTTP with mTLS, because the Go SDK creates the HTTP client for it.
 
 ### 2. gRPC Storage Client (Standard)
 
