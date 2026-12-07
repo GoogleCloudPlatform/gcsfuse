@@ -104,7 +104,7 @@ The standard gRPC storage client can be selected in two ways: because gRPC is de
 
 | | gRPC default ON (`--client-protocol` not set) | `--client-protocol=grpc` |
 |---|---|---|
-| Where it applies | High-performance machine types on GKE, or when `--enable-grpc-by-default` is set | Any environment |
+| Where it applies | High-performance machine types on GKE, or when `--enable-grpc-by-default` is `true` | Any environment |
 | Custom endpoint | gRPC is not selected. The HTTP/1.1 storage client is used | gRPC is used with the custom endpoint |
 | DirectPath | Enforced for all requests | Tried first, not enforced |
 | CloudPath | Not used | Used as failover when DirectPath is not available |
