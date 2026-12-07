@@ -706,7 +706,7 @@ func (testSuite *BucketHandleTest) TestBucketHandle_WriterAttributes() {
 		},
 		{
 			name:                         "RCUBucket_ParallelUploadWithUnlimitedBlocksPerFile",
-			bucketType:                   gcs.BucketType{RCU: true}.WithParallelUploadEnabled(true),
+			bucketType:                   gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyEnabled).WithParallelUploadEnabled(true),
 			finalizeFileForRapid:         true,
 			maxBlocksPerFile:             math.MaxInt16,
 			expectedAppend:               false,
@@ -827,8 +827,8 @@ func (testSuite *BucketHandleTest) TestBucketHandle_StorageClassOverrides() {
 		},
 		{
 			name:                        "RCUBucket_ParallelUploadEnabled",
-			bucketType:                  gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyDisabled).WithParallelUploadEnabled(true),
-			rapidWrite:                  cfg.RapidWriteStrategyDisabled,
+			bucketType:                  gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyEnabled).WithParallelUploadEnabled(true),
+			rapidWrite:                  cfg.RapidWriteStrategyEnabled,
 			initialStorageClass:         "STANDARD",
 			expectedWriterStorageClass:  storageClassRapid,
 			expectedCreatedStorageClass: storageClassRapid,

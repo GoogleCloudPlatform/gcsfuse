@@ -108,7 +108,7 @@ func TestBucketType_WriteStrategy(t *testing.T) {
 			rcu:                   true,
 			rapidWriteStrategy:    cfg.RapidWriteStrategyDisabled,
 			parallelUploadEnabled: true,
-			expected:              WriteStrategyParallel,
+			expected:              WriteStrategyResumable,
 		},
 		{
 			name:                  "Zonal bucket, Parallel Upload Enabled",

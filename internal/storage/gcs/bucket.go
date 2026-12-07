@@ -45,7 +45,8 @@ type BucketType struct {
 	Zonal              bool
 	RCU                bool
 	rapidWriteStrategy cfg.RapidWriteStrategy
-	// parallelUploadEnabled enables parallel uploads on Rapid Cache Ultra buckets.
+	// parallelUploadEnabled makes rapid writes on Rapid Cache Ultra buckets use
+	// parallel uploads instead of the appendable API.
 	// TODO(b/576160379): Remove when the experimental flag is removed.
 	parallelUploadEnabled bool
 }
@@ -70,14 +71,12 @@ func (bt BucketType) WriteStrategy() WriteStrategy {
 	if bt.Zonal {
 		return WriteStrategyAppendable
 	}
-	if bt.RCU {
+	if bt.RCU && bt.rapidWriteStrategy == cfg.RapidWriteStrategyEnabled {
 		// TODO(b/576160379): Revisit experimental flag gating.
 		if bt.parallelUploadEnabled {
 			return WriteStrategyParallel
 		}
-		if bt.rapidWriteStrategy == cfg.RapidWriteStrategyEnabled {
-			return WriteStrategyAppendable
-		}
+		return WriteStrategyAppendable
 	}
 	return WriteStrategyResumable
 }

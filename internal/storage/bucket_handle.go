@@ -201,14 +201,15 @@ func (bh *bucketHandle) getObjectHandleWithPreconditionsSet(req *gcs.CreateObjec
 }
 
 func (bh *bucketHandle) getStorageClassForCreateObject(defaultStorageClass string) string {
-	// When rapid writes or parallel uploads are enabled on a Rapid Cache Ultra
-	// bucket, objects should be explicitly created with the RAPID storage class
-	// in the zonal cache rather than defaulting to the bucket's default storage
-	// class. Otherwise, explicitly clear the storage class to prevent inheriting
-	// RAPID from an overwritten object.
-	bt := bh.BucketType()
-	if bt.RCU {
-		if bt.WriteStrategy() != gcs.WriteStrategyResumable {
+	// When rapid writes are enabled on a Rapid Cache Ultra bucket, objects should be explicitly
+	// created with the RAPID storage class in the zonal cache rather than
+	// defaulting to the bucket's default storage class.
+	// If rapid writes are disabled, we explicitly clear the storage class to prevent
+	// inheriting the RAPID storage class from an overwritten object and write it to
+	// the bucket's default storage class.
+	if bh.BucketType().RCU {
+		// TODO(b/576160379): Revisit once write.rapid-write strategy options are updated.
+		if bh.writeConfig != nil && bh.writeConfig.RapidWrite == cfg.RapidWriteStrategyEnabled {
 			return storageClassRapid
 		}
 		return ""
