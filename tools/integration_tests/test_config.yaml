@@ -1940,6 +1940,14 @@ monitoring:
         run: "TestPromKernelReaderSuite"
         run_on_gke: false
       - flags:
+          - "--prometheus-port=12195,--rapid-write=enabled,--experimental-enable-parallel-upload,--log-file=/gcsfuse-tmp/TestPromParallelUploadSuite.log"
+        run_on_rcu:
+          hns:
+            same_zone: true
+            different_zone: false
+        run: "TestPromParallelUploadSuite"
+        run_on_gke: false
+      - flags:
           - "--prometheus-port=9194,--enable-kernel-reader,--fuse-max-request-size-kb=16384,--log-file=/gcsfuse-tmp/TestPromVectoredReadSuite.log,--client-protocol=http1"
         compatible:
           flat: true
