@@ -65,6 +65,8 @@ func CreateControlClient(ctx context.Context) (client *control.StorageControlCli
 			return nil, fmt.Errorf("unable to fetch token-source for TPC: %w", err)
 		}
 		opts = append(opts, option.WithEndpoint("storage.apis-tpczero.goog:443"), option.WithTokenSource(ts))
+	} else {
+		opts = setup.WithCustomGRPCEndpoint(opts)
 	}
 	client, err = control.NewStorageControlClient(ctx, opts...)
 	if err != nil {

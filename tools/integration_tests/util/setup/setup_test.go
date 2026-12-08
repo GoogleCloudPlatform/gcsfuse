@@ -1,0 +1,100 @@
+// Copyright 2026 Google LLC
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package setup
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+func setCustomEndpointForTest(t *testing.T, endpoint string) {
+	t.Helper()
+	old := *customEndpoint
+	*customEndpoint = endpoint
+	t.Cleanup(func() { *customEndpoint = old })
+}
+
+func TestWithCustomEndpoint(t *testing.T) {
+	testCases := []struct {
+		name     string
+		endpoint string
+		flags    []string
+		want     []string
+	}{
+		{
+			name:     "Unset",
+			endpoint: "",
+			flags:    []string{"--implicit-dirs"},
+			want:     []string{"--implicit-dirs"},
+		},
+		{
+			name:     "Appended",
+			endpoint: "https://storage.example.com:443",
+			flags:    []string{"--implicit-dirs"},
+			want:     []string{"--implicit-dirs", "--custom-endpoint=https://storage.example.com:443"},
+		},
+		{
+			name:     "ReplacesExistingFlag",
+			endpoint: "https://storage.example.com:443",
+			flags:    []string{"--custom-endpoint=http://localhost:9000/storage/v1/", "--implicit-dirs"},
+			want:     []string{"--implicit-dirs", "--custom-endpoint=https://storage.example.com:443"},
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			setCustomEndpointForTest(t, tc.endpoint)
+			flags := append([]string(nil), tc.flags...)
+
+			got := WithCustomEndpoint(flags)
+
+			assert.Equal(t, tc.want, got)
+			assert.Equal(t, tc.flags, flags, "input flags must not be modified")
+		})
+	}
+}
+
+func TestCustomGRPCEndpoint(t *testing.T) {
+	testCases := []struct {
+		name     string
+		endpoint string
+		want     string
+	}{
+		{
+			name:     "Unset",
+			endpoint: "",
+			want:     "",
+		},
+		{
+			name:     "StripsScheme",
+			endpoint: "https://storage.example.com:443",
+			want:     "storage.example.com:443",
+		},
+		{
+			name:     "NoScheme",
+			endpoint: "storage.example.com:443",
+			want:     "storage.example.com:443",
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			setCustomEndpointForTest(t, tc.endpoint)
+
+			got := CustomGRPCEndpoint()
+
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}

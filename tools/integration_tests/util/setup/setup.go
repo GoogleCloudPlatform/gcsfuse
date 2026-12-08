@@ -56,6 +56,7 @@ var testInstalledPackage = flag.Bool("testInstalledPackage", false, "[Optional] 
 var testOnTPCEndPoint = flag.Bool("testOnTPCEndPoint", false, "Run tests on TPC endpoint only when the flag value is true.")
 var gcsfusePreBuiltDir = flag.String("gcsfuse_prebuilt_dir", "", "Path to the pre-built GCSFuse directory containing bin/gcsfuse and sbin/mount.gcsfuse.")
 var configFile = flag.String("config-file", "", "Common GCSFuse config file to run tests with.")
+var customEndpoint = flag.String("custom-endpoint", "", "[Optional] GCS endpoint for the GCSFuse mounts and the test's gRPC clients. Unset means the default endpoint.")
 
 const (
 	FilePermission_0600               = 0600
@@ -93,6 +94,46 @@ func KeyFile() string {
 
 func SetKeyFile(kf string) {
 	keyFile = kf
+}
+
+// CustomEndpoint returns the GCS endpoint set with --custom-endpoint, or "" for
+// the default endpoint.
+func CustomEndpoint() string {
+	return *customEndpoint
+}
+
+// CustomGRPCEndpoint returns CustomEndpoint without its scheme, since gRPC
+// clients take "host:port".
+func CustomGRPCEndpoint() string {
+	if _, hostPort, found := strings.Cut(CustomEndpoint(), "://"); found {
+		return hostPort
+	}
+	return CustomEndpoint()
+}
+
+// WithCustomEndpoint returns a copy of flags that points GCSFuse at
+// CustomEndpoint, replacing any --custom-endpoint flag in flags. It returns
+// flags unchanged when no custom endpoint is set.
+func WithCustomEndpoint(flags []string) []string {
+	if CustomEndpoint() == "" {
+		return flags
+	}
+	out := make([]string, 0, len(flags)+1)
+	for _, f := range flags {
+		if !strings.HasPrefix(f, "--custom-endpoint") {
+			out = append(out, f)
+		}
+	}
+	return append(out, "--custom-endpoint="+CustomEndpoint())
+}
+
+// WithCustomGRPCEndpoint adds the custom endpoint, if set, to the options of a
+// gRPC storage or storage control client.
+func WithCustomGRPCEndpoint(opts []option.ClientOption) []option.ClientOption {
+	if CustomGRPCEndpoint() == "" {
+		return opts
+	}
+	return append(opts, option.WithEndpoint(CustomGRPCEndpoint()))
 }
 
 // ReplaceOrAppendFlag replaces the placeholder in the flag if present,
@@ -669,9 +710,9 @@ func controlClientOptions() ([]option.ClientOption, error) {
 		if err != nil {
 			return nil, fmt.Errorf("failed to get credentials: %w", err)
 		}
-		return []option.ClientOption{option.WithAuthCredentials(cred)}, nil
+		return WithCustomGRPCEndpoint([]option.ClientOption{option.WithAuthCredentials(cred)}), nil
 	default:
-		return nil, nil
+		return WithCustomGRPCEndpoint(nil), nil
 	}
 }
 
