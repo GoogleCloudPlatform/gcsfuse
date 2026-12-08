@@ -54,6 +54,15 @@ implicit_dir:
         run_on_gke: false
         run: TestImplicitDirBase
       - flags:
+          # Parallel uploads keep a new file hidden until close, as the base suite expects.
+          - "--implicit-dirs,--rapid-write=enabled,--experimental-enable-parallel-upload"
+        run_on_rcu:
+          hns:
+            same_zone: true
+            different_zone: false
+        run_on_gke: false
+        run: TestImplicitDirBase
+      - flags:
           - "--implicit-dirs,--client-protocol=grpc"
         compatible:
           flat: true
