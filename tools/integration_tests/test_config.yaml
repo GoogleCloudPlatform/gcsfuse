@@ -1183,6 +1183,15 @@ readonly_creds:
             different_zone: false
         run_on_gke: false
         run: TestReadOnlyCredsBase
+      - flags:
+          # Parallel uploads don't create the object at open, as the base suite expects.
+          - "--rapid-write=enabled,--experimental-enable-parallel-upload"
+        run_on_rcu:
+          hns:
+            same_zone: true
+            different_zone: false
+        run_on_gke: false
+        run: TestReadOnlyCredsBase
 
 mount_timeout:
   - mounted_directory: "${MOUNTED_DIR}"
