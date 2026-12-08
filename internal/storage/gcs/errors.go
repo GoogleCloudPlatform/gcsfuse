@@ -80,8 +80,8 @@ func GetParallelUploadError(err error) error {
 		return err
 	}
 	if apiErr, ok := apierror.FromError(err); ok && apiErr.Domain() == gcsErrorDomain {
-		switch apiErr.Reason() {
-		case reasonSegmentNumberOutOfRange, reasonObjectSizeExceedsGCSMaximum:
+		reason := apiErr.Reason()
+		if reason == reasonSegmentNumberOutOfRange || reason == reasonObjectSizeExceedsGCSMaximum {
 			return &ObjectTooLargeError{Err: err}
 		}
 	}
