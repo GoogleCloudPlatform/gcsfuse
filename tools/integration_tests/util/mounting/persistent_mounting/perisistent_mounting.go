@@ -52,7 +52,7 @@ func mountGcsfuseWithPersistentMountingWithConfigFile(config *test_suite.TestCon
 		"log_file=" + config.LogFile,
 	}
 
-	persistentMountingArgs := makePersistentMountingArgs(flags)
+	persistentMountingArgs := makePersistentMountingArgs(setup.WithCustomEndpoint(flags))
 
 	for i := range persistentMountingArgs {
 		// e.g. -o flag1, -o flag2, ...

@@ -86,3 +86,82 @@ func TestIsParallelUploadRun(t *testing.T) {
 		})
 	}
 }
+
+func setCustomEndpointForTest(t *testing.T, endpoint string) {
+	t.Helper()
+	old := *customEndpoint
+	*customEndpoint = endpoint
+	t.Cleanup(func() { *customEndpoint = old })
+}
+
+func TestWithCustomEndpoint(t *testing.T) {
+	testCases := []struct {
+		name     string
+		endpoint string
+		flags    []string
+		want     []string
+	}{
+		{
+			name:     "Unset",
+			endpoint: "",
+			flags:    []string{"--implicit-dirs"},
+			want:     []string{"--implicit-dirs"},
+		},
+		{
+			name:     "Appended",
+			endpoint: "https://storage.example.com:443",
+			flags:    []string{"--implicit-dirs"},
+			want:     []string{"--implicit-dirs", "--custom-endpoint=https://storage.example.com:443"},
+		},
+		{
+			name:     "ReplacesExistingFlag",
+			endpoint: "https://storage.example.com:443",
+			flags:    []string{"--custom-endpoint=http://localhost:9000/storage/v1/", "--implicit-dirs"},
+			want:     []string{"--implicit-dirs", "--custom-endpoint=https://storage.example.com:443"},
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			setCustomEndpointForTest(t, tc.endpoint)
+			flags := append([]string(nil), tc.flags...)
+
+			got := WithCustomEndpoint(flags)
+
+			assert.Equal(t, tc.want, got)
+			assert.Equal(t, tc.flags, flags, "input flags must not be modified")
+		})
+	}
+}
+
+func TestCustomGRPCEndpoint(t *testing.T) {
+	testCases := []struct {
+		name     string
+		endpoint string
+		want     string
+	}{
+		{
+			name:     "Unset",
+			endpoint: "",
+			want:     "",
+		},
+		{
+			name:     "StripsScheme",
+			endpoint: "https://storage.example.com:443",
+			want:     "storage.example.com:443",
+		},
+		{
+			name:     "NoScheme",
+			endpoint: "storage.example.com:443",
+			want:     "storage.example.com:443",
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			setCustomEndpointForTest(t, tc.endpoint)
+
+			got := CustomGRPCEndpoint()
+
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}

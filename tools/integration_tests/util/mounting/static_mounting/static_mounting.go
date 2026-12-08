@@ -37,6 +37,7 @@ func MountGcsfuseWithStaticMounting(flags []string) (err error) {
 }
 
 func MountGcsfuseWithStaticMountingWithConfigFile(config *test_suite.TestConfig, flags []string) (err error) {
+	flags = setup.WithCustomEndpoint(flags)
 	var defaultArg []string
 	if setup.TestOnTPCEndPoint() {
 		defaultArg = append(defaultArg,
