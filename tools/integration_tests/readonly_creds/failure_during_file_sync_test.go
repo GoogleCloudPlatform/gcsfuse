@@ -96,8 +96,17 @@ func (r *readOnlyCredsTest) TestNonEmptyCreateFileFails_FailedFileNotInListing()
 		assert.True(r.T(), strings.Contains(err.Error(), permissionDeniedError))
 	} else {
 		require.NoError(r.T(), err)
-		operations.WriteWithoutClose(fh, content, r.T())
-		operations.WriteWithoutClose(fh, content, r.T())
+		if setup.IsParallelUploadRun() {
+			// A parallel upload can start its upload session on the first write, so
+			// the write may fail too.
+			_, err = fh.Write([]byte(content))
+			if err != nil {
+				assert.ErrorContains(r.T(), err, permissionDeniedError)
+			}
+		} else {
+			operations.WriteWithoutClose(fh, content, r.T())
+			operations.WriteWithoutClose(fh, content, r.T())
+		}
 		r.assertFileSyncFailsWithPermissionError(fh, r.T())
 	}
 

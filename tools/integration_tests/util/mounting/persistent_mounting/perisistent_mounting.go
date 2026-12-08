@@ -17,6 +17,7 @@ package persistent_mounting
 import (
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 	"testing"
 
@@ -53,6 +54,14 @@ func mountGcsfuseWithPersistentMountingWithConfigFile(config *test_suite.TestCon
 	}
 
 	persistentMountingArgs := makePersistentMountingArgs(flags)
+	if endpoint := setup.CustomEndpoint(); endpoint != "" {
+		// Add the endpoint after makePersistentMountingArgs, which would turn the
+		// hyphens in its host name into underscores.
+		persistentMountingArgs = slices.DeleteFunc(persistentMountingArgs, func(arg string) bool {
+			return strings.HasPrefix(arg, "custom_endpoint=")
+		})
+		persistentMountingArgs = append(persistentMountingArgs, "custom_endpoint="+endpoint)
+	}
 
 	for i := range persistentMountingArgs {
 		// e.g. -o flag1, -o flag2, ...

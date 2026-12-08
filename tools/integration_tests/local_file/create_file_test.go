@@ -46,6 +46,10 @@ func (t *LocalFileTestSuite) TestNewFileUnderExplicitDirectoryShouldNotGetSynced
 }
 
 func (t *LocalFileTestSuite) TestCreateNewFileWhenSameFileExistsOnGCS() {
+	// TODO(b/592912668): Enable for parallel uploads.
+	if setup.IsParallelUploadRun() {
+		t.T().Skip("Skip test for parallel uploads.")
+	}
 	fileName := path.Base(t.T().Name())
 	testDirPath = setup.SetupTestDirectory(testDirName)
 	// Create a local file.

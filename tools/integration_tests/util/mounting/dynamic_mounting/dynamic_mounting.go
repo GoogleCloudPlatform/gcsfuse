@@ -27,6 +27,7 @@ import (
 )
 
 func MountGcsfuseWithDynamicMountingWithConfig(cfg *test_suite.TestConfig, flags []string) (err error) {
+	flags = setup.WithCustomEndpoint(flags)
 	defaultArg := []string{"--log-severity=trace",
 		"--log-file=" + cfg.LogFile,
 		cfg.GCSFuseMountedDirectory}
