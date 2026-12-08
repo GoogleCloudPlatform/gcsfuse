@@ -1179,6 +1179,15 @@ interrupt:
             same_zone: true
             different_zone: false
         run_on_gke: true
+      - flags:
+          - "--rapid-write=enabled,--experimental-enable-parallel-upload,--enable-streaming-writes"
+          - "--rapid-write=enabled,--experimental-enable-parallel-upload,--enable-streaming-writes=false"
+          - "--rapid-write=enabled,--experimental-enable-parallel-upload,--ignore-interrupts=false,--enable-streaming-writes=false"
+        run_on_rcu:
+          hns:
+            same_zone: true
+            different_zone: false
+        run_on_gke: false
 
 log_rotation:
   - mounted_directory: "${MOUNTED_DIR}"
