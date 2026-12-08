@@ -818,6 +818,14 @@ stale_handle:
         run: "TestStaleHandleStreamingWritesEnabled"
         run_on_gke: true
       - flags:
+          - "--rapid-write=enabled,--experimental-enable-parallel-upload,--metadata-cache-ttl-secs=0,--write-block-size-mb=1,--write-max-blocks-per-file=1"
+        run_on_rcu:
+          hns:
+            same_zone: true
+            different_zone: false
+        run: "TestStaleHandleStreamingWritesEnabled"
+        run_on_gke: false
+      - flags:
           - "--metadata-cache-ttl-secs=0,--enable-streaming-writes=false,--client-protocol=http1"
           - "--metadata-cache-ttl-secs=0,--enable-streaming-writes=false,--client-protocol=grpc"
         compatible:
@@ -834,6 +842,14 @@ stale_handle:
             same_zone: true
             different_zone: false
         run_on_gke: true
+        run: "TestStaleHandleStreamingWritesDisabled"
+      - flags:
+          - "--rapid-write=enabled,--experimental-enable-parallel-upload,--metadata-cache-ttl-secs=0,--enable-streaming-writes=false"
+        run_on_rcu:
+          hns:
+            same_zone: true
+            different_zone: false
+        run_on_gke: false
         run: "TestStaleHandleStreamingWritesDisabled"
 
 readdirplus:
