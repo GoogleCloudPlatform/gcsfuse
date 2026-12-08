@@ -18,10 +18,10 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/time/rate"
 )
 
 const (
@@ -35,7 +35,7 @@ func newTestBudget(initialBytes int64) *atomic.Int64 {
 	return b
 }
 
-func newTestMmapBufferPool(t *testing.T, blockSizeBytes, maxBlocksPerFile int, budget *atomic.Int64) *MmapBufferPool {
+func newTestMmapBufferPool(t *testing.T, blockSizeBytes int64, maxBlocksPerFile int, budget *atomic.Int64) *MmapBufferPool {
 	t.Helper()
 	pool, err := NewMmapBufferPool(blockSizeBytes, maxBlocksPerFile, budget)
 	require.NoError(t, err)
@@ -47,7 +47,7 @@ func TestNewMmapBufferPool_InvalidConfig(t *testing.T) {
 	validBudget := newTestBudget(4 * testPoolBlockSizeBytes)
 	testCases := []struct {
 		name             string
-		blockSizeBytes   int
+		blockSizeBytes   int64
 		maxBlocksPerFile int
 		budget           *atomic.Int64
 	}{
@@ -218,23 +218,24 @@ func TestMmapBufferPool_TryGet_ReturnsFalseWhenBudgetInsufficient(t *testing.T) 
 	assert.Equal(t, initialBudget, budget.Load())
 }
 
-func TestMmapBufferPool_TryGet_RateLimitsThrottleLogTimestamp(t *testing.T) {
+func TestMmapBufferPool_TryGet_RateLimitsThrottleLog(t *testing.T) {
+	origLimiter := throttleLogLimiter
+	throttleLogLimiter = rate.NewLimiter(rate.Every(throttleLogInterval), 1)
+	t.Cleanup(func() { throttleLogLimiter = origLimiter })
+
 	budget := newTestBudget(0)
-	staleTime := time.Now().Add(-2 * throttleLogInterval).UnixNano()
-	lastThrottleLogUnixNano.Store(staleTime)
 	pool := newTestMmapBufferPool(t, testPoolBlockSizeBytes, 2, budget)
 
 	_, ok, err := pool.TryGet(testPoolBlockSizeBytes)
 	require.NoError(t, err)
 	require.False(t, ok)
-	updatedTime := lastThrottleLogUnixNano.Load()
-	assert.Greater(t, updatedTime, staleTime)
+	// First throttle consumed the single burst token, so immediate logging is suppressed.
+	assert.False(t, throttleLogLimiter.Allow())
 
-	// Immediate second throttle stays within throttleLogInterval and does not update the timestamp.
 	_, ok, err = pool.TryGet(testPoolBlockSizeBytes)
 	require.NoError(t, err)
 	require.False(t, ok)
-	assert.Equal(t, updatedTime, lastThrottleLogUnixNano.Load())
+	assert.False(t, throttleLogLimiter.Allow())
 }
 
 func TestMmapBufferPool_TryGet_ReusesCachedBlockWhenBudgetExhausted(t *testing.T) {

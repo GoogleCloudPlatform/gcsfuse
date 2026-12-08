@@ -22,13 +22,15 @@ import (
 
 	"cloud.google.com/go/storage/experimental"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/logger"
+	"golang.org/x/time/rate"
 )
 
 const throttleLogInterval = 10 * time.Second
 
-// lastThrottleLogUnixNano rate-limits TryGet throttling warnings across all
-// MmapBufferPool instances in the mount process.
-var lastThrottleLogUnixNano atomic.Int64
+// throttleLogLimiter rate-limits TryGet throttling warnings across all
+// MmapBufferPool instances in the mount process to at most one per
+// throttleLogInterval.
+var throttleLogLimiter = rate.NewLimiter(rate.Every(throttleLogInterval), 1)
 
 var _ experimental.BufferPool = (*MmapBufferPool)(nil)
 
@@ -40,7 +42,7 @@ var _ experimental.BufferPool = (*MmapBufferPool)(nil)
 // Writer.Close or Writer.Abort before Destroy on every path (including Write
 // errors and context cancellation).
 type MmapBufferPool struct {
-	blockSizeBytes   int
+	blockSizeBytes   int64
 	globalByteBudget *atomic.Int64
 	freeBlocksCh     chan []byte
 }
@@ -48,7 +50,7 @@ type MmapBufferPool struct {
 // NewMmapBufferPool creates an MmapBufferPool that caches up to
 // maxBlocksPerFile free blocks (the per-writer concurrency bound enforced by
 // the Go SDK) and tracks allocations against globalByteBudget.
-func NewMmapBufferPool(blockSizeBytes int, maxBlocksPerFile int, globalByteBudget *atomic.Int64) (*MmapBufferPool, error) {
+func NewMmapBufferPool(blockSizeBytes int64, maxBlocksPerFile int, globalByteBudget *atomic.Int64) (*MmapBufferPool, error) {
 	if blockSizeBytes <= 0 || maxBlocksPerFile <= 0 {
 		return nil, fmt.Errorf("invalid configuration for MmapBufferPool, blockSizeBytes: %d, maxBlocksPerFile: %d", blockSizeBytes, maxBlocksPerFile)
 	}
@@ -79,11 +81,10 @@ func (p *MmapBufferPool) Get(maxSize int) ([]byte, error) {
 	default:
 	}
 
-	blockBytes := int64(p.blockSizeBytes)
-	p.globalByteBudget.Add(-blockBytes)
+	p.globalByteBudget.Add(-p.blockSizeBytes)
 	buf, err := mmapBytes(p.blockSizeBytes)
 	if err != nil {
-		remaining := p.globalByteBudget.Add(blockBytes)
+		remaining := p.globalByteBudget.Add(p.blockSizeBytes)
 		logger.Errorf("MmapBufferPool.Get: mmap failed (%d bytes): %v (remaining budget: %d bytes)", p.blockSizeBytes, err, remaining)
 		return nil, err
 	}
@@ -113,7 +114,7 @@ func (p *MmapBufferPool) TryGet(maxSize int) ([]byte, bool, error) {
 
 	buf, err := mmapBytes(p.blockSizeBytes)
 	if err != nil {
-		remaining := p.globalByteBudget.Add(int64(p.blockSizeBytes))
+		remaining := p.globalByteBudget.Add(p.blockSizeBytes)
 		logger.Errorf("MmapBufferPool.TryGet: mmap failed (%d bytes): %v (remaining budget: %d bytes)", p.blockSizeBytes, err, remaining)
 		return nil, false, err
 	}
@@ -126,7 +127,7 @@ func (p *MmapBufferPool) TryGet(maxSize int) ([]byte, bool, error) {
 // logs a warning and immediately unmaps the block. Buffers with unexpected
 // capacity are logged and ignored.
 func (p *MmapBufferPool) Put(buf []byte) {
-	if cap(buf) != p.blockSizeBytes {
+	if int64(cap(buf)) != p.blockSizeBytes {
 		logger.Warnf("MmapBufferPool.Put: ignoring buffer with unexpected capacity %d (expected %d)", cap(buf), p.blockSizeBytes)
 		return
 	}
@@ -159,33 +160,30 @@ func (p *MmapBufferPool) unmapAndRelease(buf []byte) {
 		logger.Errorf("MmapBufferPool: munmap error: %v", err)
 		return
 	}
-	p.globalByteBudget.Add(int64(p.blockSizeBytes))
+	p.globalByteBudget.Add(p.blockSizeBytes)
 }
 
 func (p *MmapBufferPool) tryReserveBudget() bool {
-	blockBytes := int64(p.blockSizeBytes)
 	for {
 		cur := p.globalByteBudget.Load()
-		if cur < blockBytes {
+		if cur < p.blockSizeBytes {
 			return false
 		}
-		if p.globalByteBudget.CompareAndSwap(cur, cur-blockBytes) {
+		if p.globalByteBudget.CompareAndSwap(cur, cur-p.blockSizeBytes) {
 			return true
 		}
 	}
 }
 
 func (p *MmapBufferPool) logThrottled() {
-	now := time.Now().UnixNano()
-	last := lastThrottleLogUnixNano.Load()
-	if now-last >= int64(throttleLogInterval) && lastThrottleLogUnixNano.CompareAndSwap(last, now) {
+	if throttleLogLimiter.Allow() {
 		logger.Warnf("MmapBufferPool.TryGet: global memory budget exhausted (remaining: %d bytes), throttling parallel upload concurrency", p.globalByteBudget.Load())
 	}
 }
 
-func mmapBytes(size int) ([]byte, error) {
+func mmapBytes(size int64) ([]byte, error) {
 	prot, flags := syscall.PROT_READ|syscall.PROT_WRITE, syscall.MAP_ANON|syscall.MAP_PRIVATE
-	buf, err := syscall.Mmap(-1, 0, size, prot, flags)
+	buf, err := syscall.Mmap(-1, 0, int(size), prot, flags)
 	if err != nil {
 		return nil, fmt.Errorf("mmap error: %w", err)
 	}
