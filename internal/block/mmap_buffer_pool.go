@@ -18,19 +18,10 @@ import (
 	"fmt"
 	"sync/atomic"
 	"syscall"
-	"time"
 
 	"cloud.google.com/go/storage/experimental"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/logger"
-	"golang.org/x/time/rate"
 )
-
-const throttleLogInterval = 10 * time.Second
-
-// throttleLogLimiter rate-limits TryGet throttling warnings across all
-// MmapBufferPool instances in the mount process to at most one per
-// throttleLogInterval.
-var throttleLogLimiter = rate.NewLimiter(rate.Every(throttleLogInterval), 1)
 
 var _ experimental.BufferPool = (*MmapBufferPool)(nil)
 
@@ -108,7 +99,6 @@ func (p *MmapBufferPool) TryGet(maxSize int) ([]byte, bool, error) {
 	}
 
 	if !p.tryReserveBudget() {
-		p.logThrottled()
 		return nil, false, nil
 	}
 
@@ -172,12 +162,6 @@ func (p *MmapBufferPool) tryReserveBudget() bool {
 		if p.globalByteBudget.CompareAndSwap(cur, cur-p.blockSizeBytes) {
 			return true
 		}
-	}
-}
-
-func (p *MmapBufferPool) logThrottled() {
-	if throttleLogLimiter.Allow() {
-		logger.Warnf("MmapBufferPool.TryGet: global memory budget exhausted (remaining: %d bytes), throttling parallel upload concurrency", p.globalByteBudget.Load())
 	}
 }
 

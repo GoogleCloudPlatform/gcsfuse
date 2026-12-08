@@ -21,7 +21,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"golang.org/x/time/rate"
 )
 
 const (
@@ -216,26 +215,6 @@ func TestMmapBufferPool_TryGet_ReturnsFalseWhenBudgetInsufficient(t *testing.T) 
 	assert.False(t, ok)
 	assert.Nil(t, buf)
 	assert.Equal(t, initialBudget, budget.Load())
-}
-
-func TestMmapBufferPool_TryGet_RateLimitsThrottleLog(t *testing.T) {
-	origLimiter := throttleLogLimiter
-	throttleLogLimiter = rate.NewLimiter(rate.Every(throttleLogInterval), 1)
-	t.Cleanup(func() { throttleLogLimiter = origLimiter })
-
-	budget := newTestBudget(0)
-	pool := newTestMmapBufferPool(t, testPoolBlockSizeBytes, 2, budget)
-
-	_, ok, err := pool.TryGet(testPoolBlockSizeBytes)
-	require.NoError(t, err)
-	require.False(t, ok)
-	// First throttle consumed the single burst token, so immediate logging is suppressed.
-	assert.False(t, throttleLogLimiter.Allow())
-
-	_, ok, err = pool.TryGet(testPoolBlockSizeBytes)
-	require.NoError(t, err)
-	require.False(t, ok)
-	assert.False(t, throttleLogLimiter.Allow())
 }
 
 func TestMmapBufferPool_TryGet_ReusesCachedBlockWhenBudgetExhausted(t *testing.T) {
