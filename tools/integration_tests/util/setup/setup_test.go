@@ -98,3 +98,70 @@ func TestCustomGRPCEndpoint(t *testing.T) {
 		})
 	}
 }
+
+func TestIsParallelUploadRun(t *testing.T) {
+	testCases := []struct {
+		name  string
+		isRcu bool
+		flags []string
+		want  bool
+	}{
+		{
+			name:  "ParallelUploadFlags",
+			isRcu: true,
+			flags: []string{"--rapid-write=enabled", "--experimental-enable-parallel-upload"},
+			want:  true,
+		},
+		{
+			name:  "ParallelUploadSetToTrue",
+			isRcu: true,
+			flags: []string{"--rapid-write=enabled", "--experimental-enable-parallel-upload=true"},
+			want:  true,
+		},
+		{
+			name:  "PersistentMountOptions",
+			isRcu: true,
+			flags: []string{"-o", "rapid_write=enabled", "-o", "experimental_enable_parallel_upload"},
+			want:  true,
+		},
+		{
+			name:  "ParallelUploadSetToFalse",
+			isRcu: true,
+			flags: []string{"--rapid-write=enabled", "--experimental-enable-parallel-upload=false"},
+			want:  false,
+		},
+		{
+			name:  "RapidWriteDisabled",
+			isRcu: true,
+			flags: []string{"--rapid-write=disabled", "--experimental-enable-parallel-upload"},
+			want:  false,
+		},
+		{
+			name:  "NoParallelUploadFlag",
+			isRcu: true,
+			flags: []string{"--rapid-write=enabled"},
+			want:  false,
+		},
+		{
+			name:  "NotRcuBucket",
+			isRcu: false,
+			flags: []string{"--rapid-write=enabled", "--experimental-enable-parallel-upload"},
+			want:  false,
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			oldIsRcu, oldFlags := IsRcuBucketRun(), mountFlags
+			t.Cleanup(func() {
+				SetIsRcuBucketRun(oldIsRcu)
+				mountFlags = oldFlags
+			})
+			SetIsRcuBucketRun(tc.isRcu)
+			SetMountFlags(tc.flags)
+
+			got := IsParallelUploadRun()
+
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
