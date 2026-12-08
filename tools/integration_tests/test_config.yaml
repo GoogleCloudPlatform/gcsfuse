@@ -1115,6 +1115,14 @@ unfinalized_object:
         run: TestUnfinalizedObjectReadTest
         run_on_gke: true
       - flags:
+          - "--rapid-write=enabled,--experimental-enable-parallel-upload,--metadata-cache-ttl-secs=-1"
+        run_on_rcu:
+          hns:
+            same_zone: true
+            different_zone: false
+        run: TestUnfinalizedObjectReadTest
+        run_on_gke: false
+      - flags:
           - "--metadata-cache-ttl-secs=0,--client-protocol=http1"
           - "--metadata-cache-ttl-secs=0,--enable-kernel-reader=false,--client-protocol=http1"
         compatible:
@@ -1150,6 +1158,14 @@ unfinalized_object:
             different_zone: false
         run: TestUnfinalizedObjectTailingReadTest
         run_on_gke: true
+      - flags:
+          - "--rapid-write=enabled,--experimental-enable-parallel-upload,--metadata-cache-ttl-secs=2"
+        run_on_rcu:
+          hns:
+            same_zone: true
+            different_zone: false
+        run: TestUnfinalizedObjectTailingReadTest
+        run_on_gke: false
 
 interrupt:
   - mounted_directory: "${MOUNTED_DIR}"
