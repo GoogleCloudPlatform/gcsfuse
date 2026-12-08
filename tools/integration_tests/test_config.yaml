@@ -1939,6 +1939,14 @@ symlink_handling:
             same_zone: true
             different_zone: false
         run_on_gke: true
+      - run: TestStandardSymlinksTestSuite
+        flags:
+          - "--rapid-write=enabled,--experimental-enable-parallel-upload,--enable-standard-symlinks=true"
+        run_on_rcu:
+          hns:
+            same_zone: true
+            different_zone: false
+        run_on_gke: false
       - run: TestLegacySymlinksTestSuite
         flags:
           - "--enable-standard-symlinks=false,--client-protocol=http1"
@@ -1957,6 +1965,14 @@ symlink_handling:
             same_zone: true
             different_zone: false
         run_on_gke: true
+      - run: TestLegacySymlinksTestSuite
+        flags:
+          - "--rapid-write=enabled,--experimental-enable-parallel-upload,--enable-standard-symlinks=false"
+        run_on_rcu:
+          hns:
+            same_zone: true
+            different_zone: false
+        run_on_gke: false
       - run: TestDisableSymlinksTestSuite
         flags:
           - "--disable-symlinks=true,--client-protocol=http1"
