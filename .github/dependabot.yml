@@ -1,11 +1,13 @@
 version: 2
 enable-beta-ecosystems: true
 updates:
-- package-ecosystem: docker # zizmor: ignore[dependabot-cooldown]
+- package-ecosystem: docker
   directory: "/"
   schedule:
     interval: weekly
-- package-ecosystem: gomod # zizmor: ignore[dependabot-cooldown]
+  cooldown:
+    default-days: 7
+- package-ecosystem: gomod
   directory: "/"
   allow:
   - dependency-type: "direct"
@@ -17,15 +19,19 @@ updates:
       update-types: ["version-update:semver-minor", "version-update:semver-patch"]
   schedule:
     interval: weekly
+  cooldown:
+    default-days: 7
   groups:
     # Group all Go updates together in a single PR.
     go-dependencies:
       patterns:
         - "*"
-- package-ecosystem: pip # zizmor: ignore[dependabot-cooldown]
+- package-ecosystem: pip
   directory: "/"
   schedule:
     interval: weekly
+  cooldown:
+    default-days: 7
   groups:
     python-dependencies:
       patterns:
