@@ -57,6 +57,9 @@ var testOnTPCEndPoint = flag.Bool("testOnTPCEndPoint", false, "Run tests on TPC 
 var gcsfusePreBuiltDir = flag.String("gcsfuse_prebuilt_dir", "", "Path to the pre-built GCSFuse directory containing bin/gcsfuse and sbin/mount.gcsfuse.")
 var configFile = flag.String("config-file", "", "Common GCSFuse config file to run tests with.")
 
+// mountFlags holds the arguments of the last GCSFuse mount made by the tests.
+var mountFlags []string
+
 const (
 	FilePermission_0600               = 0600
 	DirPermission_0755                = 0755
@@ -137,6 +140,40 @@ func SetIsRcuBucketRun(val bool) {
 
 func IsRcuDifferentZone() bool {
 	return *isRcuDifferentZone
+}
+
+// SetMountFlags records the arguments of the last GCSFuse mount made by the
+// tests.
+func SetMountFlags(flags []string) {
+	mountFlags = slices.Clone(flags)
+}
+
+// IsParallelUploadRun reports whether the tests run on a Rapid Cache Ultra
+// bucket mounted with parallel uploads, that is with
+// --rapid-write=experimental-parallel-uploads. It reads the flags of the last
+// mount made by the tests, so it reports false for mounts made outside the
+// tests, such as GKE mounts.
+func IsParallelUploadRun() bool {
+	return IsRcuBucketRun() && strings.EqualFold(mountFlagValue("rapid-write"), "experimental-parallel-uploads")
+}
+
+// mountFlagValue returns the value of the GCSFuse flag name in the recorded
+// mount arguments, or "" if it isn't set. It reads both gcsfuse flags
+// (--rapid-write=enabled) and mount.gcsfuse options (rapid_write=enabled). A
+// flag without a value is "true", and the last occurrence wins.
+func mountFlagValue(name string) string {
+	value := ""
+	for _, arg := range mountFlags {
+		key, v, hasValue := strings.Cut(strings.TrimLeft(arg, "-"), "=")
+		if strings.ReplaceAll(key, "_", "-") != name {
+			continue
+		}
+		if !hasValue {
+			v = "true"
+		}
+		value = v
+	}
+	return value
 }
 
 func TestBucket() string {
