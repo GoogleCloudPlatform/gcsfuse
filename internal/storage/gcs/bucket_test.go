@@ -108,20 +108,20 @@ func TestBucketType_WriteStrategy(t *testing.T) {
 			rcu:                   true,
 			rapidWriteStrategy:    cfg.RapidWriteStrategyDisabled,
 			parallelUploadEnabled: true,
-			expected:              WriteStrategyResumable,
+			expected:              WriteStrategyParallel,
 		},
 		{
 			name:                  "Zonal bucket, Parallel Upload Enabled",
 			zonal:                 true,
 			rapidWriteStrategy:    cfg.RapidWriteStrategyEnabled,
 			parallelUploadEnabled: true,
-			expected:              WriteStrategyAppendable,
+			expected:              WriteStrategyParallel,
 		},
 		{
 			name:                  "Standard bucket, Parallel Upload Enabled",
 			rapidWriteStrategy:    cfg.RapidWriteStrategyEnabled,
 			parallelUploadEnabled: true,
-			expected:              WriteStrategyResumable,
+			expected:              WriteStrategyParallel,
 		},
 		{
 			name:               "Rapid Cache Ultra, empty RapidWriteStrategy",
