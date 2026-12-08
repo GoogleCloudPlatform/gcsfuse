@@ -7,6 +7,9 @@ on:
     # Runs every hour from 9AM to 5PM IST weekdays.
     - cron: '30 3-11 * * 1-5'
 
+# Grant no permissions by default; the job below requests only what it needs.
+permissions: {}
+
 jobs:
   remind:
     runs-on: ubuntu-latest
@@ -27,8 +30,11 @@ jobs:
           node-version: '20'
 
       - name: Install Dependencies
-        # Pin to latest version supporting commonJS syntax used in reminder.js
-        run: npm install @actions/github@5.1.1 @actions/core 
+        # Install the exact, hash-verified dependency tree from package-lock.json.
+        # @actions/github is pinned to 5.1.1, the latest version supporting the
+        # CommonJS syntax used in reminder.js.
+        working-directory: .github/scripts
+        run: npm ci --ignore-scripts
 
       - name: Run Reminder Script
         run: node .github/scripts/reminder.js

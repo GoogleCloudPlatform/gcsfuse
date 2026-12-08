@@ -36,3 +36,26 @@ updates:
     python-dependencies:
       patterns:
         - "*"
+- package-ecosystem: github-actions
+  # "/" makes Dependabot scan .github/workflows/ for pinned `uses:` actions.
+  directory: "/"
+  schedule:
+    interval: weekly
+  cooldown:
+    default-days: 7
+  groups:
+    # Group all GitHub Actions updates together in a single PR.
+    github-actions:
+      patterns:
+        - "*"
+- package-ecosystem: npm
+  # Keeps .github/scripts/package-lock.json (used by pr-reminder.yml) up to date.
+  directory: "/.github/scripts"
+  schedule:
+    interval: weekly
+  cooldown:
+    default-days: 7
+  groups:
+    github-scripts-dependencies:
+      patterns:
+        - "*"
