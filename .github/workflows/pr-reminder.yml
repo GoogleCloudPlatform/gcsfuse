@@ -24,20 +24,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up Node.js
-        uses: actions/setup-node@1d0ff469b7ec7b3cb9d8673fde0c81c44821de2a # v4.2.0
-        with:
-          node-version: '20'
-
-      - name: Install Dependencies
-        # Install the exact, hash-verified dependency tree from package-lock.json.
-        # @actions/github is pinned to 5.1.1, the latest version supporting the
-        # CommonJS syntax used in reminder.js.
-        working-directory: .github/scripts
-        run: npm ci --ignore-scripts
-
       - name: Run Reminder Script
-        run: node .github/scripts/reminder.js
-        env:
-          # The GITHUB_TOKEN is automatically created by Actions.
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7.0.1
+        with:
+          script: |
+            const reminder = require('./.github/scripts/reminder.js');
+            await reminder({ github, context });

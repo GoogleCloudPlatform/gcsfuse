@@ -1,8 +1,0 @@
-{
-  "name": "gcsfuse-github-scripts",
-  "private": true,
-  "description": "Dependencies for scripts run by GitHub Actions workflows (e.g. reminder.js).",
-  "dependencies": {
-    "@actions/github": "5.1.1"
-  }
-}
