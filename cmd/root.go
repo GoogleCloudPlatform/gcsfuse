@@ -116,6 +116,13 @@ of Cloud Storage FUSE, see https://cloud.google.com/storage/docs/gcs-fuse.`,
 				}
 			}
 
+			// Daemonized child processes must always run in foreground mode so an
+			// explicit --foreground=false or YAML foreground: false cannot cause
+			// recursive daemon spawning.
+			if _, ok := os.LookupEnv(logger.GCSFuseInBackgroundMode); ok {
+				viperConfig.Set("foreground", true)
+			}
+
 			if err := viperConfig.Unmarshal(mountInfo.config, viper.DecodeHook(cfg.DecodeHook()), func(decoderConfig *mapstructure.DecoderConfig) {
 				// By default, viper supports mapstructure tags for unmarshalling. Override that to support yaml tag.
 				decoderConfig.TagName = "yaml"
@@ -171,38 +178,44 @@ of Cloud Storage FUSE, see https://cloud.google.com/storage/docs/gcs-fuse.`,
 }
 
 // convertToPosixArgs converts a slice of commandline args and transforms them
-// into POSIX compliant args. All it does is that it converts flags specified
-// using a single-hyphen to double-hyphens. We are excluding "-v" because it's
-// reserved for showing version in Cobra.
+// into POSIX compliant args. It converts known full-form flags specified using
+// a single hyphen to double hyphens, while leaving flag values and any
+// arguments after the "--" option terminator untouched. We exclude "-v" and
+// "-h" because they are reserved for version and help shorthands in Cobra.
 func convertToPosixArgs(args []string, c *cobra.Command) []string {
 	pArgs := make([]string, 0, len(args))
-	flagSet := make(map[string]bool)
+	flagRequiresValue := make(map[string]bool)
 	c.PersistentFlags().VisitAll(func(f *pflag.Flag) {
-		flagSet[f.Name] = true
+		flagRequiresValue[f.Name] = f.NoOptDefVal == ""
 	})
-	// Treat help and version like flags
-	flagSet["version"] = true
-	flagSet["help"] = true
-	for _, a := range args {
+	// Treat help and version like flags.
+	flagRequiresValue["version"] = false
+	flagRequiresValue["help"] = false
+
+	expectValue := false
+	for i, a := range args {
+		if expectValue {
+			pArgs = append(pArgs, a)
+			expectValue = false
+			continue
+		}
 		switch {
+		case a == "--":
+			return append(pArgs, args[i:]...)
 		case a == "--v", a == "-v":
 			pArgs = append(pArgs, "-v")
 		case a == "--h", a == "-h":
 			pArgs = append(pArgs, "-h")
-		case strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--"):
-			// Remove the string post the "=" sign.
-			// This converts -a=b to -a.
-			flg, _, _ := strings.Cut(a, "=")
-			// Remove one hyphen from the beginning.
-			// This converts -a -> a.
-			flg, _ = strings.CutPrefix(flg, "-")
-
-			if flagSet[flg] {
-				// "a" is a full-form flag which has been specified with a single hyphen.
-				// So add another hyphen so that pflag processes it correctly.
+		case strings.HasPrefix(a, "--"):
+			pArgs = append(pArgs, a)
+			flg, _, hasEq := strings.Cut(a[2:], "=")
+			expectValue = !hasEq && flagRequiresValue[flg]
+		case strings.HasPrefix(a, "-"):
+			flg, _, hasEq := strings.Cut(a[1:], "=")
+			if requiresVal, ok := flagRequiresValue[flg]; ok {
 				pArgs = append(pArgs, "-"+a)
+				expectValue = !hasEq && requiresVal
 			} else {
-				// "a" is a flag so, keep it as is.
 				pArgs = append(pArgs, a)
 			}
 		default:

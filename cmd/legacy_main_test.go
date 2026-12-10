@@ -18,6 +18,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -590,4 +591,296 @@ func (t *MainTest) TestGetMountConfigsHeaderIsEmptyForNilConfig() {
 	header := getMountConfigsHeader(nil, "testFS-123")
 
 	assert.Empty(t.T(), header)
+}
+
+func (t *MainTest) TestDaemonArgsRoundTrip_BackgroundAndForegroundModes() {
+	wd, err := os.Getwd()
+	require.NoError(t.T(), err)
+
+	yamlForegroundFalse := createTempConfigFile(t.T(), "foreground: false\nimplicit-dirs: true\n")
+	yamlForegroundTrue := createTempConfigFile(t.T(), "foreground: true\nimplicit-dirs: true\n")
+
+	t.T().Run("Background mode invocations yield Foreground=true in daemon child", func(t *testing.T) {
+		testCases := []struct {
+			name               string
+			args               []string
+			expectedBucket     string
+			expectedMountPoint string
+		}{
+			{
+				name:               "No explicit foreground flag",
+				args:               []string{"gcsfuse", "my-bucket", "rel-mnt"},
+				expectedBucket:     "my-bucket",
+				expectedMountPoint: filepath.Join(wd, "rel-mnt"),
+			},
+			{
+				name:               "Explicit --foreground=false",
+				args:               []string{"gcsfuse", "--foreground=false", "my-bucket", "rel-mnt"},
+				expectedBucket:     "my-bucket",
+				expectedMountPoint: filepath.Join(wd, "rel-mnt"),
+			},
+			{
+				name:               "Single-hyphen -foreground=false",
+				args:               []string{"gcsfuse", "-foreground=false", "my-bucket", "rel-mnt"},
+				expectedBucket:     "my-bucket",
+				expectedMountPoint: filepath.Join(wd, "rel-mnt"),
+			},
+			{
+				name:               "Boolean false variant --foreground=0",
+				args:               []string{"gcsfuse", "--foreground=0", "my-bucket", "rel-mnt"},
+				expectedBucket:     "my-bucket",
+				expectedMountPoint: filepath.Join(wd, "rel-mnt"),
+			},
+			{
+				name:               "Boolean false variant --foreground=FALSE",
+				args:               []string{"gcsfuse", "--foreground=FALSE", "my-bucket", "rel-mnt"},
+				expectedBucket:     "my-bucket",
+				expectedMountPoint: filepath.Join(wd, "rel-mnt"),
+			},
+			{
+				name:               "Repeated foreground flags ending in false (--foreground=true --foreground=false)",
+				args:               []string{"gcsfuse", "--foreground=true", "--foreground=false", "my-bucket", "rel-mnt"},
+				expectedBucket:     "my-bucket",
+				expectedMountPoint: filepath.Join(wd, "rel-mnt"),
+			},
+			{
+				name:               "Repeated foreground flags ending in false (--foreground --foreground=false)",
+				args:               []string{"gcsfuse", "--foreground", "--foreground=false", "my-bucket", "rel-mnt"},
+				expectedBucket:     "my-bucket",
+				expectedMountPoint: filepath.Join(wd, "rel-mnt"),
+			},
+			{
+				name:               "YAML foreground: false without CLI foreground flag",
+				args:               []string{"gcsfuse", "--config-file=" + yamlForegroundFalse, "my-bucket", "rel-mnt"},
+				expectedBucket:     "my-bucket",
+				expectedMountPoint: filepath.Join(wd, "rel-mnt"),
+			},
+			{
+				name:               "YAML foreground: true overridden by CLI --foreground=false",
+				args:               []string{"gcsfuse", "--config-file=" + yamlForegroundTrue, "--foreground=false", "my-bucket", "rel-mnt"},
+				expectedBucket:     "my-bucket",
+				expectedMountPoint: filepath.Join(wd, "rel-mnt"),
+			},
+			{
+				name:               "Double dash option terminator before positional args",
+				args:               []string{"gcsfuse", "--foreground=false", "--", "my-bucket", "rel-mnt"},
+				expectedBucket:     "my-bucket",
+				expectedMountPoint: filepath.Join(wd, "rel-mnt"),
+			},
+			{
+				name:               "Positional args starting with hyphen after double dash",
+				args:               []string{"gcsfuse", "--foreground=false", "--", "-foreground=false", "--foreground=false"},
+				expectedBucket:     "-foreground=false",
+				expectedMountPoint: filepath.Join(wd, "--foreground=false"),
+			},
+			{
+				name:               "Interspersed flags after positional args",
+				args:               []string{"gcsfuse", "my-bucket", "rel-mnt", "--implicit-dirs", "--foreground=false"},
+				expectedBucket:     "my-bucket",
+				expectedMountPoint: filepath.Join(wd, "rel-mnt"),
+			},
+			{
+				name:               "Flag values equal to --foreground=false, -foreground, and --",
+				args:               []string{"gcsfuse", "--app-name", "--foreground=false", "--only-dir", "-foreground", "-o", "--", "my-bucket", "rel-mnt"},
+				expectedBucket:     "my-bucket",
+				expectedMountPoint: filepath.Join(wd, "rel-mnt"),
+			},
+			{
+				name:               "Dynamic mount without bucket name",
+				args:               []string{"gcsfuse", "--foreground=false", "rel-mnt"},
+				expectedBucket:     "",
+				expectedMountPoint: filepath.Join(wd, "rel-mnt"),
+			},
+			{
+				name:               "Dynamic mount with underscore bucket name",
+				args:               []string{"gcsfuse", "--foreground=false", "_", "rel-mnt"},
+				expectedBucket:     "_",
+				expectedMountPoint: filepath.Join(wd, "rel-mnt"),
+			},
+			{
+				name:               "String flag with spaces and equals",
+				args:               []string{"gcsfuse", "--foreground=false", "--app-name", "a=b c", "my-bucket", "rel-mnt"},
+				expectedBucket:     "my-bucket",
+				expectedMountPoint: filepath.Join(wd, "rel-mnt"),
+			},
+			{
+				name:               "StringSlice flag with embedded comma and quotes",
+				args:               []string{"gcsfuse", "--foreground=false", "--o", `"a,b",c`, "my-bucket", "rel-mnt"},
+				expectedBucket:     "my-bucket",
+				expectedMountPoint: filepath.Join(wd, "rel-mnt"),
+			},
+			{
+				name:               "StringSlice flag with single empty string element",
+				args:               []string{"gcsfuse", "--foreground=false", "--o", `""`, "my-bucket", "rel-mnt"},
+				expectedBucket:     "my-bucket",
+				expectedMountPoint: filepath.Join(wd, "rel-mnt"),
+			},
+			{
+				name: "Complex mixed flag types round-trip",
+				args: []string{
+					"gcsfuse",
+					"--foreground=false",
+					"--implicit-dirs",
+					"--enable-hns=false",
+					"--max-conns-per-host=-1",
+					"--limit-bytes-per-sec=-12.5",
+					"--http-client-timeout=1m30s",
+					"--file-mode=0644",
+					"--app-name=my app",
+					"--only-dir=sub/dir",
+					"-o", "rw,nodev",
+					"-o", "user=foo",
+					"--trace-exporters=",
+					"my-bucket",
+					"rel-mnt",
+				},
+				expectedBucket:     "my-bucket",
+				expectedMountPoint: filepath.Join(wd, "rel-mnt"),
+			},
+		}
+
+		for _, tc := range testCases {
+			t.Run(tc.name, func(t *testing.T) {
+				// Step 1: Parse in parent process.
+				var parentMI *mountInfo
+				var parentBucket, parentMountPoint string
+				parentCmd, err := newRootCmd(func(mi *mountInfo, b, mp string) error {
+					parentMI = mi
+					parentBucket = b
+					parentMountPoint = mp
+					return nil
+				})
+				require.NoError(t, err)
+				parentCmd.SetArgs(convertToPosixArgs(tc.args, parentCmd))
+				require.NoError(t, parentCmd.Execute())
+				require.NotNil(t, parentMI)
+				assert.False(t, parentMI.config.Foreground, "parent should be in background mode")
+				assert.Equal(t, tc.expectedBucket, parentBucket)
+				assert.Equal(t, tc.expectedMountPoint, parentMountPoint)
+
+				// Step 2: Simulate daemon child launched with prepended --foreground
+				// and forwarded background environment variables.
+				daemonArgs := append([]string{"--foreground"}, tc.args[1:]...)
+				assert.Equal(t, "--foreground", daemonArgs[0])
+
+				t.Setenv(logger.GCSFuseInBackgroundMode, "true")
+				t.Setenv(util.GCSFUSE_PARENT_PROCESS_DIR, wd)
+				var childMI *mountInfo
+				var childBucket, childMountPoint string
+				childCmd, err := newRootCmd(func(mi *mountInfo, b, mp string) error {
+					childMI = mi
+					childBucket = b
+					childMountPoint = mp
+					return nil
+				})
+				require.NoError(t, err)
+				childArgv := append([]string{"gcsfuse"}, daemonArgs...)
+				childCmd.SetArgs(convertToPosixArgs(childArgv, childCmd))
+				require.NoError(t, childCmd.Execute())
+				require.NotNil(t, childMI)
+
+				// Child must always run in foreground mode so it never spawns another daemon.
+				assert.True(t, childMI.config.Foreground, "daemon child must have Foreground=true")
+				assert.True(t, childMI.viperConfig.GetBool("foreground"), "viperConfig must report foreground=true")
+				assert.Equal(t, parentBucket, childBucket)
+				assert.Equal(t, parentMountPoint, childMountPoint)
+
+				// Every config field other than Foreground must match between parent and child.
+				expectedChildCfg := *parentMI.config
+				expectedChildCfg.Foreground = true
+				assert.Equal(t, expectedChildCfg, *childMI.config)
+
+				// Child CLI flags must exclude injected "foreground" and preserve all other CLI flags.
+				expectedChildCLIFlags := make(map[string]string, len(parentMI.cliFlags))
+				for k, v := range parentMI.cliFlags {
+					if k != "foreground" {
+						expectedChildCLIFlags[k] = v
+					}
+				}
+				assert.Equal(t, expectedChildCLIFlags, childMI.cliFlags)
+				assert.Equal(t, parentMI.configFileFlags, childMI.configFileFlags)
+			})
+		}
+	})
+
+	t.T().Run("Foreground mode invocations stay in foreground without daemonizing", func(t *testing.T) {
+		testCases := []struct {
+			name string
+			args []string
+		}{
+			{
+				name: "Explicit --foreground",
+				args: []string{"gcsfuse", "--foreground", "my-bucket", "rel-mnt"},
+			},
+			{
+				name: "Explicit --foreground=true",
+				args: []string{"gcsfuse", "--foreground=true", "my-bucket", "rel-mnt"},
+			},
+			{
+				name: "Single-hyphen -foreground",
+				args: []string{"gcsfuse", "-foreground", "my-bucket", "rel-mnt"},
+			},
+			{
+				name: "Single-hyphen -foreground=true",
+				args: []string{"gcsfuse", "-foreground=true", "my-bucket", "rel-mnt"},
+			},
+			{
+				name: "Repeated foreground flags ending in true",
+				args: []string{"gcsfuse", "--foreground=false", "--foreground=true", "my-bucket", "rel-mnt"},
+			},
+			{
+				name: "YAML foreground: true without CLI flag",
+				args: []string{"gcsfuse", "--config-file=" + yamlForegroundTrue, "my-bucket", "rel-mnt"},
+			},
+			{
+				name: "YAML foreground: false overridden by CLI --foreground=true",
+				args: []string{"gcsfuse", "--config-file=" + yamlForegroundFalse, "--foreground=true", "my-bucket", "rel-mnt"},
+			},
+		}
+
+		for _, tc := range testCases {
+			t.Run(tc.name, func(t *testing.T) {
+				var mi *mountInfo
+				cmd, err := newRootCmd(func(info *mountInfo, _, _ string) error {
+					mi = info
+					return nil
+				})
+				require.NoError(t, err)
+				cmd.SetArgs(convertToPosixArgs(tc.args, cmd))
+				require.NoError(t, cmd.Execute())
+				require.NotNil(t, mi)
+				assert.True(t, mi.config.Foreground)
+			})
+		}
+	})
+}
+
+func (t *MainTest) TestMount_BackgroundMode() {
+	t.T().Run("Defensive guard blocks recursive daemon spawn", func(t *testing.T) {
+		t.Setenv(logger.GCSFuseInBackgroundMode, "true")
+		t.Setenv(logger.MountUUIDEnvKey, "test-uuid")
+
+		err := Mount(&mountInfo{config: &cfg.Config{}}, "my-bucket", "/abs/mnt")
+
+		require.Error(t, err)
+		assert.ErrorContains(t, err, "recursive daemon spawn detected")
+	})
+
+	t.T().Run("Invalid log file path fails before daemonizing", func(t *testing.T) {
+		origArgs := os.Args
+		t.Cleanup(func() { os.Args = origArgs })
+		os.Args = []string{"gcsfuse", "--foreground=false", "my-bucket", "/abs/mnt"}
+
+		nonExistentDir := filepath.Join(t.TempDir(), "does-not-exist", "gcsfuse.log")
+		mi := &mountInfo{
+			config: &cfg.Config{
+				Logging: cfg.LoggingConfig{FilePath: cfg.ResolvedPath(nonExistentDir)},
+			},
+		}
+
+		err := Mount(mi, "my-bucket", "/abs/mnt")
+
+		require.Error(t, err)
+		assert.ErrorIs(t, err, os.ErrNotExist)
+	})
 }

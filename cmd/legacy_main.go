@@ -476,6 +476,14 @@ func Mount(mountInfo *mountInfo, bucketName, mountPoint string) (err error) {
 	// If we haven't been asked to run in foreground mode, we should run a daemon
 	// with the foreground flag set and wait for it to mount.
 	if !newConfig.Foreground {
+		// Defensive check: prevent recursive daemon spawning if this process is
+		// already running as a daemonized background child.
+		if _, ok := os.LookupEnv(logger.GCSFuseInBackgroundMode); ok {
+			err = fmt.Errorf("recursive daemon spawn detected: %s is already set while foreground mode is disabled", logger.GCSFuseInBackgroundMode)
+			_ = daemonize.SignalOutcome(err)
+			return err
+		}
+
 		// Find the executable.
 		var path string
 		path, err = osext.Executable()
@@ -484,10 +492,9 @@ func Mount(mountInfo *mountInfo, bucketName, mountPoint string) (err error) {
 			return
 		}
 
-		// Set up arguments. Be sure to use foreground mode, and to send along the
-		// potentially-modified mount point.
+		// Set up arguments. Be sure to use foreground mode. Relative mount points
+		// are resolved in the child via GCSFUSE_PARENT_PROCESS_DIR and HOME.
 		args := append([]string{"--foreground"}, os.Args[1:]...)
-		args[len(args)-1] = mountPoint
 
 		env := forwardedEnvVars()
 

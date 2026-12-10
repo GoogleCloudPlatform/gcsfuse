@@ -3077,3 +3077,137 @@ func TestArgParsing_CliFlagsOverridesFlagOptimizations(t *testing.T) {
 		})
 	}
 }
+
+func TestConvertToPosixArgs(t *testing.T) {
+	cmd, err := newRootCmd(func(*mountInfo, string, string) error { return nil })
+	require.NoError(t, err)
+
+	testCases := []struct {
+		name     string
+		args     []string
+		expected []string
+	}{
+		{
+			name:     "Empty args",
+			args:     []string{},
+			expected: []string{},
+		},
+		{
+			name:     "Version and help shorthands",
+			args:     []string{"gcsfuse", "--v", "-v", "--h", "-h", "-version", "-help"},
+			expected: []string{"gcsfuse", "-v", "-v", "-h", "-h", "--version", "--help"},
+		},
+		{
+			name:     "Single hyphen bool flags",
+			args:     []string{"gcsfuse", "-foreground", "-foreground=false", "-implicit-dirs=true", "bucket", "mnt"},
+			expected: []string{"gcsfuse", "--foreground", "--foreground=false", "--implicit-dirs=true", "bucket", "mnt"},
+		},
+		{
+			name:     "Single and double hyphen value flags",
+			args:     []string{"gcsfuse", "-app-name", "my-app", "-only-dir=sub", "--gid", "100", "--uid=200", "bucket", "mnt"},
+			expected: []string{"gcsfuse", "--app-name", "my-app", "--only-dir=sub", "--gid", "100", "--uid=200", "bucket", "mnt"},
+		},
+		{
+			name:     "Flag value of double dash does not terminate later single-hyphen flag conversion",
+			args:     []string{"gcsfuse", "-o", "--", "-implicit-dirs", "-only-dir", "-foreground", "bucket", "mnt"},
+			expected: []string{"gcsfuse", "--o", "--", "--implicit-dirs", "--only-dir", "-foreground", "bucket", "mnt"},
+		},
+		{
+			name:     "Bool flags and equals-style value flags do not consume following single-hyphen flags",
+			args:     []string{"gcsfuse", "--foreground", "-implicit-dirs", "--app-name=foo", "-only-dir=bar", "-foreground", "-enable-hns", "bucket", "mnt"},
+			expected: []string{"gcsfuse", "--foreground", "--implicit-dirs", "--app-name=foo", "--only-dir=bar", "--foreground", "--enable-hns", "bucket", "mnt"},
+		},
+		{
+			name:     "Flag values resembling flags or option terminator are untouched",
+			args:     []string{"gcsfuse", "--app-name", "-foreground", "-only-dir", "--v", "--mount-id", "--h", "-o", "--", "bucket", "mnt"},
+			expected: []string{"gcsfuse", "--app-name", "-foreground", "--only-dir", "--v", "--mount-id", "--h", "--o", "--", "bucket", "mnt"},
+		},
+		{
+			name:     "Arguments after double dash terminator are untouched",
+			args:     []string{"gcsfuse", "-foreground=false", "--", "-foreground=false", "--v", "-h", "-o", "/mnt"},
+			expected: []string{"gcsfuse", "--foreground=false", "--", "-foreground=false", "--v", "-h", "-o", "/mnt"},
+		},
+		{
+			name:     "Unknown single hyphen flags and bare dash stay unchanged",
+			args:     []string{"gcsfuse", "-unknown", "-unknown=1", "-", "bucket", "mnt"},
+			expected: []string{"gcsfuse", "-unknown", "-unknown=1", "-", "bucket", "mnt"},
+		},
+		{
+			name:     "Trailing value flag without value does not panic",
+			args:     []string{"gcsfuse", "--app-name"},
+			expected: []string{"gcsfuse", "--app-name"},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := convertToPosixArgs(tc.args, cmd)
+			assert.Equal(t, tc.expected, got)
+		})
+	}
+}
+
+func TestConvertToPosixArgs_EndToEndParsingEdgeCases(t *testing.T) {
+	testCases := []struct {
+		name           string
+		args           []string
+		expectedBucket string
+		expectedMount  string
+		validate       func(t *testing.T, c *cfg.Config)
+	}{
+		{
+			name:           "Flag values looking like flags or double dash do not corrupt parsing",
+			args:           []string{"gcsfuse", "--only-dir", "-foreground", "--app-name", "--v", "-o", "--", "-implicit-dirs", "my-bucket", "/abs/mnt"},
+			expectedBucket: "my-bucket",
+			expectedMount:  "/abs/mnt",
+			validate: func(t *testing.T, c *cfg.Config) {
+				assert.Equal(t, "-foreground", c.OnlyDir)
+				assert.Equal(t, "--v", c.AppName)
+				assert.Equal(t, []string{"--"}, c.FileSystem.FuseOptions)
+				assert.True(t, c.ImplicitDirs)
+				assert.False(t, c.Foreground)
+			},
+		},
+		{
+			name:           "Positional arg matching --v after double dash is preserved",
+			args:           []string{"gcsfuse", "--", "--v", "/abs/mnt"},
+			expectedBucket: "--v",
+			expectedMount:  "/abs/mnt",
+		},
+		{
+			name:           "Positional arg matching -h after double dash is preserved",
+			args:           []string{"gcsfuse", "--", "-h", "/abs/mnt"},
+			expectedBucket: "-h",
+			expectedMount:  "/abs/mnt",
+		},
+		{
+			name:           "Positional arg matching single-hyphen flag after double dash is preserved",
+			args:           []string{"gcsfuse", "--", "-foreground=false", "/abs/mnt"},
+			expectedBucket: "-foreground=false",
+			expectedMount:  "/abs/mnt",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			var gotCfg *cfg.Config
+			var gotBucket, gotMount string
+			cmd, err := newRootCmd(func(mi *mountInfo, bucket, mountPoint string) error {
+				gotCfg = mi.config
+				gotBucket = bucket
+				gotMount = mountPoint
+				return nil
+			})
+			require.NoError(t, err)
+			cmd.SetArgs(convertToPosixArgs(tc.args, cmd))
+
+			require.NoError(t, cmd.Execute())
+			require.NotNil(t, gotCfg)
+			assert.Equal(t, tc.expectedBucket, gotBucket)
+			assert.Equal(t, tc.expectedMount, gotMount)
+			if tc.validate != nil {
+				tc.validate(t, gotCfg)
+			}
+		})
+	}
+}
