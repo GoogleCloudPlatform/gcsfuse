@@ -24,6 +24,14 @@ explicit_dir:
           hns: false
           zonal: false
         run_on_gke: true
+      - flags:
+          - "--implicit-dirs=false,--rapid-write=disabled"
+          - "--implicit-dirs=false,--rapid-write=enabled"
+        run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
+        run_on_gke: true
 
 implicit_dir:
   - mounted_directory: "${MOUNTED_DIR}"
@@ -40,6 +48,9 @@ implicit_dir:
       - flags:
           - "--implicit-dirs,--rapid-write=enabled"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -48,6 +59,9 @@ implicit_dir:
       - flags:
           - "--implicit-dirs,--rapid-write=disabled"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -76,8 +90,11 @@ list_large_dir:
         run_on_gke: true
         run: TestListLargeDirWithKernelListCache
       - flags:
-          - "--stat-cache-ttl=0,--kernel-list-cache-ttl-secs=-1"
+          - "--implicit-dirs,--stat-cache-ttl=0,--kernel-list-cache-ttl-secs=-1"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -93,8 +110,11 @@ list_large_dir:
         run_on_gke: true
         run: TestListLargeDirWithoutKernelListCache
       - flags:
-          - "--enable-metadata-prefetch"
+          - "--implicit-dirs,--enable-metadata-prefetch"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -125,18 +145,24 @@ operations:
         run: TestOperationsBase
       - flags:
           # TODO(b/569556864): Currently --finalize-file-for-rapid is not optimized for RCU on dynamic mounts, causing stale metadata even on closing files. Setting it explicitly; remove once dynamic mount optimization is supported.
-          - "--rapid-write=enabled,--finalize-file-for-rapid,--metadata-cache-ttl-secs=0,--enable-streaming-writes=false"
-          - "--rapid-write=enabled,--finalize-file-for-rapid,--kernel-list-cache-ttl-secs=-1,--enable-metadata-prefetch"
+          - "--implicit-dirs,--rapid-write=enabled,--finalize-file-for-rapid,--metadata-cache-ttl-secs=0,--enable-streaming-writes=false"
+          - "--implicit-dirs,--rapid-write=enabled,--finalize-file-for-rapid,--kernel-list-cache-ttl-secs=-1,--enable-metadata-prefetch"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
         run_on_gke: false
         run: TestOperationsRapidWritesEnabled
       - flags:
-          - "--rapid-write=disabled,--metadata-cache-ttl-secs=0,--enable-streaming-writes=false"
-          - "--rapid-write=disabled,--kernel-list-cache-ttl-secs=-1,--enable-metadata-prefetch"
+          - "--implicit-dirs,--rapid-write=disabled,--metadata-cache-ttl-secs=0,--enable-streaming-writes=false"
+          - "--implicit-dirs,--rapid-write=disabled,--kernel-list-cache-ttl-secs=-1,--enable-metadata-prefetch"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -176,6 +202,9 @@ write_large_files:
           - "--rapid-write=enabled,--enable-streaming-writes=false"
           - "--rapid-write=enabled,--write-max-blocks-per-file=2,--write-global-max-blocks=5"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: true
           hns:
             same_zone: true
             different_zone: true
@@ -184,6 +213,9 @@ write_large_files:
           - "--rapid-write=disabled,--enable-streaming-writes=false"
           - "--rapid-write=disabled,--write-max-blocks-per-file=2,--write-global-max-blocks=5"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -202,8 +234,11 @@ gzip:
           zonal: true
         run_on_gke: true
       - flags:
-          - "--sequential-read-size-mb=1"
+          - "--implicit-dirs,--sequential-read-size-mb=1"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -233,11 +268,14 @@ read_large_files:
           zonal: true
         run_on_gke: true
       - flags:
-          - ""
-          - "--file-cache-max-size-mb=700,--file-cache-cache-file-for-range-read,--cache-dir=/gcsfuse-tmp/read_large_files,--enable-kernel-reader=false"
-          - "--file-cache-max-size-mb=-1,--cache-dir=/gcsfuse-tmp/read_large_files,--enable-kernel-reader=false"
-          - "--enable-kernel-reader=false"
+          - "--implicit-dirs"
+          - "--implicit-dirs,--file-cache-max-size-mb=700,--file-cache-cache-file-for-range-read,--cache-dir=/gcsfuse-tmp/read_large_files,--enable-kernel-reader=false"
+          - "--implicit-dirs,--file-cache-max-size-mb=-1,--cache-dir=/gcsfuse-tmp/read_large_files,--enable-kernel-reader=false"
+          - "--implicit-dirs,--enable-kernel-reader=false"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -258,10 +296,13 @@ readonly:
           zonal: true
         run_on_gke: true
       - flags:
-          - "--o=ro"
-          - "--file-mode=544,--dir-mode=544"
-          - "--o=ro,--cache-dir=/gcsfuse-tmp/readonly,--file-cache-max-size-mb=3,--enable-kernel-reader=false"
+          - "--implicit-dirs,--o=ro"
+          - "--implicit-dirs,--file-mode=544,--dir-mode=544"
+          - "--implicit-dirs,--o=ro,--cache-dir=/gcsfuse-tmp/readonly,--file-cache-max-size-mb=3,--enable-kernel-reader=false"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -295,6 +336,16 @@ rename_dir_limit:
             same_zone: true
             different_zone: false
         run_on_gke: true
+      - flags:
+          - "--rename-dir-limit=3,--implicit-dirs,--rapid-write=disabled"
+          - "--rename-dir-limit=3,--rapid-write=disabled"
+          - "--rename-dir-limit=3,--implicit-dirs,--rapid-write=enabled"
+          - "--rename-dir-limit=3,--rapid-write=enabled"
+        run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
+        run_on_gke: true
 
 local_file:
   - mounted_directory: "${MOUNTED_DIR}"
@@ -320,12 +371,15 @@ local_file:
         run_on_gke: true
       - flags:
           # TODO(b/569556864): Currently --finalize-file-for-rapid is not optimized for RCU on dynamic mounts, causing stale metadata even on closing files. Setting it explicitly; remove once dynamic mount optimization is supported.
-          - "--rapid-write=enabled,--finalize-file-for-rapid,--rename-dir-limit=3,--enable-streaming-writes=false"
-          - "--rapid-write=disabled,--rename-dir-limit=3,--enable-streaming-writes=false"
-          - "--rapid-write=enabled,--finalize-file-for-rapid,--rename-dir-limit=3,--write-block-size-mb=1,--write-max-blocks-per-file=2,--write-global-max-blocks=0"
-          - "--rapid-write=disabled,--rename-dir-limit=3,--write-block-size-mb=1,--write-max-blocks-per-file=2,--write-global-max-blocks=0"
-          - "--rapid-write=disabled,--rename-dir-limit=3,--write-block-size-mb=1,--write-max-blocks-per-file=2,--write-global-max-blocks=-1"
+          - "--implicit-dirs,--rapid-write=enabled,--finalize-file-for-rapid,--rename-dir-limit=3,--enable-streaming-writes=false"
+          - "--implicit-dirs,--rapid-write=disabled,--rename-dir-limit=3,--enable-streaming-writes=false"
+          - "--implicit-dirs,--rapid-write=enabled,--finalize-file-for-rapid,--rename-dir-limit=3,--write-block-size-mb=1,--write-max-blocks-per-file=2,--write-global-max-blocks=0"
+          - "--implicit-dirs,--rapid-write=disabled,--rename-dir-limit=3,--write-block-size-mb=1,--write-max-blocks-per-file=2,--write-global-max-blocks=0"
+          - "--implicit-dirs,--rapid-write=disabled,--rename-dir-limit=3,--write-block-size-mb=1,--write-max-blocks-per-file=2,--write-global-max-blocks=-1"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -347,6 +401,9 @@ streaming_writes:
           - "--rapid-write=enabled,--rename-dir-limit=3,--write-block-size-mb=1,--write-max-blocks-per-file=2,--write-global-max-blocks=-1"
           - "--rapid-write=disabled,--rename-dir-limit=3,--write-block-size-mb=1,--write-max-blocks-per-file=2,--write-global-max-blocks=-1"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -367,6 +424,9 @@ cloud_profiler:
       - flags:
           - "--enable-cloud-profiler,--cloud-profiler-cpu,--cloud-profiler-heap,--cloud-profiler-goroutines,--cloud-profiler-mutex,--cloud-profiler-allocated-heap,--cloud-profiler-label=${PROFILE_LABEL},--cloud-profiler-service-name=${PROFILE_SERVICE_NAME}"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -387,6 +447,19 @@ requester_pays_bucket:
           hns: true
           zonal: false
         run_on_gke: true
+      - flags:
+          - "--billing-project=${BILLING_PROJECT},--key-file=${KEY_FILE},--rapid-write=enabled"
+          - "--billing-project=${BILLING_PROJECT},--key-file=${KEY_FILE},--rapid-write=disabled"
+          - "--billing-project=${BILLING_PROJECT},--grpc-path-strategy=direct-path-only,--key-file=${KEY_FILE},--rapid-write=enabled"
+          - "--billing-project=${BILLING_PROJECT},--grpc-path-strategy=direct-path-only,--key-file=${KEY_FILE},--rapid-write=disabled"
+        run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
+          hns:
+            same_zone: true
+            different_zone: false
+        run_on_gke: true
 
 read_cache:
   - mounted_directory: "${MOUNTED_DIR}"
@@ -405,9 +478,12 @@ read_cache:
         run: TestSmallCacheTTLTest
         run_on_gke: true
       - flags:
-          - "--metadata-cache-ttl-secs=10,--file-cache-max-size-mb=9,--file-cache-enable-parallel-downloads=false,--cache-dir=/gcsfuse-tmp/TestSmallCacheTTLTest,--log-file=/gcsfuse-tmp/TestSmallCacheTTLTest.log,--log-severity=TRACE,--enable-kernel-reader=false"
-          - "--metadata-cache-ttl-secs=10,--file-cache-max-size-mb=9,--file-cache-enable-parallel-downloads,--cache-dir=/gcsfuse-tmp/TestSmallCacheTTLTest,--log-file=/gcsfuse-tmp/TestSmallCacheTTLTest.log,--log-severity=TRACE,--enable-kernel-reader=false"
+          - "--implicit-dirs,--metadata-cache-ttl-secs=10,--file-cache-max-size-mb=9,--file-cache-enable-parallel-downloads=false,--cache-dir=/gcsfuse-tmp/TestSmallCacheTTLTest,--log-file=/gcsfuse-tmp/TestSmallCacheTTLTest.log,--log-severity=TRACE,--enable-kernel-reader=false"
+          - "--implicit-dirs,--metadata-cache-ttl-secs=10,--file-cache-max-size-mb=9,--file-cache-enable-parallel-downloads,--cache-dir=/gcsfuse-tmp/TestSmallCacheTTLTest,--log-file=/gcsfuse-tmp/TestSmallCacheTTLTest.log,--log-severity=TRACE,--enable-kernel-reader=false"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -429,11 +505,14 @@ read_cache:
         run: TestReadOnlyTest
         run_on_gke: true
       - flags:
-          - "--file-cache-max-size-mb=9,--file-cache-cache-file-for-range-read,--cache-dir=/gcsfuse-tmp/TestReadOnlyTest,--log-file=/gcsfuse-tmp/TestReadOnlyTest.log,--log-severity=TRACE,--file-cache-enable-parallel-downloads=false,--enable-kernel-reader=false"
-          - "--file-cache-max-size-mb=9,--file-cache-enable-parallel-downloads,--cache-dir=/gcsfuse-tmp/TestReadOnlyTest,--log-file=/gcsfuse-tmp/TestReadOnlyTest.log,--log-severity=TRACE,--enable-kernel-reader=false"
-          - "--file-cache-max-size-mb=9,--file-cache-cache-file-for-range-read,--cache-dir=/gcsfuse-tmp/TestReadOnlyTest,--log-file=/gcsfuse-tmp/TestReadOnlyTest.log,--log-severity=TRACE,--file-cache-enable-parallel-downloads=false,--o=ro,--enable-kernel-reader=false"
-          - "--file-cache-max-size-mb=9,--file-cache-enable-parallel-downloads,--cache-dir=/gcsfuse-tmp/TestReadOnlyTest,--log-file=/gcsfuse-tmp/TestReadOnlyTest.log,--log-severity=TRACE,--o=ro,--enable-kernel-reader=false"
+          - "--implicit-dirs,--file-cache-max-size-mb=9,--file-cache-cache-file-for-range-read,--cache-dir=/gcsfuse-tmp/TestReadOnlyTest,--log-file=/gcsfuse-tmp/TestReadOnlyTest.log,--log-severity=TRACE,--file-cache-enable-parallel-downloads=false,--enable-kernel-reader=false"
+          - "--implicit-dirs,--file-cache-max-size-mb=9,--file-cache-enable-parallel-downloads,--cache-dir=/gcsfuse-tmp/TestReadOnlyTest,--log-file=/gcsfuse-tmp/TestReadOnlyTest.log,--log-severity=TRACE,--enable-kernel-reader=false"
+          - "--implicit-dirs,--file-cache-max-size-mb=9,--file-cache-cache-file-for-range-read,--cache-dir=/gcsfuse-tmp/TestReadOnlyTest,--log-file=/gcsfuse-tmp/TestReadOnlyTest.log,--log-severity=TRACE,--file-cache-enable-parallel-downloads=false,--o=ro,--enable-kernel-reader=false"
+          - "--implicit-dirs,--file-cache-max-size-mb=9,--file-cache-enable-parallel-downloads,--cache-dir=/gcsfuse-tmp/TestReadOnlyTest,--log-file=/gcsfuse-tmp/TestReadOnlyTest.log,--log-severity=TRACE,--o=ro,--enable-kernel-reader=false"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -449,8 +528,11 @@ read_cache:
         run: TestRangeReadTest
         run_on_gke: true
       - flags:
-          - "--file-cache-max-size-mb=15,--file-cache-enable-parallel-downloads=false,--cache-dir=/gcsfuse-tmp/TestRangeReadTest,--log-file=/gcsfuse-tmp/TestRangeReadTest.log,--log-severity=TRACE,--enable-kernel-reader=false"
+          - "--implicit-dirs,--file-cache-max-size-mb=15,--file-cache-enable-parallel-downloads=false,--cache-dir=/gcsfuse-tmp/TestRangeReadTest,--log-file=/gcsfuse-tmp/TestRangeReadTest.log,--log-severity=TRACE,--enable-kernel-reader=false"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -466,8 +548,11 @@ read_cache:
         run: TestRangeReadWithParallelDownloadsTest
         run_on_gke: true
       - flags:
-          - "--file-cache-max-size-mb=15,--file-cache-enable-parallel-downloads,--cache-dir=/gcsfuse-tmp/TestRangeReadWithParallelDownloadsTest,--log-file=/gcsfuse-tmp/TestRangeReadWithParallelDownloadsTest.log,--log-severity=TRACE,--enable-kernel-reader=false"
+          - "--implicit-dirs,--file-cache-max-size-mb=15,--file-cache-enable-parallel-downloads,--cache-dir=/gcsfuse-tmp/TestRangeReadWithParallelDownloadsTest,--log-file=/gcsfuse-tmp/TestRangeReadWithParallelDownloadsTest.log,--log-severity=TRACE,--enable-kernel-reader=false"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -485,9 +570,12 @@ read_cache:
         run: TestLocalModificationTest
         run_on_gke: true
       - flags:
-          - "--file-cache-max-size-mb=9,--file-cache-enable-parallel-downloads=false,--cache-dir=/gcsfuse-tmp/TestLocalModificationTest,--log-file=/gcsfuse-tmp/TestLocalModificationTest.log,--log-severity=TRACE,--enable-kernel-reader=false"
-          - "--file-cache-max-size-mb=9,--file-cache-enable-parallel-downloads,--cache-dir=/gcsfuse-tmp/TestLocalModificationTest,--log-file=/gcsfuse-tmp/TestLocalModificationTest.log,--log-severity=TRACE,--enable-kernel-reader=false"
+          - "--implicit-dirs,--file-cache-max-size-mb=9,--file-cache-enable-parallel-downloads=false,--cache-dir=/gcsfuse-tmp/TestLocalModificationTest,--log-file=/gcsfuse-tmp/TestLocalModificationTest.log,--log-severity=TRACE,--enable-kernel-reader=false"
+          - "--implicit-dirs,--file-cache-max-size-mb=9,--file-cache-enable-parallel-downloads,--cache-dir=/gcsfuse-tmp/TestLocalModificationTest,--log-file=/gcsfuse-tmp/TestLocalModificationTest.log,--log-severity=TRACE,--enable-kernel-reader=false"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -505,9 +593,12 @@ read_cache:
         run: TestDisabledCacheTTLTest
         run_on_gke: true
       - flags:
-          - "--stat-cache-ttl=0s,--file-cache-max-size-mb=9,--file-cache-enable-parallel-downloads=false,--cache-dir=/gcsfuse-tmp/TestDisabledCacheTTLTest,--log-file=/gcsfuse-tmp/TestDisabledCacheTTLTest.log,--log-severity=TRACE,--enable-kernel-reader=false"
-          - "--stat-cache-ttl=0s,--file-cache-max-size-mb=9,--file-cache-enable-parallel-downloads,--cache-dir=/gcsfuse-tmp/TestDisabledCacheTTLTest,--log-file=/gcsfuse-tmp/TestDisabledCacheTTLTest.log,--log-severity=TRACE,--enable-kernel-reader=false"
+          - "--implicit-dirs,--stat-cache-ttl=0s,--file-cache-max-size-mb=9,--file-cache-enable-parallel-downloads=false,--cache-dir=/gcsfuse-tmp/TestDisabledCacheTTLTest,--log-file=/gcsfuse-tmp/TestDisabledCacheTTLTest.log,--log-severity=TRACE,--enable-kernel-reader=false"
+          - "--implicit-dirs,--stat-cache-ttl=0s,--file-cache-max-size-mb=9,--file-cache-enable-parallel-downloads,--cache-dir=/gcsfuse-tmp/TestDisabledCacheTTLTest,--log-file=/gcsfuse-tmp/TestDisabledCacheTTLTest.log,--log-severity=TRACE,--enable-kernel-reader=false"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -527,10 +618,13 @@ read_cache:
         run: TestCacheFileForRangeReadTrueTest
         run_on_gke: true
       - flags:
-          - "--file-cache-max-size-mb=50,--file-cache-cache-file-for-range-read,--file-cache-enable-parallel-downloads=false,--cache-dir=/gcsfuse-tmp/TestCacheFileForRangeReadTrueTest,--log-file=/gcsfuse-tmp/TestCacheFileForRangeReadTrueTest.log,--log-severity=TRACE,--enable-kernel-reader=false"
-          - "--file-cache-max-size-mb=50,--file-cache-cache-file-for-range-read,--file-cache-enable-parallel-downloads,--cache-dir=/gcsfuse-tmp/TestCacheFileForRangeReadTrueTest,--log-file=/gcsfuse-tmp/TestCacheFileForRangeReadTrueTest.log,--log-severity=TRACE,--enable-kernel-reader=false"
-          - "--file-cache-max-size-mb=50,--file-cache-cache-file-for-range-read,--file-cache-enable-parallel-downloads,--cache-dir=/gcsfuse-tmp/TestCacheFileForRangeReadTrueTest,--log-file=/gcsfuse-tmp/TestCacheFileForRangeReadTrueTest.log,--log-severity=TRACE,--file-cache-enable-o-direct,--enable-kernel-reader=false"
+          - "--implicit-dirs,--file-cache-max-size-mb=50,--file-cache-cache-file-for-range-read,--file-cache-enable-parallel-downloads=false,--cache-dir=/gcsfuse-tmp/TestCacheFileForRangeReadTrueTest,--log-file=/gcsfuse-tmp/TestCacheFileForRangeReadTrueTest.log,--log-severity=TRACE,--enable-kernel-reader=false"
+          - "--implicit-dirs,--file-cache-max-size-mb=50,--file-cache-cache-file-for-range-read,--file-cache-enable-parallel-downloads,--cache-dir=/gcsfuse-tmp/TestCacheFileForRangeReadTrueTest,--log-file=/gcsfuse-tmp/TestCacheFileForRangeReadTrueTest.log,--log-severity=TRACE,--enable-kernel-reader=false"
+          - "--implicit-dirs,--file-cache-max-size-mb=50,--file-cache-cache-file-for-range-read,--file-cache-enable-parallel-downloads,--cache-dir=/gcsfuse-tmp/TestCacheFileForRangeReadTrueTest,--log-file=/gcsfuse-tmp/TestCacheFileForRangeReadTrueTest.log,--log-severity=TRACE,--file-cache-enable-o-direct,--enable-kernel-reader=false"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -560,8 +654,11 @@ read_cache:
         run: TestCacheFileForRangeReadFalseTest
         run_on_gke: true
       - flags:
-          - "--file-cache-max-size-mb=50,--file-cache-enable-parallel-downloads=false,--cache-dir=/gcsfuse-tmp/TestCacheFileForRangeReadFalseTest,--log-file=/gcsfuse-tmp/TestCacheFileForRangeReadFalseTest.log,--log-severity=TRACE,--enable-kernel-reader=false"
+          - "--implicit-dirs,--file-cache-max-size-mb=50,--file-cache-enable-parallel-downloads=false,--cache-dir=/gcsfuse-tmp/TestCacheFileForRangeReadFalseTest,--log-file=/gcsfuse-tmp/TestCacheFileForRangeReadFalseTest.log,--log-severity=TRACE,--enable-kernel-reader=false"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -591,6 +688,9 @@ read_cache:
           - "--file-cache-max-size-mb=50,--file-cache-enable-parallel-downloads,--cache-dir=/gcsfuse-tmp/TestCacheFileForRangeReadFalseWithParallelDownloads,--log-file=/gcsfuse-tmp/TestCacheFileForRangeReadFalseWithParallelDownloads.log,--log-severity=TRACE,--enable-kernel-reader=false"
           - "--file-cache-max-size-mb=50,--file-cache-enable-parallel-downloads,--cache-dir=/gcsfuse-tmp/TestCacheFileForRangeReadFalseWithParallelDownloads,--log-file=/gcsfuse-tmp/TestCacheFileForRangeReadFalseWithParallelDownloads.log,--log-severity=TRACE,--file-cache-enable-o-direct,--enable-kernel-reader=false"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -619,6 +719,9 @@ read_cache:
       - flags:
           - "--file-cache-max-size-mb=48,--file-cache-cache-file-for-range-read,--file-cache-enable-parallel-downloads=false,--cache-dir=/gcsfuse-tmp/TestJobChunkTest,--log-file=/gcsfuse-tmp/TestJobChunkTest.log,--log-severity=TRACE,--enable-kernel-reader=false"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -646,6 +749,9 @@ read_cache:
           - "--file-cache-max-size-mb=48,--file-cache-enable-parallel-downloads,--file-cache-parallel-downloads-per-file=4,--file-cache-max-parallel-downloads=9,--file-cache-download-chunk-size-mb=4,--file-cache-enable-crc,--cache-dir=/gcsfuse-tmp/TestJobChunkTestWithParallelDownloads,--log-file=/gcsfuse-tmp/TestJobChunkTestWithParallelDownloads.log,--log-severity=TRACE,--enable-kernel-reader=false"
           - "--file-cache-max-size-mb=48,--file-cache-enable-parallel-downloads,--file-cache-parallel-downloads-per-file=4,--file-cache-max-parallel-downloads=2,--file-cache-download-chunk-size-mb=4,--file-cache-enable-crc,--cache-dir=/gcsfuse-tmp/TestJobChunkTestWithParallelDownloads,--log-file=/gcsfuse-tmp/TestJobChunkTestWithParallelDownloads.log,--log-severity=TRACE,--enable-kernel-reader=false"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -673,6 +779,9 @@ read_cache:
           - "--file-cache-exclude-regex=^${BUCKET_NAME}/,--file-cache-max-size-mb=50,--file-cache-cache-file-for-range-read,--file-cache-enable-parallel-downloads=false,--cache-dir=/gcsfuse-tmp/TestCacheFileForExcludeRegexTest,--log-file=/gcsfuse-tmp/TestCacheFileForExcludeRegexTest.log,--log-severity=TRACE,--enable-kernel-reader=false"
           - "--file-cache-include-regex=^${BUCKET_NAME}/,--file-cache-exclude-regex=^${BUCKET_NAME}/,--file-cache-max-size-mb=50,--file-cache-cache-file-for-range-read,--file-cache-enable-parallel-downloads=false,--cache-dir=/gcsfuse-tmp/TestCacheFileForExcludeRegexTest,--log-file=/gcsfuse-tmp/TestCacheFileForExcludeRegexTest.log,--log-severity=TRACE,--enable-kernel-reader=false"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -690,9 +799,12 @@ read_cache:
         run: TestRemountTest
         run_on_gke: false
       - flags:
-          - "--file-cache-max-size-mb=9,--file-cache-enable-parallel-downloads=false,--cache-dir=/gcsfuse-tmp/TestRemountTest,--log-file=/gcsfuse-tmp/TestRemountTest.log,--log-severity=TRACE,--enable-kernel-reader=false"
-          - "--file-cache-max-size-mb=9,--file-cache-enable-parallel-downloads,--cache-dir=/gcsfuse-tmp/TestRemountTest,--log-file=/gcsfuse-tmp/TestRemountTest.log,--log-severity=TRACE,--enable-kernel-reader=false"
+          - "--implicit-dirs,--file-cache-max-size-mb=9,--file-cache-enable-parallel-downloads=false,--cache-dir=/gcsfuse-tmp/TestRemountTest,--log-file=/gcsfuse-tmp/TestRemountTest.log,--log-severity=TRACE,--enable-kernel-reader=false"
+          - "--implicit-dirs,--file-cache-max-size-mb=9,--file-cache-enable-parallel-downloads,--cache-dir=/gcsfuse-tmp/TestRemountTest,--log-file=/gcsfuse-tmp/TestRemountTest.log,--log-severity=TRACE,--enable-kernel-reader=false"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -713,6 +825,9 @@ read_cache:
           - "--file-cache-include-regex=^${BUCKET_NAME}/.*ReadCacheTest.*/foo*,--file-cache-max-size-mb=9,--cache-dir=/gcsfuse-tmp/TestCacheFileForIncludeRegexTest,--log-file=/gcsfuse-tmp/TestCacheFileForIncludeRegexTest.log,--log-severity=TRACE,--enable-kernel-reader=false"
           - "--file-cache-include-regex=^${BUCKET_NAME}/.*ReadCacheTest.*/foo*,--file-cache-exclude-regex=invalid,--file-cache-max-size-mb=9,--cache-dir=/gcsfuse-tmp/TestCacheFileForIncludeRegexTest,--log-file=/gcsfuse-tmp/TestCacheFileForIncludeRegexTest.log,--log-severity=TRACE,--enable-kernel-reader=false"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -729,6 +844,9 @@ read_cache:
       - flags:
           - "--file-cache-experimental-enable-chunk-cache=true,--file-cache-download-chunk-size-mb=10,--file-cache-max-size-mb=-1,--cache-dir=/gcsfuse-tmp/TestChunkCacheTest,--log-file=/gcsfuse-tmp/TestChunkCacheTest.log,--log-severity=TRACE,--enable-kernel-reader=false"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -745,6 +863,9 @@ read_cache:
       - flags:
           - "--file-cache-experimental-enable-chunk-cache=false,--file-cache-max-size-mb=-1,--cache-dir=/gcsfuse-tmp/TestChunkCacheDisabledTest,--log-file=/gcsfuse-tmp/TestChunkCacheDisabledTest.log,--log-severity=TRACE,--enable-kernel-reader=false"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -761,6 +882,9 @@ read_cache:
       - flags:
           - "--file-cache-experimental-enable-chunk-cache=true,--file-cache-download-chunk-size-mb=10,--file-cache-max-size-mb=15,--cache-dir=/gcsfuse-tmp/TestChunkCacheEviction,--log-file=/gcsfuse-tmp/TestChunkCacheEviction.log,--log-severity=TRACE,--enable-kernel-reader=false"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -793,6 +917,9 @@ stale_handle:
           - "--rapid-write=enabled,--metadata-cache-ttl-secs=0,--write-block-size-mb=1,--write-max-blocks-per-file=1"
           - "--rapid-write=disabled,--metadata-cache-ttl-secs=0,--write-block-size-mb=1,--write-max-blocks-per-file=1"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -811,6 +938,9 @@ stale_handle:
           - "--rapid-write=enabled,--metadata-cache-ttl-secs=0,--enable-streaming-writes=false"
           - "--rapid-write=disabled,--metadata-cache-ttl-secs=0,--enable-streaming-writes=false"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -831,8 +961,11 @@ readdirplus:
         run: TestReaddirplusWithDentryCacheTest
         run_on_gke: true
       - flags:
-          - "--experimental-enable-readdirplus,--experimental-enable-dentry-cache,--log-file=/gcsfuse-tmp/TestReaddirplusWithDentryCacheTest.log,--log-severity=TRACE"
+          - "--implicit-dirs,--experimental-enable-readdirplus,--experimental-enable-dentry-cache,--log-file=/gcsfuse-tmp/TestReaddirplusWithDentryCacheTest.log,--log-severity=TRACE"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -848,8 +981,11 @@ readdirplus:
         run: TestReaddirplusWithoutDentryCacheTest
         run_on_gke: true
       - flags:
-          - "--experimental-enable-readdirplus,--log-file=/gcsfuse-tmp/TestReaddirplusWithoutDentryCacheTest.log,--log-severity=TRACE"
+          - "--implicit-dirs,--experimental-enable-readdirplus,--log-file=/gcsfuse-tmp/TestReaddirplusWithoutDentryCacheTest.log,--log-severity=TRACE"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -910,6 +1046,9 @@ benchmarking:
       - flags:
           - "--stat-cache-ttl=0"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -927,6 +1066,9 @@ benchmarking:
       - flags:
           - "--stat-cache-ttl=0,--enable-atomic-rename-object"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -944,6 +1086,9 @@ benchmarking:
       - flags:
           - "--stat-cache-ttl=0"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -964,8 +1109,11 @@ dentry_cache:
         run: TestStatWithDentryCacheEnabledTest
         run_on_gke: true
       - flags:
-          - "--experimental-enable-dentry-cache,--metadata-cache-ttl-secs=2"
+          - "--implicit-dirs,--experimental-enable-dentry-cache,--metadata-cache-ttl-secs=2,--metadata-cache-negative-ttl-secs=2"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -981,8 +1129,11 @@ dentry_cache:
         run: TestDeleteOperationTest
         run_on_gke: true
       - flags:
-          - "--experimental-enable-dentry-cache,--metadata-cache-ttl-secs=1000"
+          - "--implicit-dirs,--experimental-enable-dentry-cache,--metadata-cache-ttl-secs=1000"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -998,8 +1149,11 @@ dentry_cache:
         run: TestNotifierTest
         run_on_gke: true
       - flags:
-          - "--experimental-enable-dentry-cache,--metadata-cache-ttl-secs=1000"
+          - "--implicit-dirs,--experimental-enable-dentry-cache,--metadata-cache-ttl-secs=1000"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1020,8 +1174,11 @@ read_gcs_algo:
           zonal: true
         run_on_gke: true
       - flags:
-          - "--enable-kernel-reader=false"
+          - "--implicit-dirs,--enable-kernel-reader=false"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1044,6 +1201,9 @@ unfinalized_object:
           - "--rapid-write=enabled,--finalize-file-for-rapid=false,--metadata-cache-ttl-secs=-1"
           - "--rapid-write=enabled,--finalize-file-for-rapid=false,--metadata-cache-ttl-secs=-1,--enable-kernel-reader=false"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1062,6 +1222,9 @@ unfinalized_object:
           - "--rapid-write=enabled,--finalize-file-for-rapid=false,--metadata-cache-ttl-secs=0"
           - "--rapid-write=enabled,--finalize-file-for-rapid=false,--metadata-cache-ttl-secs=0,--enable-kernel-reader=false"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1080,6 +1243,9 @@ unfinalized_object:
           - "--rapid-write=enabled,--finalize-file-for-rapid=false,--metadata-cache-ttl-secs=2"
           - "--rapid-write=enabled,--finalize-file-for-rapid=false,--metadata-cache-ttl-secs=2,--enable-kernel-reader=false"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1108,15 +1274,18 @@ interrupt:
           zonal: true
         run_on_gke: true
       - flags:
-          - "--rapid-write=enabled,--enable-streaming-writes"
-          - "--rapid-write=disabled,--enable-streaming-writes"
-          - "--rapid-write=enabled,--enable-streaming-writes=false"
-          - "--rapid-write=disabled,--enable-streaming-writes=false"
-          - "--rapid-write=enabled,--ignore-interrupts,--enable-streaming-writes=false"
-          - "--rapid-write=disabled,--ignore-interrupts,--enable-streaming-writes=false"
-          - "--rapid-write=enabled,--ignore-interrupts=false,--enable-streaming-writes=false"
-          - "--rapid-write=disabled,--ignore-interrupts=false,--enable-streaming-writes=false"
+          - "--implicit-dirs,--rapid-write=enabled,--enable-streaming-writes"
+          - "--implicit-dirs,--rapid-write=disabled,--enable-streaming-writes"
+          - "--implicit-dirs,--rapid-write=enabled,--enable-streaming-writes=false"
+          - "--implicit-dirs,--rapid-write=disabled,--enable-streaming-writes=false"
+          - "--implicit-dirs,--rapid-write=enabled,--ignore-interrupts,--enable-streaming-writes=false"
+          - "--implicit-dirs,--rapid-write=disabled,--ignore-interrupts,--enable-streaming-writes=false"
+          - "--implicit-dirs,--rapid-write=enabled,--ignore-interrupts=false,--enable-streaming-writes=false"
+          - "--implicit-dirs,--rapid-write=disabled,--ignore-interrupts=false,--enable-streaming-writes=false"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1138,6 +1307,9 @@ log_rotation:
           - "--log-file=/gcsfuse-tmp/TestLogRotation.log,--log-rotate-max-file-size-mb=2,--log-rotate-backup-file-count=2,--log-rotate-compress=false,--log-severity=trace"
           - "--log-file=/gcsfuse-tmp/TestLogRotation.log,--log-rotate-max-file-size-mb=2,--log-rotate-backup-file-count=2,--log-rotate-compress,--log-severity=trace"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1159,16 +1331,22 @@ readonly_creds:
         run_on_gke: false
         run: TestReadOnlyCredsBase
       - flags:
-          - "--rapid-write=enabled"
+          - "--implicit-dirs,--rapid-write=enabled"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
         run_on_gke: false
         run: TestReadOnlyCredsRapidWritesEnabled
       - flags:
-          - "--rapid-write=disabled"
+          - "--implicit-dirs,--rapid-write=disabled"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1220,6 +1398,9 @@ mounting:
       - flags:
           - ""
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1241,6 +1422,9 @@ flag_optimizations:
         flags:
           - "--profile=unknown-profile"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1325,6 +1509,9 @@ flag_optimizations:
         flags:
           - "--log-severity=trace"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1341,6 +1528,9 @@ flag_optimizations:
         flags:
           - "--max-read-ahead-kb=2048,--max-background=50,--congestion-threshold=30,--log-severity=trace"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1357,6 +1547,9 @@ flag_optimizations:
         flags:
           - "--log-severity=trace"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1380,6 +1573,9 @@ flag_optimizations:
           - "--log-severity=trace,--enable-buffered-read=true"
           - "--log-severity=trace,--enable-buffered-read=true,--file-cache-max-size-mb=-1,--cache-dir=/gcsfuse-tmp/TestKernelReader_DefaultAndPrecedence_Both"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1397,6 +1593,9 @@ flag_optimizations:
         flags:
           - "--log-severity=trace,--enable-kernel-reader=false,--file-cache-max-size-mb=-1,--cache-dir=/gcsfuse-tmp/TestFileCache_KernelReaderDisabled"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1414,6 +1613,9 @@ flag_optimizations:
         flags:
           - "--log-severity=trace,--enable-kernel-reader=false,--enable-buffered-read"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1430,6 +1632,9 @@ flag_optimizations:
         flags:
           - "--log-severity=trace"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1454,8 +1659,11 @@ unsupported_path:
           zonal: true
         run_on_gke: true
       - flags:
-          - "--enable-unsupported-path-support,--rename-dir-limit=200,--metadata-cache-negative-ttl-secs=0"
+          - "--implicit-dirs,--enable-unsupported-path-support,--rename-dir-limit=200,--metadata-cache-negative-ttl-secs=0"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1478,6 +1686,9 @@ kernel_list_cache:
       - flags:
           - "--kernel-list-cache-ttl-secs=-1"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1497,6 +1708,9 @@ kernel_list_cache:
       - flags:
           - "--kernel-list-cache-ttl-secs=-1,--metadata-cache-ttl-secs=0,--metadata-cache-negative-ttl-secs=0"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1514,6 +1728,9 @@ kernel_list_cache:
       - flags:
           - "--kernel-list-cache-ttl-secs=5,--rename-dir-limit=10"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1531,6 +1748,9 @@ kernel_list_cache:
       - flags:
           - "--kernel-list-cache-ttl-secs=0,--stat-cache-ttl=0,--rename-dir-limit=10"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1554,6 +1774,9 @@ rapid_operations:
         flags:
           - "--rapid-write=enabled,--finalize-file-for-rapid=false,--write-block-size-mb=1"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1574,6 +1797,9 @@ rapid_operations:
         secondary_flags:
           - "--rapid-write=enabled,--finalize-file-for-rapid=false,--write-block-size-mb=1"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1604,6 +1830,9 @@ rapid_operations:
           - "--rapid-write=enabled,--finalize-file-for-rapid=false,--file-cache-max-size-mb=-1,--cache-dir=/gcsfuse-tmp/cache,--metadata-cache-ttl-secs=0,--enable-kernel-reader=false" # FileCacheWithoutKernelReader
           - "--rapid-write=enabled,--finalize-file-for-rapid=false,--metadata-cache-ttl-secs=70,--file-cache-max-size-mb=-1,--cache-dir=/gcsfuse-tmp/cache,--enable-kernel-reader=false" # MetadataAndFileCacheWithoutKernelReader
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1636,6 +1865,9 @@ rapid_operations:
           - "--rapid-write=enabled,--finalize-file-for-rapid=false,--write-block-size-mb=1"
           - "--rapid-write=enabled,--finalize-file-for-rapid=false,--write-block-size-mb=1"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1668,6 +1900,9 @@ rapid_operations:
           - "--rapid-write=enabled,--finalize-file-for-rapid=false,--write-block-size-mb=1"
           - "--rapid-write=enabled,--finalize-file-for-rapid=false,--write-block-size-mb=1"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1703,6 +1938,9 @@ rapid_operations:
         flags:
           - "--rapid-write=enabled,--finalize-file-for-rapid=false"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1719,6 +1957,9 @@ rapid_operations:
         flags:
           - "--rapid-write=enabled,--finalize-file-for-rapid=false,--metadata-cache-ttl-secs=0"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1727,6 +1968,9 @@ rapid_operations:
         flags:
           - ""
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: true
           hns:
             same_zone: true
             different_zone: true
@@ -1755,6 +1999,9 @@ monitoring:
       - flags:
           - "--prometheus-port=12190,--cache-dir=/gcsfuse-tmp/PromOTELSuite,--file-cache-max-size-mb=-1,--log-file=/gcsfuse-tmp/TestPromOTELSuite.log,--enable-kernel-reader=false"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1779,6 +2026,9 @@ monitoring:
       - flags:
           - "--prometheus-port=12191,--enable-buffered-read,--read-block-size-mb=4,--read-random-seek-threshold=2,--read-global-max-blocks=5,--read-min-blocks-per-handle=2,--read-start-blocks-per-handle=2,--log-file=/gcsfuse-tmp/TestPromBufferedReadSuite.log,--enable-kernel-reader=false"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1803,6 +2053,9 @@ monitoring:
       - flags:
           - "--experimental-enable-grpc-metrics,--prometheus-port=12192,--cache-dir=/gcsfuse-tmp/TestPromGrpcMetricsSuite,--file-cache-max-size-mb=-1,--log-file=/gcsfuse-tmp/TestPromGrpcMetricsSuite.log,--enable-kernel-reader=false"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1819,6 +2072,9 @@ monitoring:
       - flags:
           - "--prometheus-port=12193,--log-file=/gcsfuse-tmp/TestPromKernelReaderSuite.log"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1859,6 +2115,9 @@ symlink_handling:
           - "--rapid-write=enabled,--enable-standard-symlinks=true"
           - "--rapid-write=disabled,--enable-standard-symlinks=true"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1877,6 +2136,9 @@ symlink_handling:
           - "--rapid-write=enabled,--enable-standard-symlinks=false"
           - "--rapid-write=disabled,--enable-standard-symlinks=false"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1908,6 +2170,9 @@ buffered_read:
           - "--enable-buffered-read,--read-block-size-mb=8,--read-max-blocks-per-handle=20,--read-start-blocks-per-handle=1,--read-min-blocks-per-handle=2,--enable-kernel-reader=false,--log-file=/gcsfuse-tmp/TestBufferedReadSuite.log,--log-severity=TRACE"
         run: TestSequentialReadSuite
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1924,6 +2189,9 @@ buffered_read:
       - flags:
           - "--enable-buffered-read,--read-block-size-mb=8,--read-min-blocks-per-handle=2,--read-global-max-blocks=1,--read-max-blocks-per-handle=10,--read-start-blocks-per-handle=2,--enable-kernel-reader=false,--log-file=/gcsfuse-tmp/TestInsufficientPoolCreationSuite.log,--log-severity=TRACE"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1941,6 +2209,9 @@ buffered_read:
       - flags:
           - "--enable-buffered-read,--read-block-size-mb=8,--read-max-blocks-per-handle=20,--read-start-blocks-per-handle=2,--read-min-blocks-per-handle=2,--enable-kernel-reader=false,--log-file=/gcsfuse-tmp/TestRandomReadFallbackSuite.log,--log-severity=TRACE"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1964,6 +2235,9 @@ negative_stat_cache:
       - flags:
           - "--metadata-cache-negative-ttl-secs=0"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1981,6 +2255,9 @@ negative_stat_cache:
       - flags:
           - "--metadata-cache-negative-ttl-secs=5"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -1998,6 +2275,9 @@ negative_stat_cache:
       - flags:
           - "--metadata-cache-negative-ttl-secs=-1"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -2020,9 +2300,12 @@ managed_folders:
       - run: TestManagedFolders_FolderViewPermission
         flags:
           # TODO(b/569556864): Currently --finalize-file-for-rapid is not optimized for RCU on dynamic mounts, causing stale metadata even on closing files. Setting it explicitly; remove once dynamic mount optimization is supported.
-          - "--rapid-write=enabled,--finalize-file-for-rapid,--key-file=${KEY_FILE},--rename-dir-limit=3"
-          - "--rapid-write=disabled,--key-file=${KEY_FILE},--rename-dir-limit=3"
+          - "--implicit-dirs,--rapid-write=enabled,--finalize-file-for-rapid,--key-file=${KEY_FILE},--rename-dir-limit=3"
+          - "--implicit-dirs,--rapid-write=disabled,--key-file=${KEY_FILE},--rename-dir-limit=3"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -2038,9 +2321,12 @@ managed_folders:
       - run: TestEnableEmptyManagedFoldersTrue
         flags:
           # TODO(b/569556864): Currently --finalize-file-for-rapid is not optimized for RCU on dynamic mounts, causing stale metadata even on closing files. Setting it explicitly; remove once dynamic mount optimization is supported.
-          - "--rapid-write=enabled,--finalize-file-for-rapid,--enable-empty-managed-folders"
-          - "--rapid-write=disabled,--enable-empty-managed-folders"
+          - "--implicit-dirs,--rapid-write=enabled,--finalize-file-for-rapid,--enable-empty-managed-folders"
+          - "--implicit-dirs,--rapid-write=disabled,--enable-empty-managed-folders"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -2055,9 +2341,12 @@ managed_folders:
         run_on_gke: false
       - run: TestManagedFolders_FolderAdminPermission
         flags:
-          - "--rapid-write=enabled,--key-file=${KEY_FILE},--rename-dir-limit=5,--stat-cache-ttl=0"
-          - "--rapid-write=disabled,--key-file=${KEY_FILE},--rename-dir-limit=5,--stat-cache-ttl=0"
+          - "--implicit-dirs,--rapid-write=enabled,--key-file=${KEY_FILE},--rename-dir-limit=5,--stat-cache-ttl=0"
+          - "--implicit-dirs,--rapid-write=disabled,--key-file=${KEY_FILE},--rename-dir-limit=5,--stat-cache-ttl=0"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -2072,9 +2361,12 @@ managed_folders:
         run_on_gke: false
       - run: TestManagedFolders_RestrictedPermission
         flags:
-          - "--rapid-write=enabled,--key-file=${KEY_FILE},--rename-dir-limit=5,--stat-cache-ttl=0"
-          - "--rapid-write=disabled,--key-file=${KEY_FILE},--rename-dir-limit=5,--stat-cache-ttl=0"
+          - "--implicit-dirs,--rapid-write=enabled,--key-file=${KEY_FILE},--rename-dir-limit=5,--stat-cache-ttl=0"
+          - "--implicit-dirs,--rapid-write=disabled,--key-file=${KEY_FILE},--rename-dir-limit=5,--stat-cache-ttl=0"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -2108,6 +2400,9 @@ concurrent_operations:
           - "--enable-buffered-read,--enable-kernel-reader=false,--enable-metadata-prefetch"
           - "--enable-kernel-reader=false"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -2128,6 +2423,9 @@ concurrent_operations:
           - "--kernel-list-cache-ttl-secs=0,--enable-metadata-prefetch"
           - "--kernel-list-cache-ttl-secs=-1"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
@@ -2167,6 +2465,9 @@ shared_chunk_cache:
         secondary_flags:
           - "--enable-experimental-shared-chunk-cache,--file-cache-max-size-mb=-1,--cache-dir=/gcsfuse-tmp/shared-cache,--enable-kernel-reader=false"
         run_on_rcu:
+          flat:
+            same_zone: true
+            different_zone: false
           hns:
             same_zone: true
             different_zone: false
