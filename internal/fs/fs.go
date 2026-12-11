@@ -2767,6 +2767,11 @@ func (fs *fileSystem) renameNonHierarchicalDir(
 		return err
 	}
 
+	// Use copy-delete only if atomic rename is disabled and the bucket is not Rapid/RCU.
+	// Rapid/RCU objects (including 0-byte explicit dir placeholders) do not support RewriteObject (CopyObject),
+	// so MoveObject must be used.
+	useCopyDelete := !fs.enableAtomicRenameObject && !oldDir.Bucket().BucketType().IsRapid()
+
 	// Move all the files from the old directory to the new directory, keeping both directories locked.
 	for _, descendant := range descendants {
 		nameDiff := strings.TrimPrefix(descendant.FullName.GcsObjectName(), oldDir.Name().GcsObjectName())
@@ -2775,10 +2780,7 @@ func (fs *fileSystem) renameNonHierarchicalDir(
 		}
 
 		o := descendant.MinObject
-		// Use copy-delete only if atomic rename is disabled and the bucket is not Rapid/RCU.
-		// Rapid/RCU objects (including 0-byte explicit dir placeholders) do not support RewriteObject (CopyObject),
-		// so MoveObject must be used.
-		if !fs.enableAtomicRenameObject && !oldDir.Bucket().BucketType().IsRapid() {
+		if useCopyDelete {
 			if _, err = newDir.CloneToChildFile(ctx, nameDiff, o); err != nil {
 				return fmt.Errorf("copy file %q: %w", o.Name, err)
 			}
