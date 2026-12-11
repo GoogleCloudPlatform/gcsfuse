@@ -327,7 +327,7 @@ func (b *fastStatBucket) Name() string {
 	return b.wrapped.Name()
 }
 
-func (b *fastStatBucket) BucketType() gcs.BucketType {
+func (b *fastStatBucket) BucketType() gcs.BucketInfo {
 	return b.wrapped.BucketType()
 }
 

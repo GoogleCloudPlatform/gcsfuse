@@ -41,9 +41,9 @@ func init() {
 func (t *AllBucketsTest) SetUpTestSuite() {
 	mtimeClock = timeutil.RealClock()
 	buckets = map[string]gcs.Bucket{
-		"bucket-0": fake.NewFakeBucket(mtimeClock, "bucket-0", gcs.BucketType{}),
-		"bucket-1": fake.NewFakeBucket(mtimeClock, "bucket-1", gcs.BucketType{}),
-		"bucket-2": fake.NewFakeBucket(mtimeClock, "bucket-2", gcs.BucketType{}),
+		"bucket-0": fake.NewFakeBucket(mtimeClock, "bucket-0", gcs.BucketInfo{}),
+		"bucket-1": fake.NewFakeBucket(mtimeClock, "bucket-1", gcs.BucketInfo{}),
+		"bucket-2": fake.NewFakeBucket(mtimeClock, "bucket-2", gcs.BucketInfo{}),
 	}
 	// buckets: {"some_bucket", "bucket-1", "bucket-2"}
 	t.fsTest.SetUpTestSuite()

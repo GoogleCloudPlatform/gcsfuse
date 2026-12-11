@@ -322,7 +322,7 @@ func newSyncerHelper(t *testing.T) *syncerHelper {
 	}
 
 	// Set up dependencies.
-	h.bucket = fake.NewFakeBucket(&h.clock, "some_bucket", gcs.BucketType{})
+	h.bucket = fake.NewFakeBucket(&h.clock, "some_bucket", gcs.BucketInfo{})
 	h.syncer = newSyncer(
 		appendThreshold,
 		chunkRetryDeadlineSecs,
@@ -804,31 +804,31 @@ func TestSyncer_AppendCreatorSucceeds(t *testing.T) {
 func TestNewSyncer_ComposeCreator(t *testing.T) {
 	testCases := []struct {
 		name                 string
-		bucketType           gcs.BucketType
+		bucketType           gcs.BucketInfo
 		useRapidStorageClass bool
 		wantCompose          bool
 	}{
 		{
 			name:                 "standard_bucket",
-			bucketType:           gcs.BucketType{},
+			bucketType:           gcs.BucketInfo{},
 			useRapidStorageClass: false,
 			wantCompose:          true,
 		},
 		{
 			name:                 "zonal_bucket",
-			bucketType:           gcs.BucketType{Zonal: true},
+			bucketType:           gcs.BucketInfo{Zonal: true},
 			useRapidStorageClass: false,
 			wantCompose:          false,
 		},
 		{
 			name:                 "rcu_bucket_default_storage_class",
-			bucketType:           gcs.BucketType{RCU: true},
+			bucketType:           gcs.BucketInfo{RCU: true},
 			useRapidStorageClass: false,
 			wantCompose:          true,
 		},
 		{
 			name:                 "rcu_bucket_rapid_storage_class",
-			bucketType:           gcs.BucketType{RCU: true},
+			bucketType:           gcs.BucketInfo{RCU: true},
 			useRapidStorageClass: true,
 			wantCompose:          false,
 		},

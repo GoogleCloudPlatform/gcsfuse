@@ -69,7 +69,7 @@ func TestHNSDirSuiteWithNonHierarchicalBucket(testSuite *testing.T) {
 func (t *hnsDirTest) setupTestSuite(hierarchical bool) {
 	t.ctx = context.Background()
 	t.mockBucket = new(storagemock.TestifyMockBucket)
-	t.mockBucket.On("BucketType").Return(gcs.BucketType{Hierarchical: hierarchical})
+	t.mockBucket.On("BucketType").Return(gcs.BucketInfo{Hierarchical: hierarchical})
 	bucket := gcsx.NewSyncerBucket(
 		/*appendThreshold=*/ 1,
 		chunkRetryDeadlineSecs,

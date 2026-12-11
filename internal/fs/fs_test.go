@@ -108,7 +108,7 @@ var (
 	// Otherwise, a default bucket will be used.
 	bucket     gcs.Bucket
 	buckets    map[string]gcs.Bucket
-	bucketType gcs.BucketType
+	bucketType gcs.BucketInfo
 )
 
 var _ SetUpTestSuiteInterface = &fsTest{}

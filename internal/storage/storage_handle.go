@@ -444,9 +444,9 @@ func (sh *storageClient) verifyNonHNSBucketAccess(ctx context.Context, bucketHan
 	return err
 }
 
-func (sh *storageClient) lookupBucketType(bucketName string) (*gcs.BucketType, error) {
+func (sh *storageClient) lookupBucketType(bucketName string) (*gcs.BucketInfo, error) {
 	if sh.storageControlClient == nil {
-		return &gcs.BucketType{}, nil // Assume defaults
+		return &gcs.BucketInfo{}, nil // Assume defaults
 	}
 
 	startTime := time.Now()
@@ -463,7 +463,7 @@ func (sh *storageClient) lookupBucketType(bucketName string) (*gcs.BucketType, e
 
 	isRCUBucket := storageLayout.GetRapidCacheInfo() != nil && storageLayout.GetRapidCacheInfo().GetCacheType() == rapidCacheUltraType
 
-	bt := gcs.BucketType{
+	bt := gcs.BucketInfo{
 		Hierarchical: storageLayout.GetHierarchicalNamespace().GetEnabled(),
 		Zonal:        storageLayout.GetLocationType() == zonalLocationType,
 		RCU:          isRCUBucket,

@@ -48,7 +48,7 @@ func setupIntegrationTest(t *testing.T) *integrationTestDeps {
 	const cacheCapacity = 100
 	lruCache := lru.NewCache(cfg.AverageSizeOfPositiveStatCacheEntry * cacheCapacity)
 	cache := metadata.NewStatCacheBucketView(lruCache, "")
-	wrapped := fake.NewFakeBucket(clock, bucketName, gcs.BucketType{})
+	wrapped := fake.NewFakeBucket(clock, bucketName, gcs.BucketInfo{})
 
 	bucket := caching.NewFastStatBucket(
 		primaryCacheTTL,

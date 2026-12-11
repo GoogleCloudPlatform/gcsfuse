@@ -21,7 +21,7 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestBucketType_IsRapid(t *testing.T) {
+func TestBucketInfo_IsRapid(t *testing.T) {
 	testCases := []struct {
 		name     string
 		zonal    bool
@@ -49,7 +49,7 @@ func TestBucketType_IsRapid(t *testing.T) {
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			bt := BucketType{
+			bt := BucketInfo{
 				Zonal: tc.zonal,
 				RCU:   tc.rcu,
 			}
@@ -59,7 +59,7 @@ func TestBucketType_IsRapid(t *testing.T) {
 	}
 }
 
-func TestBucketType_WriteStrategy(t *testing.T) {
+func TestBucketInfo_WriteStrategy(t *testing.T) {
 	testCases := []struct {
 		name               string
 		zonal              bool
@@ -105,7 +105,7 @@ func TestBucketType_WriteStrategy(t *testing.T) {
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			bt := BucketType{
+			bt := BucketInfo{
 				Zonal: tc.zonal,
 				RCU:   tc.rcu,
 			}.WithRapidWriteStrategy(tc.rapidWriteStrategy)

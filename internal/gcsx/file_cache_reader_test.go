@@ -64,24 +64,24 @@ type fileCacheReaderTest struct {
 	cacheHandler              *file.CacheHandler
 	reader                    *FileCacheReader
 	reader_unfinalized_object *FileCacheReader
-	bucketType                gcs.BucketType
+	bucketType                gcs.BucketInfo
 }
 
 func TestNonZonalBucketFileCacheReaderTestSuite(t *testing.T) {
 	nonZonalBucketFileCacheReaderTestSuite := &fileCacheReaderTest{
-		bucketType: gcs.BucketType{}}
+		bucketType: gcs.BucketInfo{}}
 	suite.Run(t, nonZonalBucketFileCacheReaderTestSuite)
 }
 
 func TestZonalFileCacheReaderTestSuite(t *testing.T) {
 	zonalBucketFileCacheReaderTestSuite := &fileCacheReaderTest{
-		bucketType: gcs.BucketType{Zonal: true, Hierarchical: true}}
+		bucketType: gcs.BucketInfo{Zonal: true, Hierarchical: true}}
 	suite.Run(t, zonalBucketFileCacheReaderTestSuite)
 }
 
 func TestRCUFileCacheReaderTestSuite(t *testing.T) {
 	rcuBucketFileCacheReaderTestSuite := &fileCacheReaderTest{
-		bucketType: gcs.BucketType{RCU: true}}
+		bucketType: gcs.BucketInfo{RCU: true}}
 	suite.Run(t, rcuBucketFileCacheReaderTestSuite)
 }
 

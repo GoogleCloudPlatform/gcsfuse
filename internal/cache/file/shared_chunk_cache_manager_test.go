@@ -123,7 +123,7 @@ func TestSharedChunkCacheManager_ShouldExcludeFromCache(t *testing.T) {
 			}
 			manager, err := NewSharedChunkCacheManager(tmpDir, 0644, 0755, config)
 			require.NoError(t, err)
-			bucket := fake.NewFakeBucket(timeutil.RealClock(), tt.bucketName, gcs.BucketType{})
+			bucket := fake.NewFakeBucket(timeutil.RealClock(), tt.bucketName, gcs.BucketInfo{})
 			object := &gcs.MinObject{Name: tt.objectName}
 
 			// Act

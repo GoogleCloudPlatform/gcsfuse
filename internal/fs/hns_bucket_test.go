@@ -76,7 +76,7 @@ func (t *HNSBucketTests) SetupSuite() {
 	}
 	t.serverCfg.MetricHandle = metrics.NewNoopMetrics()
 	t.serverCfg.TraceHandle = tracing.NewNoopTracer()
-	bucketType = gcs.BucketType{Hierarchical: true}
+	bucketType = gcs.BucketInfo{Hierarchical: true}
 	t.fsTest.SetUpTestSuite()
 }
 
@@ -161,7 +161,7 @@ type HNSCachedBucketMountTest struct {
 func TestHNSCachedBucketTests(t *testing.T) { suite.Run(t, new(HNSCachedBucketMountTest)) }
 
 func (t *HNSCachedBucketMountTest) SetupSuite() {
-	bucketType = gcs.BucketType{Hierarchical: true}
+	bucketType = gcs.BucketInfo{Hierarchical: true}
 	uncachedHNSBucket = fake.NewFakeBucket(timeutil.RealClock(), cachedHnsBucketName, bucketType)
 	lruCache := newLruCache(uint64(1000 * cfg.AverageSizeOfPositiveStatCacheEntry))
 	statCache := metadata.NewStatCacheBucketView(lruCache, "")

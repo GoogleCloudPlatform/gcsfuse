@@ -174,7 +174,7 @@ func (t *gcsReaderTest) Test_ReadAt_ExistingReaderLimitIsLessThanRequestedDataSi
 		ReadHandle:     expectedHandleInRequest,
 	}
 	t.mockBucket.On("NewReaderWithReadHandle", mock.Anything, readObjectRequest).Return(rc, nil)
-	t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketType{}).Times(3)
+	t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketInfo{}).Times(3)
 	requestSize := 6
 	buf := make([]byte, requestSize)
 
@@ -211,7 +211,7 @@ func (t *gcsReaderTest) Test_ReadAt_ExistingReaderLimitIsLessThanRequestedObject
 		ReadHandle:     expectedHandleInRequest,
 	}
 	t.mockBucket.On("NewReaderWithReadHandle", mock.Anything, readObjectRequest).Return(rc, nil)
-	t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketType{}).Times(3)
+	t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketInfo{}).Times(3)
 	requestSize := 6
 	buf := make([]byte, requestSize)
 
@@ -236,7 +236,7 @@ func (t *gcsReaderTest) Test_ReadAt_ExistingReaderIsFine() {
 	t.gcsReader.rangeReader.start = 2
 	t.gcsReader.rangeReader.limit = 5
 	requestSize := 3
-	t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketType{}).Times(3)
+	t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketInfo{}).Times(3)
 	buf := make([]byte, requestSize)
 
 	readResponse := t.readAt(t.ctx, &gcsx.ReadRequest{
@@ -280,7 +280,7 @@ func (t *gcsReaderTest) Test_ExistingReader_WrongOffset() {
 			content := "abcde"
 			rc := &fake.FakeReader{ReadCloser: getReadCloser([]byte(content))}
 			t.mockBucket.On("NewReaderWithReadHandle", mock.Anything, mock.Anything).Return(rc, nil).Times(1)
-			t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketType{}).Times(2)
+			t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketInfo{}).Times(2)
 			requestSize := 6
 			buf := make([]byte, requestSize)
 
@@ -323,7 +323,7 @@ func (t *gcsReaderTest) Test_ReadAt_PropagatesCancellation() {
 	// Channel to track read completion
 	readReturned := make(chan struct{})
 	var err error
-	t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketType{}).Times(3)
+	t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketInfo{}).Times(3)
 	req := &gcsx.ReadRequest{
 		Buffer: make([]byte, 2),
 		Offset: 0,
@@ -417,7 +417,7 @@ func (t *gcsReaderTest) Test_ReadAt_WithAndWithoutReadConfig() {
 				ReadHandle:     nil, // No existing read handle
 			}
 			t.mockBucket.On("NewReaderWithReadHandle", mock.Anything, expectedReadObjectRequest).Return(rc, nil).Once()
-			t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketType{Zonal: false}).Times(2)
+			t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketInfo{Zonal: false}).Times(2)
 			buf := make([]byte, readLength)
 
 			objectData := t.readAt(t.ctx, &gcsx.ReadRequest{
@@ -451,7 +451,7 @@ func (t *gcsReaderTest) Test_ReadAt_ValidateZonalRandomReads() {
 	t.gcsReader.rangeReader.reader = nil
 	t.gcsReader.mrr.isMRDInUse.Store(false)
 	t.object.Size = 20 * MiB
-	t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketType{Zonal: true})
+	t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketInfo{Zonal: true})
 	testContent := testUtil.GenerateRandomBytes(int(t.object.Size))
 	fakeMRDWrapper, err := gcsx.NewMultiRangeDownloaderWrapper(t.mockBucket, t.object, &cfg.Config{}, nil)
 	assert.NoError(t.T(), err, "Error in creating MRDWrapper")
@@ -479,15 +479,15 @@ func (t *gcsReaderTest) Test_ReadAt_ValidateZonalRandomReads() {
 func (t *gcsReaderTest) Test_ReadAt_ShortReadRetry() {
 	testCases := []struct {
 		name       string
-		bucketType gcs.BucketType
+		bucketType gcs.BucketInfo
 	}{
 		{
 			name:       "ZonalBucket",
-			bucketType: gcs.BucketType{Zonal: true},
+			bucketType: gcs.BucketInfo{Zonal: true},
 		},
 		{
 			name:       "RCUBucket",
-			bucketType: gcs.BucketType{RCU: true},
+			bucketType: gcs.BucketInfo{RCU: true},
 		},
 	}
 	for _, tc := range testCases {
@@ -537,7 +537,7 @@ func (t *gcsReaderTest) Test_ReadAt_ParallelRandomReads() {
 	t.object.Size = 20 * MiB
 	testContent := testUtil.GenerateRandomBytes(int(t.object.Size))
 	// Mock bucket and MRD
-	t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketType{Zonal: true})
+	t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketInfo{Zonal: true})
 	fakeMRDWrapper, err := gcsx.NewMultiRangeDownloaderWrapper(t.mockBucket, t.object, &cfg.Config{}, nil)
 	require.NoError(t.T(), err)
 	t.gcsReader.mrr.mrdWrapper = fakeMRDWrapper

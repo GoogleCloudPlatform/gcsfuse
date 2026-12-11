@@ -102,7 +102,7 @@ func (testSuite *StorageHandleTest) TearDownTest() {
 	testSuite.fakeStorage.ShutDown()
 }
 
-func (testSuite *StorageHandleTest) mockStorageLayout(bucketType gcs.BucketType) {
+func (testSuite *StorageHandleTest) mockStorageLayout(bucketType gcs.BucketInfo) {
 	storageLayout := &controlpb.StorageLayout{
 		HierarchicalNamespace: &controlpb.StorageLayout_HierarchicalNamespace{Enabled: false},
 		LocationType:          "nil",
@@ -138,7 +138,7 @@ func (testSuite *StorageHandleTest) controlClientCallOptionsWithoutRetry() *cont
 
 func (testSuite *StorageHandleTest) TestBucketHandleWhenBucketExistsWithEmptyBillingProject() {
 	storageHandle := testSuite.fakeStorage.CreateStorageHandle()
-	testSuite.mockStorageLayout(gcs.BucketType{})
+	testSuite.mockStorageLayout(gcs.BucketInfo{})
 	bucketHandle, err := storageHandle.BucketHandle(testSuite.ctx, TestBucketName, "")
 
 	assert.NotNil(testSuite.T(), bucketHandle)
@@ -224,7 +224,7 @@ func (testSuite *StorageHandleTest) TestBucketHandle_DisableGrpcReadChecksums() 
 			sh.grpcClient = &storage.Client{}
 			sh.clientConfig.EnableGrpcReadChecksums = tc.enableGrpcReadChecksums
 			sh.clientConfig.ClientProtocol = tc.clientProtocol
-			bucketType := gcs.BucketType{
+			bucketType := gcs.BucketInfo{
 				Zonal: tc.bucketTypeRapid,
 			}
 			testSuite.mockStorageLayout(bucketType)
@@ -249,7 +249,7 @@ func (testSuite *StorageHandleTest) TestBucketHandleWhenBucketDoesNotExistWithEm
 
 func (testSuite *StorageHandleTest) TestBucketHandleWhenBucketExistsWithNonEmptyBillingProject() {
 	storageHandle := testSuite.fakeStorage.CreateStorageHandle()
-	testSuite.mockStorageLayout(gcs.BucketType{Hierarchical: true})
+	testSuite.mockStorageLayout(gcs.BucketInfo{Hierarchical: true})
 
 	bucketHandle, err := storageHandle.BucketHandle(testSuite.ctx, TestBucketName, projectID)
 
@@ -278,7 +278,7 @@ func (testSuite *StorageHandleTest) TestBucketHandle_ControlClientIsWrappedWithR
 	sh := storageHandle.(*storageClient)
 	mockRawControlClientWithoutRetries := &control.StorageControlClient{CallOptions: testSuite.controlClientCallOptionsWithoutRetry()}
 	sh.rawStorageControlClient = mockRawControlClientWithoutRetries
-	testSuite.mockStorageLayout(gcs.BucketType{})
+	testSuite.mockStorageLayout(gcs.BucketInfo{})
 
 	bucketHandle, err := sh.BucketHandle(testSuite.ctx, TestBucketName, "")
 
@@ -296,7 +296,7 @@ func (testSuite *StorageHandleTest) TestBucketHandle_ControlClientIsWrappedWithB
 	sh := storageHandle.(*storageClient)
 	mockRawControlClientWithoutRetries := &control.StorageControlClient{CallOptions: testSuite.controlClientCallOptionsWithoutRetry()}
 	sh.rawStorageControlClient = mockRawControlClientWithoutRetries
-	testSuite.mockStorageLayout(gcs.BucketType{})
+	testSuite.mockStorageLayout(gcs.BucketInfo{})
 
 	bucketHandle, err := sh.BucketHandle(testSuite.ctx, TestBucketName, projectID)
 
@@ -626,7 +626,7 @@ func (testSuite *StorageHandleTest) TestNewStorageHandleWithBillingProject() {
 
 func (testSuite *StorageHandleTest) TestNewStorageHandleWithInvalidClientProtocol() {
 	fakeStorage := NewFakeStorageWithMockClient(testSuite.mockClient, "test-protocol")
-	testSuite.mockStorageLayout(gcs.BucketType{})
+	testSuite.mockStorageLayout(gcs.BucketInfo{})
 	sh := fakeStorage.CreateStorageHandle()
 	defer fakeStorage.ShutDown()
 	assert.NotNil(testSuite.T(), sh)

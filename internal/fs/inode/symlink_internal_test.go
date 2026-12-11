@@ -47,7 +47,7 @@ func TestSymlinkInternalTest(t *testing.T) {
 func (t *SymlinkInternalTest) SetupTest() {
 	t.ctx = context.Background()
 	t.clock.SetTime(time.Date(2012, 8, 15, 22, 56, 0, 0, time.Local))
-	t.bucket = fake.NewFakeBucket(&t.clock, "some_bucket", gcs.BucketType{})
+	t.bucket = fake.NewFakeBucket(&t.clock, "some_bucket", gcs.BucketInfo{})
 }
 
 func (t *SymlinkInternalTest) createSymlinkInode(name string, target string, legacy bool) *SymlinkInode {
