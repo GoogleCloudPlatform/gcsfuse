@@ -638,10 +638,12 @@ params:
     hide-flag: true
     optimizations:
       bucket-type-optimization:
-        - bucket-type: "zonal, rcu"
-          value: "StorageClassRapid.DefaultMaxReadAheadKb()"
+        - bucket-type: "zonal"
+          value: "BucketTypeZonal.DefaultMaxReadAheadKb()"
+        - bucket-type: "rcu"
+          value: "BucketTypeRCU.DefaultMaxReadAheadKb()"
         - bucket-type: "flat, hierarchical"
-          value: "StorageClassStandard.DefaultMaxReadAheadKb()"
+          value: "BucketTypeFlat.DefaultMaxReadAheadKb()"
 
   - config-path: "file-system.rename-dir-limit"
     proto-tag: 61
@@ -1633,6 +1635,10 @@ params:
       For Rapid Cache Ultra, controls the storage class used for writes.
       Value can be 'enabled' (RAPID storage class) or 'disabled' (bucket default storage class).
     default: "disabled"
+    optimizations:
+      profiles:
+        - name: "aiml-checkpointing"
+          value: "enabled"
 
   - flag-name: "debug_fs"
     type: "bool"

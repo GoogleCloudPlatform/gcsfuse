@@ -41,8 +41,10 @@ func Test_DefaultFuseMaxRequestSizeKb(t *testing.T) {
 }
 
 func Test_DefaultMaxReadAheadKb(t *testing.T) {
-	assert.Equal(t, rapidMaxReadAheadKb, StorageClassRapid.DefaultMaxReadAheadKb())
-	assert.Equal(t, nonRapidMaxReadAheadKb, StorageClassStandard.DefaultMaxReadAheadKb())
+	assert.Equal(t, zonalMaxReadAheadKb, BucketTypeZonal.DefaultMaxReadAheadKb())
+	assert.Equal(t, rcuMaxReadAheadKb, BucketTypeRCU.DefaultMaxReadAheadKb())
+	assert.Equal(t, nonRapidMaxReadAheadKb, BucketTypeFlat.DefaultMaxReadAheadKb())
+	assert.Equal(t, nonRapidMaxReadAheadKb, BucketTypeHierarchical.DefaultMaxReadAheadKb())
 }
 
 func Test_DefaultMaxParallelDownloads(t *testing.T) {

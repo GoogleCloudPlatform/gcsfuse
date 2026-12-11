@@ -73,6 +73,7 @@ func TestApplyOptimizations(t *testing.T) {
 					{{- else if eq $flag.GoType "bool" }} {{if eq (printf "%v" $flag.DefaultValue) "true"}}false{{else}}true{{end}},
 					{{- else if eq $flag.GoType "string" }} {{$flag.DefaultValue}} + "-non-default",
 					{{- else if eq $flag.GoType "float64" }} {{$flag.DefaultValue}} + 1.23,
+					{{- else if eq $flag.GoType "RapidWriteStrategy" }} {{if eq (printf "%v" $flag.DefaultValue) `"enabled"`}}RapidWriteStrategyDisabled{{else}}RapidWriteStrategyEnabled{{end}},
 					{{- else }} true,
 					{{- end }}
 					{{- if .Optimizations.MachineBasedOptimization }}
@@ -103,6 +104,7 @@ func TestApplyOptimizations(t *testing.T) {
 				{{- else if eq $flag.GoType "bool" }} {{if eq (printf "%v" $flag.DefaultValue) "true"}}false{{else}}true{{end}},
 				{{- else if eq $flag.GoType "string" }} {{$flag.DefaultValue}} + "-non-default",
 				{{- else if eq $flag.GoType "float64" }} {{$flag.DefaultValue}} + 1.23,
+				{{- else if eq $flag.GoType "RapidWriteStrategy" }} {{if eq (printf "%v" $flag.DefaultValue) `"enabled"`}}RapidWriteStrategyDisabled{{else}}RapidWriteStrategyEnabled{{end}},
 				{{- else }} // compilation error: unhandled type '{{$flag.GoType}}' in test generation for {{$flag.ConfigPath}}
 				{{- end }}
 			},
@@ -122,8 +124,8 @@ func TestApplyOptimizations(t *testing.T) {
 				config:          Config{Profile: "{{.Name}}"},
 				userSetFlags:    map[string]any{},
 				input:           nil,
-				expectOptimized: {{if ne (printf "%v" .Value) (printf "%v" $flag.DefaultValue)}}true{{else}}false{{end}},
-				expectedValue:   {{.Value}},
+				expectOptimized: {{if ne (formatValue .Value) (printf "%v" $flag.DefaultValue)}}true{{else}}false{{end}},
+				expectedValue:   {{formatValue .Value}},
 			},
 		{{- end }}
 		{{- range .Optimizations.MachineBasedOptimization }}

@@ -147,16 +147,21 @@ var AllFlagOptimizationRules = map[string]shared.OptimizationRules{"file-system.
 		{
 			BucketTypes: shared.BucketTypeList{
 				"zonal",
+			},
+			Value: int64(BucketTypeZonal.DefaultMaxReadAheadKb()),
+		},
+		{
+			BucketTypes: shared.BucketTypeList{
 				"rcu",
 			},
-			Value: int64(StorageClassRapid.DefaultMaxReadAheadKb()),
+			Value: int64(BucketTypeRCU.DefaultMaxReadAheadKb()),
 		},
 		{
 			BucketTypes: shared.BucketTypeList{
 				"flat",
 				"hierarchical",
 			},
-			Value: int64(StorageClassStandard.DefaultMaxReadAheadKb()),
+			Value: int64(BucketTypeFlat.DefaultMaxReadAheadKb()),
 		},
 	},
 }, "metadata-cache.negative-ttl-secs": {
@@ -199,6 +204,13 @@ var AllFlagOptimizationRules = map[string]shared.OptimizationRules{"file-system.
 		{
 			Name:  "aiml-checkpointing",
 			Value: int64(-1),
+		},
+	},
+}, "write.rapid-write": {
+	Profiles: []shared.ProfileOptimization{
+		{
+			Name:  "aiml-checkpointing",
+			Value: RapidWriteStrategy("enabled"),
 		},
 	},
 }, "file-system.rename-dir-limit": {
@@ -444,6 +456,18 @@ func (c *Config) ApplyOptimizations(v *viper.Viper, input *OptimizationInput) ma
 				if c.MetadataCache.TtlSecs != val {
 					c.MetadataCache.TtlSecs = val
 					optimizedFlags["metadata-cache.ttl-secs"] = result
+				}
+			}
+		}
+	}
+	if !v.IsSet("write.rapid-write") {
+		rules := AllFlagOptimizationRules["write.rapid-write"]
+		result := getOptimizedValue(&rules, c.Write.RapidWrite, profileName, machineType, input, machineTypeToGroupMap, c)
+		if result.Optimized {
+			if val, ok := result.FinalValue.(RapidWriteStrategy); ok {
+				if c.Write.RapidWrite != val {
+					c.Write.RapidWrite = val
+					optimizedFlags["write.rapid-write"] = result
 				}
 			}
 		}
