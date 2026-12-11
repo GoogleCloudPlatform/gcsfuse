@@ -2768,7 +2768,8 @@ func (fs *fileSystem) renameNonHierarchicalDir(
 	}
 
 	// Use copy-delete only if atomic rename is disabled and the bucket is not Rapid.
-	// Rapid objects (including 0-byte explicit dir placeholders) do not support RewriteObject (CopyObject),
+	// With RCU enabled on flat buckets, objects (including 0-byte explicit dir placeholders)
+	// can be in the Rapid storage class, which does not support RewriteObject (CopyObject),
 	// so MoveObject must be used.
 	useCopyDelete := !fs.enableAtomicRenameObject && !oldDir.Bucket().BucketType().IsRapid()
 
