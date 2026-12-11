@@ -156,7 +156,10 @@ func (s *KernelReaderParamsSuite) TestKernelParamVerification() {
 	congestionThresholdPath, err := kernelparams.PathForParam(kernelparams.CongestionWindowThreshold, devMajor, devMinor)
 	require.NoError(s.T(), err)
 
-	optimizedReadAhead := "16384"
+	optimizedReadAhead := fmt.Sprintf("%d", cfg.BucketTypeZonal.DefaultMaxReadAheadKb())
+	if setup.IsRcuBucketRun() {
+		optimizedReadAhead = fmt.Sprintf("%d", cfg.BucketTypeRCU.DefaultMaxReadAheadKb())
+	}
 	optimizedMaxBackground := fmt.Sprintf("%d", cfg.StorageClassRapid.DefaultMaxBackground())
 	optimizedCongestion := fmt.Sprintf("%d", cfg.StorageClassRapid.DefaultCongestionThreshold())
 

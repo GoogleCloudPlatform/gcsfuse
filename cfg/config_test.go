@@ -835,7 +835,7 @@ func TestApplyOptimizations(t *testing.T) {
 				userSetFlags:    map[string]any{},
 				input:           &OptimizationInput{BucketType: BucketTypeZonal},
 				expectOptimized: true,
-				expectedValue:   StorageClassRapid.DefaultMaxReadAheadKb(),
+				expectedValue:   BucketTypeZonal.DefaultMaxReadAheadKb(),
 			},
 			{
 				name:            "bucket_type_rcu",
@@ -843,7 +843,7 @@ func TestApplyOptimizations(t *testing.T) {
 				userSetFlags:    map[string]any{},
 				input:           &OptimizationInput{BucketType: BucketTypeRCU},
 				expectOptimized: true,
-				expectedValue:   StorageClassRapid.DefaultMaxReadAheadKb(),
+				expectedValue:   BucketTypeRCU.DefaultMaxReadAheadKb(),
 			},
 			{
 				name:            "bucket_type_flat",
@@ -851,7 +851,7 @@ func TestApplyOptimizations(t *testing.T) {
 				userSetFlags:    map[string]any{},
 				input:           &OptimizationInput{BucketType: BucketTypeFlat},
 				expectOptimized: true,
-				expectedValue:   StorageClassStandard.DefaultMaxReadAheadKb(),
+				expectedValue:   BucketTypeFlat.DefaultMaxReadAheadKb(),
 			},
 			{
 				name:            "bucket_type_hierarchical",
@@ -859,7 +859,7 @@ func TestApplyOptimizations(t *testing.T) {
 				userSetFlags:    map[string]any{},
 				input:           &OptimizationInput{BucketType: BucketTypeHierarchical},
 				expectOptimized: true,
-				expectedValue:   StorageClassStandard.DefaultMaxReadAheadKb(),
+				expectedValue:   BucketTypeFlat.DefaultMaxReadAheadKb(),
 			},
 		}
 
@@ -1120,6 +1120,77 @@ func TestApplyOptimizations(t *testing.T) {
 				}
 				// Use EqualValues to handle the int vs int64 type mismatch for default values.
 				assert.EqualValues(t, tc.expectedValue, c.MetadataCache.TtlSecs)
+			})
+		}
+	})
+	// Tests for write.rapid-write
+	t.Run("write.rapid-write", func(t *testing.T) {
+		testCases := []struct {
+			name            string
+			config          Config
+			userSetFlags    map[string]any
+			input           *OptimizationInput
+			expectOptimized bool
+			expectedValue   any
+		}{
+			{
+				name: "user_set",
+				config: Config{
+					Profile: "aiml-checkpointing",
+				},
+				userSetFlags: map[string]any{
+					"write.rapid-write": RapidWriteStrategyEnabled,
+					"machine-type":      "a2-megagpu-16g",
+				},
+				input:           nil,
+				expectOptimized: false,
+				expectedValue:   RapidWriteStrategyEnabled,
+			},
+			{
+				name:   "no_optimization",
+				config: Config{Profile: "non_existent_profile"},
+				userSetFlags: map[string]any{
+					"machine-type": "low-end-machine",
+				},
+				input:           nil,
+				expectOptimized: false,
+				expectedValue:   "disabled",
+			},
+			{
+				name:            "profile_aiml-checkpointing",
+				config:          Config{Profile: "aiml-checkpointing"},
+				userSetFlags:    map[string]any{},
+				input:           nil,
+				expectOptimized: true,
+				expectedValue:   "enabled",
+			},
+		}
+
+		for _, tc := range testCases {
+			t.Run(tc.name, func(t *testing.T) {
+				// We need a copy of the config for each test case.
+				c := tc.config
+				// Set the default or non-default value on the config object.
+				if tc.name == "user_set" {
+					c.Write.RapidWrite = tc.expectedValue.(RapidWriteStrategy)
+				} else {
+					c.Write.RapidWrite = RapidWriteStrategy("disabled")
+				}
+
+				v := viper.New()
+				for key, val := range tc.userSetFlags {
+					v.Set(key, val)
+				}
+
+				optimizedFlags := c.ApplyOptimizations(v, tc.input)
+
+				if tc.expectOptimized {
+					assert.Contains(t, optimizedFlags, "write.rapid-write")
+				} else {
+					assert.NotContains(t, optimizedFlags, "write.rapid-write")
+				}
+				// Use EqualValues to handle the int vs int64 type mismatch for default values.
+				assert.EqualValues(t, tc.expectedValue, c.Write.RapidWrite)
 			})
 		}
 	})
