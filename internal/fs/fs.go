@@ -1459,8 +1459,9 @@ func (fs *fileSystem) initStreamingWriteHandlerAndSyncFileIfEligible(ctx context
 	if initialized {
 		// Calling syncFile is safe here as we have file inode lock and the streaming write handler is initialized.
 		// Thus sync method of the streaming write handler will be invoked.
-		// 1. In case of zonal bucket it creates unfinalized new generation object.
-		// 2. In case of non zonal bucket it's no-op as we don't have pending buffers to upload.
+		// 1. For appendable uploads, it creates an unfinalized new generation object.
+		// 2. For resumable uploads, it is a no-op as there are no pending buffers to upload yet.
+		// 3. For parallel uploads (unbufferedWriteHandlerImpl), Sync is always a no-op.
 		err = fs.syncFile(ctx, f)
 		if err != nil {
 			return err
@@ -3072,10 +3073,11 @@ func (fs *fileSystem) ReadFile(
 	fh.Inode().Lock()
 	if fh.Inode().IsUsingStreamingWriteHandler() {
 		// Flush/Sync Pending streaming writes and issue read within same inode lock.
-		// With rapid buckets, we can read from unfinalized objects as well.
-		// Hence, there is no need to finalize the object from here for rapid buckets.
+		// Appendable objects can be read before they are finalized.
+		// Hence, there is no need to finalize the object from here for appendable writes.
 		// Hence, if FinalizeFileForRapid is set, then we will call syncFile otherwise
 		// we can call flushFile (as it will not finalize when FinalizeFileForRapid is false) itself.
+		// Other write strategies, including parallel uploads, finalize the object in flushFile.
 		if fh.Inode().Bucket().BucketType().WriteStrategy() == gcs.WriteStrategyAppendable && fs.newConfig.Write.FinalizeFileForRapid {
 			err = fs.syncFile(ctx, fh.Inode())
 		} else {

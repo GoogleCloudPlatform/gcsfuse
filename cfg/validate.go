@@ -215,7 +215,7 @@ func isValidMetadataCache(v *viper.Viper, c *MetadataCacheConfig) error {
 }
 
 func isValidWriteStreamingConfig(wc *WriteConfig) error {
-	if !wc.EnableStreamingWrites {
+	if !wc.EnableStreamingWrites && !wc.ExperimentalEnableParallelUpload {
 		return nil
 	}
 
@@ -232,7 +232,7 @@ func isValidWriteStreamingConfig(wc *WriteConfig) error {
 	if !(wc.MaxBlocksPerFile == -1 || wc.MaxBlocksPerFile >= 1) {
 		return fmt.Errorf("invalid value of write-max-blocks-per-file: %d; should be >=1 or -1 (for infinite)", wc.MaxBlocksPerFile)
 	}
-	if wc.GlobalMaxBlocks < -1 {
+	if wc.EnableStreamingWrites && wc.GlobalMaxBlocks < -1 {
 		return fmt.Errorf("invalid value of write-global-max-blocks: %d; should be >=0 or -1 (for infinite)", wc.GlobalMaxBlocks)
 	}
 	return nil

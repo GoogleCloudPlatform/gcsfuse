@@ -23,6 +23,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"math"
 	"time"
 
 	"cloud.google.com/go/storage"
@@ -30,8 +31,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/googleapis/gax-go/v2"
 	"github.com/googlecloudplatform/gcsfuse/v4/cfg"
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/logger"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/gcs"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/storageutil"
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/util"
 	"google.golang.org/api/iterator"
 )
 
@@ -39,6 +42,10 @@ const FullFolderPathHNS = "projects/_/buckets/%s/folders/%s"
 const FullBucketPathHNS = "projects/_/buckets/%s"
 
 const storageClassRapid = "RAPID"
+
+// parallelUploadPartAlignment is the minimum size and alignment of parallel
+// upload parts.
+const parallelUploadPartAlignment = 32 * util.MiB
 
 type bucketHandle struct {
 	gcs.Bucket
@@ -201,6 +208,7 @@ func (bh *bucketHandle) getStorageClassForCreateObject(defaultStorageClass strin
 	// inheriting the RAPID storage class from an overwritten object and write it to
 	// the bucket's default storage class.
 	if bh.BucketType().RCU {
+		// TODO(b/576160379): Revisit once write.rapid-write strategy options are updated.
 		if bh.writeConfig != nil && bh.writeConfig.RapidWrite == cfg.RapidWriteStrategyEnabled {
 			return storageClassRapid
 		}
@@ -209,39 +217,69 @@ func (bh *bucketHandle) getStorageClassForCreateObject(defaultStorageClass strin
 	return defaultStorageClass
 }
 
-func (bh *bucketHandle) CreateObject(ctx context.Context, req *gcs.CreateObjectRequest) (o *gcs.Object, err error) {
-	defer func() {
-		err = gcs.GetGCSError(err)
-	}()
-
+// newObjectWriter creates a Go storage Writer with common attributes and
+// strategy-specific configuration for CreateObject and CreateObjectChunkWriter.
+// TODO: Drop the separate callBack parameter from CreateObjectChunkWriter and use req.CallBack instead.
+func (bh *bucketHandle) newObjectWriter(ctx context.Context, req *gcs.CreateObjectRequest, callBack func(bytesUploadedSoFar int64)) *storage.Writer {
 	req.StorageClass = bh.getStorageClassForCreateObject(req.StorageClass)
 
 	obj := bh.getObjectHandleWithPreconditionsSet(req)
 
 	// Creating a NewWriter with requested attributes, using Go Storage Client.
-	// Chuck size for resumable upload is default i.e. 16MB.
 	wc := obj.NewWriter(ctx)
 	wc.ChunkRetryDeadline = time.Duration(req.ChunkRetryDeadlineSecs) * time.Second
 	wc.ChunkTransferTimeout = time.Duration(req.ChunkTransferTimeoutSecs) * time.Second
 	wc = storageutil.SetAttrsInWriter(wc, req)
-	wc.ProgressFunc = req.CallBack
-	// Zonal buckets strictly require the appendable API. For Rapid Cache Ultra buckets, the
-	// appendable API provides file-like semantics (immediate data visibility)
-	// but defers regional durability until the object is finalized. Users can
-	// choose to keep objects unfinalized by setting the FinalizeFileForRapid flag
-	// to false, which allows further appends, but if they keep it unfinalized
-	// it never becomes regionally durable.
-	wc.Append = bh.BucketType().WriteStrategy() == gcs.WriteStrategyAppendable
-	// By default, objects in zonal buckets are not finalized on close, whereas objects in
-	// Rapid Cache Ultra buckets are. This behavior is controlled by the finalizeFileForRapid flag.
-	// When writer.Append is false, then this parameter is anyways ignored.
-	// Refer: https://github.com/googleapis/google-cloud-go/blob/bf56afb2a15301500b9981ee76ccc5f449e3f545/storage/writer.go#L160
-	wc.FinalizeOnClose = bh.writeConfig.FinalizeFileForRapid
+	wc.ProgressFunc = callBack
+
+	switch bh.BucketType().WriteStrategy() {
+	case gcs.WriteStrategyAppendable:
+		// Zonal buckets strictly require the appendable API. For Rapid Cache Ultra buckets, the
+		// appendable API provides file-like semantics (immediate data visibility)
+		// but defers regional durability until the object is finalized. Users can
+		// choose to keep objects unfinalized by setting the FinalizeFileForRapid flag
+		// to false, which allows further appends, but if they keep it unfinalized
+		// it never becomes regionally durable.
+		wc.Append = true
+		// By default, objects in zonal buckets are not finalized on close, whereas objects in
+		// Rapid Cache Ultra buckets are. This behavior is controlled by the finalizeFileForRapid flag.
+		wc.FinalizeOnClose = bh.writeConfig.FinalizeFileForRapid
+	case gcs.WriteStrategyParallel:
+		// The SDK starts MaxConcurrency upload goroutines for each object, so an
+		// unlimited write.max-blocks-per-file (-1, rationalized to math.MaxInt16)
+		// uses the SDK's default concurrency instead.
+		maxConcurrency := int(bh.writeConfig.MaxBlocksPerFile)
+		if bh.writeConfig.MaxBlocksPerFile == math.MaxInt16 {
+			maxConcurrency = 0
+		}
+		wc.EnableParallelUpload = true
+		wc.ParallelUploadConfig = storage.ParallelUploadConfig{
+			PartSize:       parallelUploadPartSize(bh.writeConfig.BlockSizeMb),
+			MaxConcurrency: maxConcurrency,
+		}
+	case gcs.WriteStrategyResumable:
+		// Default writer settings use resumable upload.
+	}
+
+	return wc
+}
+
+func (bh *bucketHandle) CreateObject(ctx context.Context, req *gcs.CreateObjectRequest) (o *gcs.Object, err error) {
+	// Chunk size for resumable upload is the SDK default (16 MiB).
+	wc := bh.newObjectWriter(ctx, req, req.CallBack)
+	defer func() {
+		if err != nil && wc.EnableParallelUpload {
+			// Abort the parallel upload, so that its buffers and upload session
+			// aren't leaked.
+			if abortErr := wc.Abort(); abortErr != nil {
+				logger.Warnf("CreateObject: aborting the upload of %q: %v", req.Name, abortErr)
+			}
+		}
+		err = gcs.GetGCSError(err)
+	}()
 
 	// Copy the contents to the writer.
 	if _, err = io.Copy(wc, req.Contents); err != nil {
-		// TODO(b/581184469): Abort the writer once CreateObject uses parallel
-		// uploads, so that their buffers and upload session aren't leaked.
 		err = fmt.Errorf("failed io.Copy for %q: %w", req.Name, err)
 		return
 	}
@@ -259,30 +297,22 @@ func (bh *bucketHandle) CreateObject(ctx context.Context, req *gcs.CreateObjectR
 	return
 }
 
-func (bh *bucketHandle) CreateObjectChunkWriter(ctx context.Context, req *gcs.CreateObjectRequest, chunkSize int, callBack func(bytesUploadedSoFar int64)) (gcs.Writer, error) {
-	req.StorageClass = bh.getStorageClassForCreateObject(req.StorageClass)
+func (bh *bucketHandle) CreateObjectChunkWriter(ctx context.Context, req *gcs.CreateObjectRequest, callBack func(bytesUploadedSoFar int64)) (gcs.Writer, error) {
+	wc := bh.newObjectWriter(ctx, req, callBack)
+	// ChunkSize is used for resumable and appendable streaming writes; parallel
+	// uploads use ParallelUploadConfig.PartSize instead.
+	if bh.BucketType().WriteStrategy() != gcs.WriteStrategyParallel {
+		wc.ChunkSize = int(bh.writeConfig.BlockSizeMb * float64(util.MiB))
+	}
+	return &ObjectWriter{wc}, nil
+}
 
-	obj := bh.getObjectHandleWithPreconditionsSet(req)
-
-	wc := &ObjectWriter{obj.NewWriter(ctx)}
-	wc.ChunkSize = chunkSize
-	wc.Writer = storageutil.SetAttrsInWriter(wc.Writer, req)
-	wc.ChunkRetryDeadline = time.Duration(req.ChunkRetryDeadlineSecs) * time.Second
-	wc.ChunkTransferTimeout = time.Duration(req.ChunkTransferTimeoutSecs) * time.Second
-	wc.ProgressFunc = callBack
-	// Zonal buckets strictly require the appendable API. For Rapid Cache Ultra buckets, the
-	// appendable API provides file-like semantics (immediate data visibility)
-	// but defers regional durability until the object is finalized. Users can
-	// choose to keep objects unfinalized by setting the FinalizeFileForRapid flag
-	// to false, which allows further appends, but if they keep it unfinalized
-	// it never becomes regionally durable.
-	wc.Append = bh.BucketType().WriteStrategy() == gcs.WriteStrategyAppendable
-	// By default, objects in zonal buckets are not finalized on close, whereas objects in
-	// Rapid Cache Ultra buckets are. This behavior is controlled by the finalizeFileForRapid flag.
-	// When writer.Append is false, then this parameter is anyways ignored.
-	// Refer: https://github.com/googleapis/google-cloud-go/blob/bf56afb2a15301500b9981ee76ccc5f449e3f545/storage/writer.go#L160
-	wc.FinalizeOnClose = bh.writeConfig.FinalizeFileForRapid
-	return wc, nil
+// parallelUploadPartSize returns the part size, in bytes, for parallel uploads:
+// write.block-size-mb rounded up to a multiple of 32 MiB.
+func parallelUploadPartSize(blockSizeMb float64) int {
+	blockSize := int(blockSizeMb * float64(util.MiB))
+	multiples := max(1, (blockSize+parallelUploadPartAlignment-1)/parallelUploadPartAlignment)
+	return multiples * parallelUploadPartAlignment
 }
 
 func (bh *bucketHandle) CreateAppendableObjectWriter(ctx context.Context,

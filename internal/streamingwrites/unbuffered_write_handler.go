@@ -36,8 +36,6 @@ const zeroPaddingChunkSize = 1024 * 1024
 //
 // All methods assume the caller holds the FileInode lock, so no internal
 // synchronization is needed.
-//
-// TODO(b/581184469): Nothing creates this handler yet.
 type unbufferedWriteHandlerImpl struct {
 	// writer uploads the object. It's created on the first write or on flush,
 	// and set to nil once the upload is finalized or aborted.
@@ -97,6 +95,7 @@ func newUnbufferedWriteHandler(req *CreateWriteHandlerRequest) *unbufferedWriteH
 
 func (wh *unbufferedWriteHandlerImpl) Write(ctx context.Context, data []byte, offset int64) error {
 	// After Unlink, writes only update the size reported by WriteFileInfo.
+	// The kernel never sends zero-byte writes to FUSE, so len(data) > 0.
 	if wh.unlinked {
 		wh.totalSize = max(wh.totalSize, offset+int64(len(data)))
 		return nil
@@ -278,9 +277,7 @@ func (wh *unbufferedWriteHandlerImpl) ensureWriter(ctx context.Context) error {
 	// must live until the upload is finalized or aborted. So the writer gets its
 	// own context, which carries only the operation's trace.
 	writerCtx, cancel := context.WithCancel(wh.traceHandle.PropagateTraceContext(context.Background(), ctx))
-	// Parallel uploads don't use the chunk size.
-	// TODO(b/581184469): Remove the chunkSize argument of CreateObjectChunkWriter.
-	writer, err := wh.bucket.CreateObjectChunkWriter(writerCtx, req, 0, nil)
+	writer, err := wh.bucket.CreateObjectChunkWriter(writerCtx, req, nil)
 	if err != nil {
 		// No writer holds the context, so release it here.
 		cancel()
