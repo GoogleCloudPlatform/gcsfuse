@@ -26,24 +26,7 @@ import (
 )
 
 // AllFlagOptimizationRules is the generated map from a flag's config-path to its specific rules.
-var AllFlagOptimizationRules = map[string]shared.OptimizationRules{"file-system.congestion-threshold": {
-	BucketTypeOptimization: []shared.BucketTypeOptimization{
-		{
-			BucketTypes: shared.BucketTypeList{
-				"zonal",
-				"rcu",
-			},
-			Value: int64(StorageClassRapid.DefaultCongestionThreshold()),
-		},
-		{
-			BucketTypes: shared.BucketTypeList{
-				"flat",
-				"hierarchical",
-			},
-			Value: int64(StorageClassStandard.DefaultCongestionThreshold()),
-		},
-	},
-}, "gcs-connection.enable-grpc-by-default": {
+var AllFlagOptimizationRules = map[string]shared.OptimizationRules{"gcs-connection.enable-grpc-by-default": {
 	MachineBasedOptimization: []shared.MachineBasedOptimization{
 		{
 			Group:   "high-performance",
@@ -304,18 +287,6 @@ func (c *Config) ApplyOptimizations(v *viper.Viper, input *OptimizationInput) ma
 	c.MachineType = machineType
 
 	// Apply optimizations for each flag that has rules defined.
-	if !v.IsSet("file-system.congestion-threshold") {
-		rules := AllFlagOptimizationRules["file-system.congestion-threshold"]
-		result := getOptimizedValue(&rules, c.FileSystem.CongestionThreshold, profileName, machineType, input, machineTypeToGroupMap, c)
-		if result.Optimized {
-			if val, ok := result.FinalValue.(int64); ok {
-				if c.FileSystem.CongestionThreshold != val {
-					c.FileSystem.CongestionThreshold = val
-					optimizedFlags["file-system.congestion-threshold"] = result
-				}
-			}
-		}
-	}
 	if !v.IsSet("gcs-connection.enable-grpc-by-default") {
 		rules := AllFlagOptimizationRules["gcs-connection.enable-grpc-by-default"]
 		result := getOptimizedValue(&rules, c.GcsConnection.EnableGrpcByDefault, profileName, machineType, input, machineTypeToGroupMap, c)

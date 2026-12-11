@@ -474,3 +474,79 @@ func TestRationalizeKernelReadAheadViperIsSet(t *testing.T) {
 		})
 	}
 }
+
+func TestRationalizeCongestionThreshold(t *testing.T) {
+	testCases := []struct {
+		name                        string
+		yamlContent                 string
+		cliArgs                     []string
+		expectedMaxBackground       int64
+		expectedCongestionThreshold int64
+	}{
+		{
+			name:                        "no_flags_set",
+			cliArgs:                     []string{},
+			expectedMaxBackground:       0,
+			expectedCongestionThreshold: 0,
+		},
+		{
+			name:                        "cli_max_background_sets_75_percent_congestion_threshold",
+			cliArgs:                     []string{"--max-background=80"},
+			expectedMaxBackground:       80,
+			expectedCongestionThreshold: 60,
+		},
+		{
+			name:                        "cli_explicit_congestion_threshold_preserved",
+			cliArgs:                     []string{"--max-background=80", "--congestion-threshold=25"},
+			expectedMaxBackground:       80,
+			expectedCongestionThreshold: 25,
+		},
+		{
+			name:                        "cli_explicit_zero_congestion_threshold_preserved",
+			cliArgs:                     []string{"--max-background=80", "--congestion-threshold=0"},
+			expectedMaxBackground:       80,
+			expectedCongestionThreshold: 0,
+		},
+		{
+			name: "config_file_max_background_sets_75_percent_congestion_threshold",
+			yamlContent: `file-system:
+  max-background: 120
+`,
+			expectedMaxBackground:       120,
+			expectedCongestionThreshold: 90,
+		},
+		{
+			name: "config_file_explicit_congestion_threshold_preserved",
+			yamlContent: `file-system:
+  max-background: 120
+  congestion-threshold: 50
+`,
+			expectedMaxBackground:       120,
+			expectedCongestionThreshold: 50,
+		},
+		{
+			name: "config_file_max_background_cli_congestion_threshold",
+			yamlContent: `file-system:
+  max-background: 120
+`,
+			cliArgs:                     []string{"--congestion-threshold=40"},
+			expectedMaxBackground:       120,
+			expectedCongestionThreshold: 40,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			var args []string
+			if tc.yamlContent != "" {
+				cfgPath := createTempConfigFile(t, tc.yamlContent)
+				args = append(args, fmt.Sprintf("--config-file=%s", cfgPath))
+			}
+			args = append(args, tc.cliArgs...)
+			info, err := getMountInfoForTest(t, args)
+			require.NoError(t, err)
+			assert.Equal(t, tc.expectedMaxBackground, info.config.FileSystem.MaxBackground)
+			assert.Equal(t, tc.expectedCongestionThreshold, info.config.FileSystem.CongestionThreshold)
+		})
+	}
+}

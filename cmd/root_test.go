@@ -1322,6 +1322,7 @@ func TestArgsParsing_FileSystemFlags(t *testing.T) {
 					ExperimentalODirect:  false,
 					Uid:                  -1,
 					MaxBackground:        512,
+					CongestionThreshold:  384,
 				},
 			},
 		},
