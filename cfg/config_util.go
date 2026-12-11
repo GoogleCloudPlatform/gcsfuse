@@ -25,7 +25,8 @@ import (
 // Rapid bucket defaults (zonal, Rapid Cache Ultra)
 const (
 	rapidMaxBackground    = 192
-	rapidMaxReadAheadKb   = 16 * 1024 // 16 MiB
+	zonalMaxReadAheadKb   = 16 * 1024 // 16 MiB
+	rcuMaxReadAheadKb     = 64 * 1024 // 64 MiB
 	rapidMaxRequestSizeKb = 1024      // 1 MiB
 )
 
@@ -62,11 +63,15 @@ func DefaultCongestionThreshold(maxBackground int64) int64 {
 	return (3 * maxBackground) / 4
 }
 
-func (sc StorageClass) DefaultMaxReadAheadKb() int {
-	if sc != StorageClassRapid {
+func (bt BucketType) DefaultMaxReadAheadKb() int {
+	switch bt {
+	case BucketTypeZonal:
+		return zonalMaxReadAheadKb
+	case BucketTypeRCU:
+		return rcuMaxReadAheadKb
+	default:
 		return nonRapidMaxReadAheadKb
 	}
-	return rapidMaxReadAheadKb
 }
 
 func DefaultMaxParallelDownloads() int {

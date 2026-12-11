@@ -1239,6 +1239,17 @@ func TestRationalizeWithBucketOptimization(t *testing.T) {
 			expectedKernelRd:    true,
 		},
 		{
+			name:         "rcu_bucket_default_optimization",
+			bucketType:   BucketTypeRCU,
+			userSetFlags: map[string]any{},
+			setupConfig: func(c *Config) {
+				c.FileSystem.FuseMaxRequestSizeKb = int64(StorageClassRapid.DefaultFuseMaxRequestSizeKb())
+			},
+			expectedReadAheadKb: 65536, // 64 MiB
+			expectedRequestKb:   1024,  // 1 MiB
+			expectedKernelRd:    true,
+		},
+		{
 			name:       "rapid_bucket_explicit_read_ahead",
 			bucketType: BucketTypeZonal,
 			userSetFlags: map[string]any{
