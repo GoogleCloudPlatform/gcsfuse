@@ -2775,10 +2775,10 @@ func (fs *fileSystem) renameNonHierarchicalDir(
 		}
 
 		o := descendant.MinObject
-		// Use copy-delete if atomic rename is disabled, or if the object is a directory or of unknown type.
-		// Otherwise, for files with atomic rename enabled, use move.
-		isDirOrUnknown := descendant.Type() == metadata.ExplicitDirType || descendant.Type() == metadata.UnknownType
-		if !fs.enableAtomicRenameObject || isDirOrUnknown {
+		// Use copy-delete only if atomic rename is disabled and the bucket is not Rapid/RCU.
+		// Rapid/RCU objects (including 0-byte explicit dir placeholders) do not support RewriteObject (CopyObject),
+		// so MoveObject must be used.
+		if !fs.enableAtomicRenameObject && !oldDir.Bucket().BucketType().IsRapid() {
 			if _, err = newDir.CloneToChildFile(ctx, nameDiff, o); err != nil {
 				return fmt.Errorf("copy file %q: %w", o.Name, err)
 			}
@@ -2786,11 +2786,12 @@ func (fs *fileSystem) renameNonHierarchicalDir(
 				return fmt.Errorf("delete file %q: %w", o.Name, err)
 			}
 		} else {
-			// For regular files, perform an in-place rename by constructing the new GCS object name.
+			// Perform an in-place rename by constructing the new GCS object name.
 			// Standard path.Join is avoided here because object names in GCS are distinct from
 			// directory prefixes; the "/" character is *always* treated as a separate directory
 			// element, not part of the object's base name. This manual approach correctly
-			// handles those GCS naming edge cases (like objects with unsupported characters).
+			// handles those GCS naming edge cases (like objects with unsupported characters
+			// and trailing-slash explicit directory marker objects).
 			newObject := newDir.Name().GcsObjectName() + nameDiff
 			if _, err = oldDir.RenameFile(ctx, o, newObject); err != nil {
 				return fmt.Errorf("renameFile: while renaming file: %w", err)
