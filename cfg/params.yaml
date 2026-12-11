@@ -424,12 +424,6 @@ params:
       new requests. 0 means system default (typically 75% of max-background; 9).
     default: "0"
     hide-flag: true
-    optimizations:
-      bucket-type-optimization:
-        - bucket-type: "zonal, rcu"
-          value: "StorageClassRapid.DefaultCongestionThreshold()"
-        - bucket-type: "flat, hierarchical"
-          value: "StorageClassStandard.DefaultCongestionThreshold()"
 
   - config-path: "file-system.dir-mode"
     proto-tag: 43

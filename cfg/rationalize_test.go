@@ -1280,3 +1280,188 @@ func TestRationalizeWithBucketOptimization(t *testing.T) {
 		})
 	}
 }
+
+func TestResolveCongestionThreshold(t *testing.T) {
+	testCases := []struct {
+		name                        string
+		maxBackground               int64
+		congestionThreshold         int64
+		explicitCongestionThreshold bool
+		expectedCongestionThreshold int64
+	}{
+		{
+			name:                        "zero_max_background_leaves_zero",
+			maxBackground:               0,
+			congestionThreshold:         0,
+			explicitCongestionThreshold: false,
+			expectedCongestionThreshold: 0,
+		},
+		{
+			name:                        "positive_max_background_sets_75_percent",
+			maxBackground:               100,
+			congestionThreshold:         0,
+			explicitCongestionThreshold: false,
+			expectedCongestionThreshold: 75,
+		},
+		{
+			name:                        "non_divisible_max_background_truncates",
+			maxBackground:               50,
+			congestionThreshold:         0,
+			explicitCongestionThreshold: false,
+			expectedCongestionThreshold: 37,
+		},
+		{
+			name:                        "explicit_congestion_threshold_preserved",
+			maxBackground:               100,
+			congestionThreshold:         40,
+			explicitCongestionThreshold: true,
+			expectedCongestionThreshold: 40,
+		},
+		{
+			name:                        "explicit_zero_congestion_threshold_preserved",
+			maxBackground:               100,
+			congestionThreshold:         0,
+			explicitCongestionThreshold: true,
+			expectedCongestionThreshold: 0,
+		},
+		{
+			name:                        "explicit_congestion_threshold_with_zero_max_background",
+			maxBackground:               0,
+			congestionThreshold:         25,
+			explicitCongestionThreshold: true,
+			expectedCongestionThreshold: 25,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			v := viper.New()
+			if tc.explicitCongestionThreshold {
+				v.Set("file-system.congestion-threshold", tc.congestionThreshold)
+			}
+			c := &Config{
+				FileSystem: FileSystemConfig{
+					MaxBackground:       tc.maxBackground,
+					CongestionThreshold: tc.congestionThreshold,
+				},
+			}
+
+			err := Rationalize(v, c, []string{})
+
+			require.NoError(t, err)
+			assert.Equal(t, tc.expectedCongestionThreshold, c.FileSystem.CongestionThreshold)
+		})
+	}
+}
+
+func TestRationalizeCongestionThresholdWithBucketOptimization(t *testing.T) {
+	testCases := []struct {
+		name                        string
+		bucketType                  BucketType
+		userSetFlags                map[string]any
+		setupConfig                 func(c *Config)
+		expectedMaxBackground       int64
+		expectedCongestionThreshold int64
+	}{
+		{
+			name:                        "zonal_bucket_default",
+			bucketType:                  BucketTypeZonal,
+			userSetFlags:                map[string]any{},
+			setupConfig:                 func(c *Config) {},
+			expectedMaxBackground:       int64(StorageClassRapid.DefaultMaxBackground()),
+			expectedCongestionThreshold: int64(StorageClassRapid.DefaultCongestionThreshold()),
+		},
+		{
+			name:                        "flat_bucket_default",
+			bucketType:                  BucketTypeFlat,
+			userSetFlags:                map[string]any{},
+			setupConfig:                 func(c *Config) {},
+			expectedMaxBackground:       int64(StorageClassStandard.DefaultMaxBackground()),
+			expectedCongestionThreshold: int64(StorageClassStandard.DefaultCongestionThreshold()),
+		},
+		{
+			name:       "zonal_bucket_explicit_max_background",
+			bucketType: BucketTypeZonal,
+			userSetFlags: map[string]any{
+				"file-system.max-background": 50,
+			},
+			setupConfig: func(c *Config) {
+				c.FileSystem.MaxBackground = 50
+			},
+			expectedMaxBackground:       50,
+			expectedCongestionThreshold: 37,
+		},
+		{
+			name:       "flat_bucket_explicit_max_background",
+			bucketType: BucketTypeFlat,
+			userSetFlags: map[string]any{
+				"file-system.max-background": 200,
+			},
+			setupConfig: func(c *Config) {
+				c.FileSystem.MaxBackground = 200
+			},
+			expectedMaxBackground:       200,
+			expectedCongestionThreshold: 150,
+		},
+		{
+			name:       "zonal_bucket_explicit_both",
+			bucketType: BucketTypeZonal,
+			userSetFlags: map[string]any{
+				"file-system.max-background":       50,
+				"file-system.congestion-threshold": 30,
+			},
+			setupConfig: func(c *Config) {
+				c.FileSystem.MaxBackground = 50
+				c.FileSystem.CongestionThreshold = 30
+			},
+			expectedMaxBackground:       50,
+			expectedCongestionThreshold: 30,
+		},
+		{
+			name:       "zonal_bucket_explicit_congestion_threshold_only",
+			bucketType: BucketTypeZonal,
+			userSetFlags: map[string]any{
+				"file-system.congestion-threshold": 42,
+			},
+			setupConfig: func(c *Config) {
+				c.FileSystem.CongestionThreshold = 42
+			},
+			expectedMaxBackground:       int64(StorageClassRapid.DefaultMaxBackground()),
+			expectedCongestionThreshold: 42,
+		},
+		{
+			name:       "zonal_bucket_explicit_zero_congestion_threshold",
+			bucketType: BucketTypeZonal,
+			userSetFlags: map[string]any{
+				"file-system.congestion-threshold": 0,
+			},
+			setupConfig: func(c *Config) {
+				c.FileSystem.CongestionThreshold = 0
+			},
+			expectedMaxBackground:       int64(StorageClassRapid.DefaultMaxBackground()),
+			expectedCongestionThreshold: 0,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			v := viper.New()
+			for key, val := range tc.userSetFlags {
+				v.Set(key, val)
+			}
+			c := &Config{}
+			tc.setupConfig(c)
+
+			optimizedFlags := c.ApplyOptimizations(v, &OptimizationInput{BucketType: tc.bucketType})
+			var optFlagNames []string
+			for k := range optimizedFlags {
+				optFlagNames = append(optFlagNames, k)
+			}
+			err := Rationalize(v, c, optFlagNames)
+
+			require.NoError(t, err)
+			assert.Equal(t, tc.expectedMaxBackground, c.FileSystem.MaxBackground)
+			assert.Equal(t, tc.expectedCongestionThreshold, c.FileSystem.CongestionThreshold)
+		})
+	}
+}
