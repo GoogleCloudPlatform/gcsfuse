@@ -153,7 +153,9 @@ func (wh *bufferedWriteHandlerImpl) Sync(ctx context.Context) (o *gcs.MinObject,
 		wh.current = nil
 	}
 	// Upload all the pending buffers.
-	wh.uploadHandler.AwaitBlocksUpload()
+	if err = wh.uploadHandler.AwaitBlocksUpload(ctx); err != nil {
+		return nil, err
+	}
 	// The FlushPendingWrites method synchronizes all bytes currently residing in
 	// the Writer's buffer to Cloud Storage, thereby making them available for
 	// other operations like read.
@@ -188,18 +190,20 @@ func (wh *bufferedWriteHandlerImpl) Flush(ctx context.Context) (*gcs.MinObject, 
 		return nil, err
 	}
 
-	// In case it is a truncated file, upload empty blocks as required.
-	err = wh.writeDataForTruncatedSize(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	if wh.current != nil {
-		err := wh.uploadHandler.Upload(ctx, wh.current)
+	if ctx.Err() == nil {
+		// In case it is a truncated file, upload empty blocks as required.
+		err = wh.writeDataForTruncatedSize(ctx)
 		if err != nil {
 			return nil, err
 		}
-		wh.current = nil
+
+		if wh.current != nil {
+			err := wh.uploadHandler.Upload(ctx, wh.current)
+			if err != nil {
+				return nil, err
+			}
+			wh.current = nil
+		}
 	}
 
 	obj, err := wh.uploadHandler.Finalize(ctx)
@@ -261,6 +265,9 @@ func (wh *bufferedWriteHandlerImpl) writeDataForTruncatedSize(ctx context.Contex
 	// Create 1MB of data at a time to avoid OOM
 	chunkSize := 1024 * 1024
 	for i := 0; i < int(diff); i += chunkSize {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		size := math.Min(float64(chunkSize), float64(int(diff)-i))
 		err := wh.appendBuffer(ctx, make([]byte, int(size)))
 		if err != nil {

@@ -99,7 +99,7 @@ func (uh *UploadHandler) Upload(ctx context.Context, block block.Block) error {
 	err := uh.ensureWriter(ctx)
 	if err != nil {
 		uh.wg.Done()
-		return fmt.Errorf("uh.ensureWriter() failed: %v", err)
+		return fmt.Errorf("uh.ensureWriter() failed: %w", err)
 	}
 	// Start the uploader goroutine but only once.
 	uh.startUploader.Do(func() {
@@ -111,20 +111,32 @@ func (uh *UploadHandler) Upload(ctx context.Context, block block.Block) error {
 
 // createObjectWriter creates a GCS object writer.
 func (uh *UploadHandler) createObjectWriter(ctx context.Context) (err error) {
+	if err = ctx.Err(); err != nil {
+		return
+	}
 	req := gcs.NewCreateObjectRequest(uh.obj, uh.objectName, nil, uh.chunkRetryDeadline, uh.chunkTransferTimeout)
 	// We need a new context here, since the first writeFile() call will be complete
 	// (and context will be cancelled) by the time complete upload is done.
-	ctx, uh.cancelFunc = context.WithCancel(uh.traceHandle.PropagateTraceContext(context.Background(), ctx))
+	writerCtx, cancel := context.WithCancel(uh.traceHandle.PropagateTraceContext(context.Background(), ctx))
+	// Propagate cancellation of ctx while creating the writer (e.g. if
+	// CreateAppendableObjectWriter blocks on network), then detach once created.
+	stop := context.AfterFunc(ctx, cancel)
+	defer stop()
 	if uh.bucket.BucketType().WriteStrategy() == gcs.WriteStrategyAppendable && (uh.obj != nil && uh.obj.Finalized.IsZero()) {
 		chunkWriterReq := gcs.CreateObjectChunkWriterRequest{
 			CreateObjectRequest: *req,
 			ChunkSize:           int(uh.blockSize),
 			Offset:              int64(uh.obj.Size),
 		}
-		uh.writer, err = uh.bucket.CreateAppendableObjectWriter(ctx, &chunkWriterReq)
+		uh.writer, err = uh.bucket.CreateAppendableObjectWriter(writerCtx, &chunkWriterReq)
 	} else {
-		uh.writer, err = uh.bucket.CreateObjectChunkWriter(ctx, req, int(uh.blockSize), nil)
+		uh.writer, err = uh.bucket.CreateObjectChunkWriter(writerCtx, req, int(uh.blockSize), nil)
 	}
+	if err != nil {
+		cancel()
+		return
+	}
+	uh.cancelFunc = cancel
 	return
 }
 
@@ -191,20 +203,42 @@ func (uh *UploadHandler) uploadBlock(ctx context.Context, b block.Block) {
 	}
 }
 
+// cancelOnContextDone registers a callback to cancel the writer's context if
+// ctx is canceled. The caller must defer the returned stop function.
+func (uh *UploadHandler) cancelOnContextDone(ctx context.Context) func() bool {
+	if uh.cancelFunc == nil {
+		return func() bool { return true }
+	}
+	return context.AfterFunc(ctx, uh.cancelFunc)
+}
+
 // Finalize finalizes the upload.
 func (uh *UploadHandler) Finalize(ctx context.Context) (obj *gcs.MinObject, err error) {
-	ctx = uh.traceHandle.PropagateTraceContext(context.Background(), ctx)
 	bytes := int64(0)
 	_, finishSpan := uh.traceHandle.TraceUpload(ctx, tracing.StreamingUploadFinalize, uh.objectName, &bytes, &err)
 	defer finishSpan()
+
+	stop := uh.cancelOnContextDone(ctx)
+	defer stop()
+
 	uh.wg.Wait()
 	close(uh.uploadCh)
 
+	if err = ctx.Err(); err != nil {
+		uh.uploadError.Store(&err)
+		return nil, err
+	}
+
 	// Writer may not have been created for empty file creation flow or for very
 	// small writes of size less than 1 block.
+	needCancelWatch := uh.cancelFunc == nil
 	err = uh.ensureWriter(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("uh.ensureWriter() failed: %v", err)
+		return nil, fmt.Errorf("uh.ensureWriter() failed: %w", err)
+	}
+	if needCancelWatch {
+		stopWriter := uh.cancelOnContextDone(ctx)
+		defer stopWriter()
 	}
 
 	obj, err = uh.bucket.FinalizeUpload(ctx, uh.writer)
@@ -234,13 +268,27 @@ func (uh *UploadHandler) FlushPendingWrites(ctx context.Context) (o *gcs.MinObje
 	bytes := int64(0)
 	_, finishSpan := uh.traceHandle.TraceUpload(ctx, tracing.StreamingUploadFlush, uh.objectName, &bytes, &err)
 	defer finishSpan()
+
+	stop := uh.cancelOnContextDone(ctx)
+	defer stop()
+
 	uh.wg.Wait()
+
+	if err = ctx.Err(); err != nil {
+		uh.uploadError.Store(&err)
+		return nil, err
+	}
 
 	// Writer may not have been created for empty file creation flow or for very
 	// small writes of size less than 1 block.
+	needCancelWatch := uh.cancelFunc == nil
 	err = uh.ensureWriter(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("uh.ensureWriter() failed: %v", err)
+		return nil, fmt.Errorf("uh.ensureWriter() failed: %w", err)
+	}
+	if needCancelWatch {
+		stopWriter := uh.cancelOnContextDone(ctx)
+		defer stopWriter()
 	}
 
 	o, err = uh.bucket.FlushPendingWrites(ctx, uh.writer)
@@ -265,8 +313,15 @@ func (uh *UploadHandler) CancelUpload() {
 	uh.wg.Wait()
 }
 
-func (uh *UploadHandler) AwaitBlocksUpload() {
+func (uh *UploadHandler) AwaitBlocksUpload(ctx context.Context) error {
+	stop := uh.cancelOnContextDone(ctx)
+	defer stop()
 	uh.wg.Wait()
+	if err := ctx.Err(); err != nil {
+		uh.uploadError.Store(&err)
+		return err
+	}
+	return nil
 }
 
 func (uh *UploadHandler) Destroy() {
