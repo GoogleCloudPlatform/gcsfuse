@@ -7,6 +7,9 @@ on:
     # Runs every hour from 9AM to 5PM IST weekdays.
     - cron: '30 3-11 * * 1-5'
 
+# Grant no permissions by default; the job below requests only what it needs.
+permissions: {}
+
 jobs:
   remind:
     runs-on: ubuntu-latest
@@ -21,17 +24,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up Node.js
-        uses: actions/setup-node@1d0ff469b7ec7b3cb9d8673fde0c81c44821de2a # v4.2.0
-        with:
-          node-version: '20'
-
-      - name: Install Dependencies
-        # Pin to latest version supporting commonJS syntax used in reminder.js
-        run: npm install @actions/github@5.1.1 @actions/core 
-
       - name: Run Reminder Script
-        run: node .github/scripts/reminder.js
-        env:
-          # The GITHUB_TOKEN is automatically created by Actions.
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7.0.1
+        with:
+          script: |
+            const reminder = require('./.github/scripts/reminder.js');
+            await reminder({ github, context });

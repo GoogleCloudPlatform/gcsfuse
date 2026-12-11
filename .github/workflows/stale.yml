@@ -4,6 +4,9 @@ on:
   # runs periodically at 2:30 utc (8:00am ist) everyday
   - cron: '30 02 * * *'
 
+# Grant no permissions by default; the job below requests only what it needs.
+permissions: {}
+
 jobs:
   close-issues:
     runs-on: ubuntu-latest

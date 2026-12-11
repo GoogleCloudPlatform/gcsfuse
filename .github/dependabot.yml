@@ -36,3 +36,18 @@ updates:
     python-dependencies:
       patterns:
         - "*"
+- package-ecosystem: github-actions
+  # "/" makes Dependabot scan .github/workflows/ for pinned `uses:` actions.
+  directory: "/"
+  schedule:
+    interval: weekly
+  cooldown:
+    default-days: 7
+  groups:
+    # Group minor/patch GitHub Actions updates together; keep major bumps separate.
+    github-actions:
+      patterns:
+        - "*"
+      update-types:
+        - "minor"
+        - "patch"
