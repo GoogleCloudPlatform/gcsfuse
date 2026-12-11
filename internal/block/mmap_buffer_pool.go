@@ -1,0 +1,175 @@
+// Copyright 2026 Google LLC
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package block
+
+import (
+	"fmt"
+	"sync/atomic"
+	"syscall"
+
+	"cloud.google.com/go/storage/experimental"
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/logger"
+)
+
+var _ experimental.BufferPool = (*MmapBufferPool)(nil)
+
+// MmapBufferPool is an mmap-backed implementation of experimental.BufferPool.
+//
+// Each Go SDK storage.Writer gets its own MmapBufferPool while sharing the
+// mount-wide globalByteBudget across active uploads. Concurrent Get, TryGet,
+// and Put calls are safe without a mutex. Callers must always invoke
+// Writer.Close or Writer.Abort before Destroy on every path (including Write
+// errors and context cancellation).
+type MmapBufferPool struct {
+	blockSizeBytes   int64
+	globalByteBudget *atomic.Int64
+	freeBlocksCh     chan []byte
+}
+
+// NewMmapBufferPool creates an MmapBufferPool that caches up to
+// maxBlocksPerFile free blocks (the per-writer concurrency bound enforced by
+// the Go SDK) and tracks allocations against globalByteBudget.
+func NewMmapBufferPool(blockSizeBytes int64, maxBlocksPerFile int, globalByteBudget *atomic.Int64) (*MmapBufferPool, error) {
+	if blockSizeBytes <= 0 || maxBlocksPerFile <= 0 {
+		return nil, fmt.Errorf("invalid configuration for MmapBufferPool, blockSizeBytes: %d, maxBlocksPerFile: %d", blockSizeBytes, maxBlocksPerFile)
+	}
+	if globalByteBudget == nil {
+		return nil, fmt.Errorf("invalid configuration for MmapBufferPool: globalByteBudget must not be nil")
+	}
+	return &MmapBufferPool{
+		blockSizeBytes:   blockSizeBytes,
+		globalByteBudget: globalByteBudget,
+		freeBlocksCh:     make(chan []byte, maxBlocksPerFile),
+	}, nil
+}
+
+// Get always returns a blockSizeBytes slice for any maxSize > 0 (reusing a
+// cached block or allocating via mmap), even if globalByteBudget goes
+// negative, so a writer never deadlocks. Any maxSize > 0 is accepted rather
+// than requiring maxSize == blockSizeBytes because the Go SDK's parallelWriter
+// handles slicing smaller parts and using multiple blocks for larger parts
+// (avoiding upload failures if the server ever assigns a different PartSize).
+func (p *MmapBufferPool) Get(maxSize int) ([]byte, error) {
+	if maxSize <= 0 {
+		return nil, fmt.Errorf("MmapBufferPool.Get: invalid maxSize %d", maxSize)
+	}
+
+	select {
+	case buf := <-p.freeBlocksCh:
+		return buf, nil
+	default:
+	}
+
+	p.globalByteBudget.Add(-p.blockSizeBytes)
+	buf, err := mmapBytes(p.blockSizeBytes)
+	if err != nil {
+		remaining := p.globalByteBudget.Add(p.blockSizeBytes)
+		logger.Errorf("MmapBufferPool.Get: mmap failed (%d bytes): %v (remaining budget: %d bytes)", p.blockSizeBytes, err, remaining)
+		return nil, err
+	}
+	return buf, nil
+}
+
+// TryGet returns a blockSizeBytes slice for any maxSize > 0 by reusing a
+// cached block or allocating via mmap only when at least blockSizeBytes remain
+// in globalByteBudget, throttling concurrency when the global memory limit is
+// reached. As with Get, any maxSize > 0 is accepted because the Go SDK handles
+// slicing and multi-block parts.
+func (p *MmapBufferPool) TryGet(maxSize int) ([]byte, bool, error) {
+	if maxSize <= 0 {
+		return nil, false, fmt.Errorf("MmapBufferPool.TryGet: invalid maxSize %d", maxSize)
+	}
+
+	select {
+	case buf := <-p.freeBlocksCh:
+		return buf, true, nil
+	default:
+	}
+
+	if !p.tryReserveBudget() {
+		return nil, false, nil
+	}
+
+	buf, err := mmapBytes(p.blockSizeBytes)
+	if err != nil {
+		remaining := p.globalByteBudget.Add(p.blockSizeBytes)
+		logger.Errorf("MmapBufferPool.TryGet: mmap failed (%d bytes): %v (remaining budget: %d bytes)", p.blockSizeBytes, err, remaining)
+		return nil, false, err
+	}
+	return buf, true, nil
+}
+
+// Put restores buf to full block length and caches it in freeBlocksCh via a
+// non-blocking send for reuse until Destroy is called (avoiding per-segment
+// mmap/munmap thrashing under memory pressure). If freeBlocksCh is full, Put
+// logs a warning and immediately unmaps the block. Buffers with unexpected
+// capacity are logged and ignored.
+func (p *MmapBufferPool) Put(buf []byte) {
+	if int64(cap(buf)) != p.blockSizeBytes {
+		logger.Warnf("MmapBufferPool.Put: ignoring buffer with unexpected capacity %d (expected %d)", cap(buf), p.blockSizeBytes)
+		return
+	}
+
+	buf = buf[:p.blockSizeBytes]
+	select {
+	case p.freeBlocksCh <- buf:
+	default:
+		logger.Warnf("MmapBufferPool.Put: freeBlocksCh full (capacity %d), unmapping block", cap(p.freeBlocksCh))
+		p.unmapAndRelease(buf)
+	}
+}
+
+// Destroy unmaps all cached blocks and returns their bytes to globalByteBudget.
+// Must be called only after Writer.Close or Writer.Abort returns (even on Write
+// errors or context cancellation). Safe to call multiple times.
+func (p *MmapBufferPool) Destroy() {
+	for {
+		select {
+		case buf := <-p.freeBlocksCh:
+			p.unmapAndRelease(buf)
+		default:
+			return
+		}
+	}
+}
+
+func (p *MmapBufferPool) unmapAndRelease(buf []byte) {
+	if err := syscall.Munmap(buf[:cap(buf)]); err != nil {
+		logger.Errorf("MmapBufferPool: munmap error: %v", err)
+		return
+	}
+	p.globalByteBudget.Add(p.blockSizeBytes)
+}
+
+func (p *MmapBufferPool) tryReserveBudget() bool {
+	for {
+		cur := p.globalByteBudget.Load()
+		if cur < p.blockSizeBytes {
+			return false
+		}
+		if p.globalByteBudget.CompareAndSwap(cur, cur-p.blockSizeBytes) {
+			return true
+		}
+	}
+}
+
+func mmapBytes(size int64) ([]byte, error) {
+	prot, flags := syscall.PROT_READ|syscall.PROT_WRITE, syscall.MAP_ANON|syscall.MAP_PRIVATE
+	buf, err := syscall.Mmap(-1, 0, int(size), prot, flags)
+	if err != nil {
+		return nil, fmt.Errorf("mmap error: %w", err)
+	}
+	return buf, nil
+}
