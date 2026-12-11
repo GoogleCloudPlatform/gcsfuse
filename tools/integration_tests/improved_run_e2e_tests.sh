@@ -28,6 +28,10 @@ usage() {
   echo "    --presubmit                                  Run tests with presubmit flag. (Default: false)"
   echo "    --zonal                                      Run tests with zonal bucket in --bucket-location region."
   echo "                                                 The placement for Zonal buckets by deafault is Zone A of --bucket-location. (Default: false)"
+  echo "    --rcu                                        Run tests with on-demand HNS RCU (Rapid Cache Ultra) buckets in --bucket-location region. (Default: false)"
+  echo "                                                 This option is mutually exclusive with --zonal and --test-on-tpc-endpoint."
+  echo "    --rcu-cache-zone              <zone>         Zone in which to create the RCU cache (must be in --bucket-location). (Default: us-east7-c)"
+  echo "    --rcu-different-zone                         Run from a VM in a different zone than the RCU cache (forwarded to the tests). (Default: false)"
   echo "    --no-build-binary-in-script                  To disable building gcsfuse binary in script. (Default: false)"
   echo "    --package-level-parallelism   <parallelism>  To adjust the number of packages to execute in parallel. (Default: 10)"
   echo "    --track-resource-usage                       To track resource(cpu/mem/disk) usage during e2e run. (Default: false)"
@@ -92,6 +96,13 @@ readonly DELAY_BETWEEN_BUCKET_CREATION=6
 readonly ZONAL="zonal"
 readonly FLAT="flat"
 readonly HNS="hns"
+readonly RCU="rcu"
+# Default RCU cache zone for now (verified with RCU quota in gcs-fuse-test).
+readonly DEFAULT_RCU_CACHE_ZONE="us-east7-c"
+readonly RCU_CACHE_TTL="24h"
+readonly RCU_CACHE_ADMISSION_POLICY="admit-on-first-miss"
+# Cap synchronous cache creation wait so a 0-quota zone fails fast instead of hanging.
+readonly RCU_CACHE_CREATE_TIMEOUT_SECS=180
 readonly SUCCESS_DIR_NAME="success_package_logs"
 readonly FAILED_DIR_NAME="failed_package_logs"
 
@@ -131,16 +142,19 @@ INSTALL_PACKAGE_FROM_PATH=""
 RUN_TEST_ON_TPC_ENDPOINT=false
 RUN_TESTS_WITH_PRESUBMIT_FLAG=false
 RUN_TESTS_WITH_ZONAL_BUCKET=false
+RUN_TESTS_WITH_RCU_BUCKET=false
+RCU_CACHE_ZONE="" # Defaults to DEFAULT_RCU_CACHE_ZONE (us-east7-c).
+RCU_DIFFERENT_ZONE=false
 BUILD_BINARY_IN_SCRIPT=true
 TRACK_RESOURCE_USAGE=false
-PACKAGE_LEVEL_PARALLELISM=10 # Controls how many test packages are run in parallel for hns, flat or zonal buckets.
+PACKAGE_LEVEL_PARALLELISM=10 # Controls how many test packages are run in parallel for hns, flat, zonal or rcu buckets.
 RUN_PACKAGE_REGEX=""
 SKIP_EMULATOR=false
 FLAKE_ATTEMPTS=1
 
 # Define options for getopt
 # A long option name followed by a colon indicates it requires an argument.
-LONG=bucket-location:,project-id:,test-installed-package,install-package-from-path:,skip-non-essential-tests,no-build-binary-in-script,test-on-tpc-endpoint,presubmit,zonal,package-level-parallelism:,track-resource-usage,output-dir:,help,run-package:,skip-emulator,flake-attempts:
+LONG=bucket-location:,project-id:,test-installed-package,install-package-from-path:,skip-non-essential-tests,no-build-binary-in-script,test-on-tpc-endpoint,presubmit,zonal,rcu,rcu-cache-zone:,rcu-different-zone,package-level-parallelism:,track-resource-usage,output-dir:,help,run-package:,skip-emulator,flake-attempts:
 
 # Parse the options using getopt
 # --options "" specifies that there are no short options.
@@ -194,6 +208,18 @@ while (( $# >= 1 )); do
             ;;
         --zonal)
             RUN_TESTS_WITH_ZONAL_BUCKET=true
+            shift
+            ;;
+        --rcu)
+            RUN_TESTS_WITH_RCU_BUCKET=true
+            shift
+            ;;
+        --rcu-cache-zone)
+            RCU_CACHE_ZONE="$2"
+            shift 2
+            ;;
+        --rcu-different-zone)
+            RCU_DIFFERENT_ZONE=true
             shift
             ;;
         --track-resource-usage)
@@ -253,8 +279,14 @@ OUTPUT_DIR=$(mktemp -d "${BASE_PATH%/}/gcsfuse-e2e-run-XXXXXXXX") || {
 log_info "Output directory for the e2e run is set to '$OUTPUT_DIR'"
 
 if [[ -z "$BUCKET_LOCATION" ]]; then
-  log_info "Bucket Location is not provided, using GCE VM Location '$GCE_VM_LOCATION' as bucket location."
-  BUCKET_LOCATION="$GCE_VM_LOCATION"
+  if ${RUN_TESTS_WITH_RCU_BUCKET}; then
+    RCU_CACHE_ZONE="${RCU_CACHE_ZONE:-$DEFAULT_RCU_CACHE_ZONE}"
+    BUCKET_LOCATION="${RCU_CACHE_ZONE%-*}"
+    log_info "Bucket Location is not provided, using RCU cache zone region '$BUCKET_LOCATION' as bucket location."
+  else
+    log_info "Bucket Location is not provided, using GCE VM Location '$GCE_VM_LOCATION' as bucket location."
+    BUCKET_LOCATION="$GCE_VM_LOCATION"
+  fi
 fi
 
 if [[ -z "$PROJECT_ID" ]]; then 
@@ -293,6 +325,30 @@ if ${RUN_TESTS_WITH_ZONAL_BUCKET}; then
     log_error "Unsupported Bucket Location ${BUCKET_LOCATION} for Zonal Run. Supported Locations are: ${ZONAL_BUCKET_SUPPORTED_LOCATIONS[*]}"
     exit 1
   fi
+fi
+
+# RCU Bucket setup and validation.
+if ${RUN_TESTS_WITH_RCU_BUCKET}; then
+  if ${RUN_TESTS_WITH_ZONAL_BUCKET} || ${RUN_TEST_ON_TPC_ENDPOINT}; then
+    log_error "Option --rcu is mutually exclusive with --zonal and --test-on-tpc-endpoint."
+    usage 1
+  fi
+  RCU_CACHE_ZONE="${RCU_CACHE_ZONE:-$DEFAULT_RCU_CACHE_ZONE}"
+  validate_option_value "--rcu-cache-zone" "$RCU_CACHE_ZONE"
+  if [[ -n "$ZONE_NAME" ]]; then
+    if ${RCU_DIFFERENT_ZONE} && [[ "$RCU_CACHE_ZONE" == "$ZONE_NAME" ]]; then
+      log_error "--rcu-different-zone requires --rcu-cache-zone '${RCU_CACHE_ZONE}' to differ from VM zone '${ZONE_NAME}'."
+      exit 1
+    elif ! ${RCU_DIFFERENT_ZONE} && [[ "$RCU_CACHE_ZONE" != "$ZONE_NAME" ]]; then
+      log_error "--rcu-cache-zone '${RCU_CACHE_ZONE}' differs from VM zone '${ZONE_NAME}'; pass --rcu-different-zone for cross-zone runs."
+      exit 1
+    fi
+  fi
+  if [[ "${RCU_CACHE_ZONE%-*}" != "$BUCKET_LOCATION" ]]; then
+    log_error "RCU cache zone '${RCU_CACHE_ZONE}' is not in bucket location '${BUCKET_LOCATION}'."
+    exit 1
+  fi
+  log_info "Configured RCU run: location='${BUCKET_LOCATION}', cache_zone='${RCU_CACHE_ZONE}', different_zone='${RCU_DIFFERENT_ZONE}'"
 fi
 
 # Create file helper creates a file in the output directory.
@@ -387,6 +443,16 @@ filter_array() {
 TEST_PACKAGES_FOR_RB=("${TEST_PACKAGES_COMMON[@]}" "inactive_stream_timeout" "cloud_profiler" "requester_pays_bucket")
 # Test packages for zonal buckets.
 TEST_PACKAGES_FOR_ZB=("${TEST_PACKAGES_COMMON[@]}" "rapid_operations" "unfinalized_object")
+
+# Test packages for RCU buckets. The tests skip packages without a matching run_on_rcu config.
+TEST_PACKAGES_FOR_RCU=(
+  "${TEST_PACKAGES_COMMON[@]}"
+  "rapid_operations"
+  "unfinalized_object"
+  "cloud_profiler"
+  "read_gcs_algo"
+)
+
 # Test packages for TPC buckets.
 TEST_PACKAGES_FOR_TPC=("operations")
 
@@ -394,6 +460,7 @@ TEST_PACKAGES_FOR_TPC=("operations")
 if [[ -n "$RUN_PACKAGE_REGEX" ]]; then
   filter_array TEST_PACKAGES_FOR_RB "$RUN_PACKAGE_REGEX"
   filter_array TEST_PACKAGES_FOR_ZB "$RUN_PACKAGE_REGEX"
+  filter_array TEST_PACKAGES_FOR_RCU "$RUN_PACKAGE_REGEX"
 fi
 
 # acquire_lock: Acquires exclusive lock or exits script on failure.
@@ -479,7 +546,39 @@ organize_test_logfile() {
   rm -f "$log_file"
 }
 
-# Helper method to create "flat", "hns" or "zonal" bucket.
+# Helper method to attach and verify a Rapid Cache Ultra instance on an HNS bucket.
+attach_rcu_cache() {
+  local bucket_name="$1"
+  local cache_log
+  cache_log=$(create_file_helper "bucket_creation_logs/${bucket_name}_rcu_cache.txt")
+  if ! timeout "$RCU_CACHE_CREATE_TIMEOUT_SECS" \
+    gcloud alpha storage buckets rapid-caches create "gs://${bucket_name}" "${RCU_CACHE_ZONE}" \
+      --project="${PROJECT_ID}" \
+      --cache-type=rapid-cache-ultra \
+      --ttl="${RCU_CACHE_TTL}" \
+      --admission-policy="${RCU_CACHE_ADMISSION_POLICY}" \
+      --no-async > "$cache_log" 2>&1; then
+    log_error "Failed to create RCU cache for gs://${bucket_name} in ${RCU_CACHE_ZONE}."
+    cat "$cache_log"
+    return 1
+  fi
+  local cache_state
+  if ! cache_state=$(gcloud alpha storage buckets rapid-caches describe "${bucket_name}/${RCU_CACHE_ZONE}" \
+    --project="${PROJECT_ID}" \
+    --format="value(state,cache_type)" 2>> "$cache_log"); then
+    log_error "Failed to verify RCU cache on gs://${bucket_name}/${RCU_CACHE_ZONE}."
+    cat "$cache_log"
+    return 1
+  fi
+  if [[ "$cache_state" != $'running\trapid-cache-ultra' ]]; then
+    log_error "Unexpected RCU cache state for gs://${bucket_name}/${RCU_CACHE_ZONE}: '${cache_state}' (expected 'running	rapid-cache-ultra')."
+    return 1
+  fi
+  rm -rf "$cache_log"
+  return 0
+}
+
+# Helper method to create "flat", "hns", "zonal" or "rcu" bucket.
 create_bucket() {
   if [[ $# -ne 2 ]]; then
     log_error "create_bucket() called with incorrect number of arguments."
@@ -493,6 +592,8 @@ create_bucket() {
     bucket_cmd_parts+=("--enable-hierarchical-namespace")
   elif [[ "$bucket_type" == "$ZONAL" ]]; then
     bucket_cmd_parts+=("--enable-hierarchical-namespace" "--placement=${BUCKET_LOCATION}-a" "--default-storage-class=RAPID")
+  elif [[ "$bucket_type" == "$RCU" ]]; then
+    bucket_cmd_parts+=("--enable-hierarchical-namespace" "--soft-delete-duration=0")
   elif [[ "$bucket_type" != "$FLAT" ]]; then
     log_error "Invalid bucket type: $bucket_type."
     return 1
@@ -516,12 +617,17 @@ create_bucket() {
       break
     fi
   done
-  echo "$bucket_name"
-  # Append to created buckets list file for cleanup
+  # Append to created buckets list file for cleanup before attaching any RCU cache.
   acquire_lock "$BUCKET_CREATION_LOCK_FILE"
   echo "$bucket_name" >> "$CREATED_BUCKETS_LIST_FILE"
   release_lock "$BUCKET_CREATION_LOCK_FILE"
   rm -rf "$bucket_cmd_log"
+  if [[ "$bucket_type" == "$RCU" ]]; then
+    if ! attach_rcu_cache "$bucket_name"; then
+      return 1
+    fi
+  fi
+  echo "$bucket_name"
   return 0
 }
 
@@ -571,12 +677,21 @@ cleanup_created_buckets() {
         done
 
         batch_count=$((batch_count + 1))
-        log_info "Deleting bucket batch: $batch_count ..."
+        if ${RUN_TESTS_WITH_RCU_BUCKET}; then
+            # RCU disable runs asynchronously on GCS (~1h+); the periodic cleanup job deletes the buckets afterward.
+            local batch_cache_ids=("${batch[@]/%//${RCU_CACHE_ZONE}}")
+            log_info "Disabling RCU caches for bucket batch: $batch_count ..."
+            if ! gcloud alpha storage buckets rapid-caches disable "${batch_cache_ids[@]}" --project="${PROJECT_ID}" --no-user-output-enabled --verbosity=error; then
+                log_error "Failed to disable one or more RCU caches in batch: $batch_count."
+            fi
+        else
+            log_info "Deleting bucket batch: $batch_count ..."
 
-        # Delete batch
-        if ! gcloud storage rm -r "${batch_uris[@]}" --no-user-output-enabled --verbosity=error; then
-            log_error "Failed to delete one or more buckets in batch: $batch_count. These buckets would be cleaned up by the periodic cleanup job."
-            # We continue here to try deleting other batches if one fails
+            # Delete batch
+            if ! gcloud storage rm -r "${batch_uris[@]}" --no-user-output-enabled --verbosity=error; then
+                log_error "Failed to delete one or more buckets in batch: $batch_count. These buckets would be cleaned up by the periodic cleanup job."
+                # We continue here to try deleting other batches if one fails
+            fi
         fi
 
         start_index=$end_index
@@ -620,7 +735,7 @@ clean_up() {
 #
 # Usage: run_package_parallel "parallelism" "bucket_type" "max_retries" "package1" "package2" ...
 #   First argument is extent of parallelism for this command.
-#   Second argument is the bucket type ("flat", "hns", "zonal").
+#   Second argument is the bucket type ("flat", "hns", "zonal", "rcu").
 #   Third argument is the maximum number of retries for failed commands.
 #   Rest of the arguments are package names to run.
 #
@@ -751,6 +866,11 @@ test_package() {
   fi
   if [[ "$bucket_type" == "$ZONAL" ]]; then
     go_test_cmd_parts+=("--zonal")
+  fi
+  # The test harness detects RCU buckets itself (GetStorageLayout); it only needs to know
+  # whether the VM is in a different zone than the RCU cache.
+  if [[ "$bucket_type" == "$RCU" && "$RCU_DIFFERENT_ZONE" == "true" ]]; then
+    go_test_cmd_parts+=("--rcu-different-zone")
   fi
   if ${RUN_TEST_ON_TPC_ENDPOINT}; then
     go_test_cmd_parts+=("--testOnTPCEndPoint")
@@ -1047,7 +1167,9 @@ main() {
 
   local pids=()
   local overall_exit_code=0
-  if ${RUN_TESTS_WITH_ZONAL_BUCKET}; then
+  if ${RUN_TESTS_WITH_RCU_BUCKET}; then
+    run_test_group "RCU" "$RCU" "${TEST_PACKAGES_FOR_RCU[@]}" & pids+=($!)
+  elif ${RUN_TESTS_WITH_ZONAL_BUCKET}; then
     run_test_group "ZONAL" "$ZONAL" "${TEST_PACKAGES_FOR_ZB[@]}" & pids+=($!)
   elif ${RUN_TEST_ON_TPC_ENDPOINT}; then
     # Override PROJECT_ID and BUCKET_LOCATION for TPC tests
