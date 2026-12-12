@@ -201,6 +201,47 @@ func (t *FileMockBucketTest) TestFlushSyncedFileForceFetchObjectFromGCS() {
 	t.bucket.AssertExpectations(t.T())
 }
 
+func (t *FileMockBucketTest) TestDeRegisterFileHandle_DestroysContentAfterFlushErrorWithoutResyncing() {
+	// Local inode created by createLockedInode already has a non-nil f.content
+	// backed by an on-disk staging file.
+	require.NotNil(t.T(), t.in.content)
+	_, err := t.in.Write(t.ctx, []byte("data"), 0, util.NewOpenMode(util.WriteOnly, 0), getWriteContext())
+	require.NoError(t.T(), err)
+	t.in.writeHandleCount = 1
+	// Expect exactly one CreateObject call from Flush, which fails.
+	t.bucket.On("CreateObject", t.ctx, mock.AnythingOfType("*gcs.CreateObjectRequest")).
+		Return(nil, errors.New("gcs upload failed")).Once()
+	err = t.in.Flush(t.ctx, getWriteContext())
+	require.Error(t.T(), err)
+
+	t.in.DeRegisterFileHandle(t.ctx, false)
+
+	// The staging TempFile is destroyed and the local inode is marked unlinked
+	// without any additional GCS upload attempt.
+	assert.Nil(t.T(), t.in.content)
+	assert.True(t.T(), t.in.IsUnlinked())
+	t.bucket.AssertExpectations(t.T())
+}
+
+func (t *FileMockBucketTest) TestDeRegisterFileHandle_DestroysContentAfterWriteErrorWithoutGCSCalls() {
+	require.NotNil(t.T(), t.in.content)
+	_, err := t.in.Write(t.ctx, []byte("data"), 0, util.NewOpenMode(util.WriteOnly, 0), getWriteContext())
+	require.NoError(t.T(), err)
+	t.in.content = &failingWriteTempFile{TempFile: t.in.content, writeErr: errors.New("no space left on device")}
+	_, err = t.in.Write(t.ctx, []byte("more"), 4, util.NewOpenMode(util.WriteOnly, 0), getWriteContext())
+	require.Error(t.T(), err)
+	t.in.writeHandleCount = 1
+
+	t.in.DeRegisterFileHandle(t.ctx, false)
+
+	// Temp file is destroyed on release with zero CreateObject or StatObject calls.
+	assert.Nil(t.T(), t.in.content)
+	assert.True(t.T(), t.in.IsUnlinked())
+	t.bucket.AssertNotCalled(t.T(), "CreateObject", mock.Anything, mock.Anything)
+	t.bucket.AssertNotCalled(t.T(), "StatObject", mock.Anything, mock.Anything)
+	t.bucket.AssertExpectations(t.T())
+}
+
 func (t *FileMockBucketTest) TestSync_RemoteAppendClobber() {
 	// Expect CreateObject from createLockedInode
 	t.bucket.On("CreateObject", t.ctx, mock.AnythingOfType("*gcs.CreateObjectRequest")).
