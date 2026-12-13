@@ -1568,7 +1568,7 @@ params:
     type: "bool"
     usage: "Finalizes the files on close for Rapid storage. Appends will be slower on finalized files."
     default: false
-    hide-flag: true
+    hide-flag: false
     optimizations:
       bucket-type-optimization:
         - bucket-type: "zonal"
