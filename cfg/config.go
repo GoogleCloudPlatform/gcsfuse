@@ -142,9 +142,14 @@ var AllFlagOptimizationRules = map[string]shared.OptimizationRules{"gcs-connecti
 		{
 			BucketTypes: shared.BucketTypeList{
 				"flat",
-				"hierarchical",
 			},
 			Value: int64(BucketTypeFlat.DefaultMaxReadAheadKb()),
+		},
+		{
+			BucketTypes: shared.BucketTypeList{
+				"hierarchical",
+			},
+			Value: int64(BucketTypeHierarchical.DefaultMaxReadAheadKb()),
 		},
 	},
 }, "metadata-cache.negative-ttl-secs": {

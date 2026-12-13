@@ -766,7 +766,7 @@ func TestApplyOptimizations(t *testing.T) {
 				userSetFlags:    map[string]any{},
 				input:           &OptimizationInput{BucketType: BucketTypeHierarchical},
 				expectOptimized: true,
-				expectedValue:   BucketTypeFlat.DefaultMaxReadAheadKb(),
+				expectedValue:   BucketTypeHierarchical.DefaultMaxReadAheadKb(),
 			},
 		}
 

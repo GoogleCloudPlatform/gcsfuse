@@ -636,8 +636,10 @@ params:
           value: "BucketTypeZonal.DefaultMaxReadAheadKb()"
         - bucket-type: "rcu"
           value: "BucketTypeRCU.DefaultMaxReadAheadKb()"
-        - bucket-type: "flat, hierarchical"
+        - bucket-type: "flat"
           value: "BucketTypeFlat.DefaultMaxReadAheadKb()"
+        - bucket-type: "hierarchical"
+          value: "BucketTypeHierarchical.DefaultMaxReadAheadKb()"
 
   - config-path: "file-system.rename-dir-limit"
     proto-tag: 61
