@@ -16,7 +16,6 @@ package managed_folders
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io/fs"
 	"log"
@@ -26,11 +25,14 @@ import (
 	"strings"
 	"testing"
 
+	"cloud.google.com/go/iam/apiv1/iampb"
 	"cloud.google.com/go/storage"
 	control "cloud.google.com/go/storage/control/apiv2"
 	"github.com/googlecloudplatform/gcsfuse/v3/tools/integration_tests/util/client"
 	"github.com/googlecloudplatform/gcsfuse/v3/tools/integration_tests/util/operations"
 	"github.com/googlecloudplatform/gcsfuse/v3/tools/integration_tests/util/setup"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 const (
@@ -47,58 +49,82 @@ const (
 
 var FileInNonEmptyManagedFoldersTest = "testFileInNonEmptyManagedFoldersTest" + setup.GenerateRandomString(5)
 
-type IAMPolicy struct {
-	Bindings []struct {
-		Role    string   `json:"role"`
-		Members []string `json:"members"`
-	} `json:"bindings"`
+func managedFolderResourceName(bucket, managedFolderPath string) string {
+	return fmt.Sprintf("projects/_/buckets/%s/managedFolders/%s", bucket, strings.Trim(managedFolderPath, "/"))
 }
 
 func providePermissionToManagedFolder(bucket, managedFolderPath, serviceAccount, iamRole string, t *testing.T) {
-	policy := IAMPolicy{
-		Bindings: []struct {
-			Role    string   `json:"role"`
-			Members []string `json:"members"`
-		}{
-			{
-				Role: iamRole,
-				Members: []string{
-					"serviceAccount:" + serviceAccount,
-				},
-			},
+	resource := managedFolderResourceName(bucket, managedFolderPath)
+	policy, err := testEnv.controlClient.GetIamPolicy(testEnv.ctx, &iampb.GetIamPolicyRequest{
+		Resource: resource,
+	})
+	if err != nil {
+		t.Fatalf("Error getting IAM policy for managed folder %s: %v", resource, err)
+	}
+
+	policy.Bindings = []*iampb.Binding{
+		{
+			Role:    iamRole,
+			Members: []string{"serviceAccount:" + serviceAccount},
 		},
 	}
 
-	// Marshal the data into JSON format
-	// Indent for readability
-	jsonData, err := json.MarshalIndent(policy, "", "  ")
-	if err != nil {
-		t.Fatalf("Error in marshal the data into JSON format: %v", err)
-	}
-
-	f, err := os.CreateTemp(os.TempDir(), "iam-policy-*.json")
-	if err != nil {
-		t.Fatalf("error in creating file for iam-policy : %v", err)
-	}
-	defer operations.RemoveFile(f.Name())
-	// Write the JSON to a FileInNonEmptyManagedFoldersTest
-	_, err = f.Write(jsonData)
-	if err != nil {
-		t.Fatalf("Error in writing iam policy in json FileInNonEmptyManagedFoldersTest : %v", err)
-	}
-
-	gcloudProvidePermissionCmd := fmt.Sprintf("storage managed-folders set-iam-policy gs://%s/%s %s", bucket, managedFolderPath, f.Name())
-	_, err = operations.ExecuteGcloudCommand(gcloudProvidePermissionCmd)
+	_, err = testEnv.controlClient.SetIamPolicy(testEnv.ctx, &iampb.SetIamPolicyRequest{
+		Resource: resource,
+		Policy:   policy,
+	})
 	if err != nil {
 		t.Fatalf("Error in providing permission to managed folder: %v", err)
 	}
 }
 
 func revokePermissionToManagedFolder(bucket, managedFolderPath, serviceAccount, iamRole string, t *testing.T) {
-	gcloudRevokePermissionCmd := fmt.Sprintf("storage managed-folders remove-iam-policy-binding  gs://%s/%s --member=%s --role=%s", bucket, managedFolderPath, serviceAccount, iamRole)
+	resource := managedFolderResourceName(bucket, managedFolderPath)
+	policy, err := testEnv.controlClient.GetIamPolicy(testEnv.ctx, &iampb.GetIamPolicyRequest{
+		Resource: resource,
+	})
+	if err != nil {
+		if status.Code(err) == codes.NotFound {
+			return
+		}
+		t.Fatalf("Error getting IAM policy for managed folder %s: %v", resource, err)
+	}
 
-	_, err := operations.ExecuteGcloudCommand(gcloudRevokePermissionCmd)
-	if err != nil && !strings.Contains(err.Error(), "Policy binding with the specified principal, role, and condition not found!") && !strings.Contains(err.Error(), "The specified managed folder does not exist.") {
+	member := serviceAccount
+	if !strings.HasPrefix(member, "serviceAccount:") {
+		member = "serviceAccount:" + member
+	}
+
+	var updatedBindings []*iampb.Binding
+	modified := false
+	for _, b := range policy.Bindings {
+		if b.Role != iamRole {
+			updatedBindings = append(updatedBindings, b)
+			continue
+		}
+		var remainingMembers []string
+		for _, m := range b.Members {
+			if m == member {
+				modified = true
+				continue
+			}
+			remainingMembers = append(remainingMembers, m)
+		}
+		if len(remainingMembers) > 0 {
+			b.Members = remainingMembers
+			updatedBindings = append(updatedBindings, b)
+		}
+	}
+	if !modified {
+		return
+	}
+
+	policy.Bindings = updatedBindings
+	_, err = testEnv.controlClient.SetIamPolicy(testEnv.ctx, &iampb.SetIamPolicyRequest{
+		Resource: resource,
+		Policy:   policy,
+	})
+	if err != nil && status.Code(err) != codes.NotFound {
 		t.Fatalf("Error in removing permission to managed folder: %v", err)
 	}
 }
