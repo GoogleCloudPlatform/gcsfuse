@@ -20,6 +20,7 @@ import (
 	"log"
 	"math"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -499,7 +500,7 @@ func TestRationalize_WriteConfig(t *testing.T) {
 				},
 			},
 			expectedCreateEmptyFile:  false,
-			expectedMaxBlocksPerFile: math.MaxInt16,
+			expectedMaxBlocksPerFile: int64(min(4+runtime.NumCPU()/2, 16)),
 			expectedBlockSizeMB:      10,
 		},
 		{

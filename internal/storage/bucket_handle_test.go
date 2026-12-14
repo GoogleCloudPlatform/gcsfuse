@@ -18,7 +18,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -703,17 +702,6 @@ func (testSuite *BucketHandleTest) TestBucketHandle_WriterAttributes() {
 			expectedChunkSize:            defaultSDKChunkSize,
 			expectedParallelUpload:       true,
 			expectedParallelUploadConfig: storage.ParallelUploadConfig{PartSize: 64 * util.MiB, MaxConcurrency: 4},
-		},
-		{
-			name:                         "RCUBucket_ParallelUploadWithUnlimitedBlocksPerFile",
-			bucketType:                   gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyEnabled).WithParallelUploadEnabled(true),
-			finalizeFileForRapid:         true,
-			maxBlocksPerFile:             math.MaxInt16,
-			expectedAppend:               false,
-			expectedFinalizeOnClose:      false,
-			expectedChunkSize:            defaultSDKChunkSize,
-			expectedParallelUpload:       true,
-			expectedParallelUploadConfig: storage.ParallelUploadConfig{PartSize: 64 * util.MiB, MaxConcurrency: 0},
 		},
 	}
 
