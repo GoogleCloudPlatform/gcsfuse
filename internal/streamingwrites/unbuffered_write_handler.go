@@ -236,9 +236,7 @@ func (wh *unbufferedWriteHandlerImpl) write(ctx context.Context, data []byte) er
 	if err != nil {
 		// The writer uploads in the background, so this may also be the error of
 		// an earlier write.
-		// TODO(b/577926767): Map errors for files that exceed the size limit to
-		// EFBIG.
-		err = fmt.Errorf("write failed for object %s: %w", wh.objectName, gcs.GetGCSError(err))
+		err = fmt.Errorf("write failed for object %s: %w", wh.objectName, gcs.GetParallelUploadError(gcs.GetGCSError(err)))
 		wh.handleUploadFailure(ctx, err)
 		return err
 	}

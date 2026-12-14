@@ -266,6 +266,7 @@ func (bh *bucketHandle) CreateObject(ctx context.Context, req *gcs.CreateObjectR
 			if abortErr := wc.Abort(); abortErr != nil {
 				logger.Warnf("CreateObject: aborting the upload of %q: %v", req.Name, abortErr)
 			}
+			err = gcs.GetParallelUploadError(err)
 		}
 		err = gcs.GetGCSError(err)
 	}()
@@ -338,6 +339,9 @@ func (bh *bucketHandle) CreateAppendableObjectWriter(ctx context.Context,
 
 func (bh *bucketHandle) FinalizeUpload(ctx context.Context, w gcs.Writer) (o *gcs.MinObject, err error) {
 	defer func() {
+		if bh.BucketType().WriteStrategy() == gcs.WriteStrategyParallel {
+			err = gcs.GetParallelUploadError(err)
+		}
 		err = gcs.GetGCSError(err)
 	}()
 
