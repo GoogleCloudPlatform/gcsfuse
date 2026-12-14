@@ -19,6 +19,7 @@ import (
 	"math"
 	"net/url"
 	"path"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -104,9 +105,10 @@ func resolveStreamingWriteConfig(w *WriteConfig) {
 	}
 
 	if w.MaxBlocksPerFile == -1 {
-		// Setting a reasonable value here because if enough heap space is not
-		// available, make channel results in panic.
-		w.MaxBlocksPerFile = math.MaxInt16
+		// Cap unlimited per-file blocks using a CPU-based heuristic (matching the
+		// Go Storage SDK's default parallel upload concurrency) to avoid
+		// allocating oversized channels or spawning excessive upload goroutines.
+		w.MaxBlocksPerFile = int64(min(4+runtime.NumCPU()/2, 16))
 	}
 }
 

@@ -23,7 +23,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"math"
 	"time"
 
 	"cloud.google.com/go/storage"
@@ -245,17 +244,10 @@ func (bh *bucketHandle) newObjectWriter(ctx context.Context, req *gcs.CreateObje
 		// Rapid Cache Ultra buckets are. This behavior is controlled by the finalizeFileForRapid flag.
 		wc.FinalizeOnClose = bh.writeConfig.FinalizeFileForRapid
 	case gcs.WriteStrategyParallel:
-		// The SDK starts MaxConcurrency upload goroutines for each object, so an
-		// unlimited write.max-blocks-per-file (-1, rationalized to math.MaxInt16)
-		// uses the SDK's default concurrency instead.
-		maxConcurrency := int(bh.writeConfig.MaxBlocksPerFile)
-		if bh.writeConfig.MaxBlocksPerFile == math.MaxInt16 {
-			maxConcurrency = 0
-		}
 		wc.EnableParallelUpload = true
 		wc.ParallelUploadConfig = storage.ParallelUploadConfig{
 			PartSize:       parallelUploadPartSize(bh.writeConfig.BlockSizeMb),
-			MaxConcurrency: maxConcurrency,
+			MaxConcurrency: int(bh.writeConfig.MaxBlocksPerFile),
 		}
 	case gcs.WriteStrategyResumable:
 		// Default writer settings use resumable upload.
