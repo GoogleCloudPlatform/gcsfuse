@@ -377,7 +377,7 @@ func TestApplyOptimizations(t *testing.T) {
 				},
 				input:           nil,
 				expectOptimized: false,
-				expectedValue:   StorageClassRapid.DefaultFuseMaxRequestSizeKb(),
+				expectedValue:   BucketTypeZonal.DefaultFuseMaxRequestSizeKb(),
 			},
 			{
 				name:            "bucket_type_flat",
@@ -385,7 +385,7 @@ func TestApplyOptimizations(t *testing.T) {
 				userSetFlags:    map[string]any{},
 				input:           &OptimizationInput{BucketType: BucketTypeFlat},
 				expectOptimized: true,
-				expectedValue:   StorageClassStandard.DefaultFuseMaxRequestSizeKb(),
+				expectedValue:   BucketTypeFlat.DefaultFuseMaxRequestSizeKb(),
 			},
 			{
 				name:            "bucket_type_hierarchical",
@@ -393,7 +393,7 @@ func TestApplyOptimizations(t *testing.T) {
 				userSetFlags:    map[string]any{},
 				input:           &OptimizationInput{BucketType: BucketTypeHierarchical},
 				expectOptimized: true,
-				expectedValue:   StorageClassStandard.DefaultFuseMaxRequestSizeKb(),
+				expectedValue:   BucketTypeFlat.DefaultFuseMaxRequestSizeKb(),
 			},
 		}
 
@@ -405,7 +405,7 @@ func TestApplyOptimizations(t *testing.T) {
 				if tc.name == "user_set" {
 					c.FileSystem.FuseMaxRequestSizeKb = tc.expectedValue.(int64)
 				} else {
-					c.FileSystem.FuseMaxRequestSizeKb = int64(StorageClassRapid.DefaultFuseMaxRequestSizeKb())
+					c.FileSystem.FuseMaxRequestSizeKb = int64(BucketTypeZonal.DefaultFuseMaxRequestSizeKb())
 				}
 
 				v := viper.New()
@@ -649,7 +649,7 @@ func TestApplyOptimizations(t *testing.T) {
 				userSetFlags:    map[string]any{},
 				input:           &OptimizationInput{BucketType: BucketTypeZonal},
 				expectOptimized: true,
-				expectedValue:   StorageClassRapid.DefaultMaxBackground(),
+				expectedValue:   BucketTypeZonal.DefaultMaxBackground(),
 			},
 			{
 				name:            "bucket_type_rcu",
@@ -657,7 +657,7 @@ func TestApplyOptimizations(t *testing.T) {
 				userSetFlags:    map[string]any{},
 				input:           &OptimizationInput{BucketType: BucketTypeRCU},
 				expectOptimized: true,
-				expectedValue:   StorageClassRapid.DefaultMaxBackground(),
+				expectedValue:   BucketTypeZonal.DefaultMaxBackground(),
 			},
 			{
 				name:            "bucket_type_flat",
@@ -665,7 +665,7 @@ func TestApplyOptimizations(t *testing.T) {
 				userSetFlags:    map[string]any{},
 				input:           &OptimizationInput{BucketType: BucketTypeFlat},
 				expectOptimized: true,
-				expectedValue:   StorageClassStandard.DefaultMaxBackground(),
+				expectedValue:   BucketTypeFlat.DefaultMaxBackground(),
 			},
 			{
 				name:            "bucket_type_hierarchical",
@@ -673,7 +673,7 @@ func TestApplyOptimizations(t *testing.T) {
 				userSetFlags:    map[string]any{},
 				input:           &OptimizationInput{BucketType: BucketTypeHierarchical},
 				expectOptimized: true,
-				expectedValue:   StorageClassStandard.DefaultMaxBackground(),
+				expectedValue:   BucketTypeFlat.DefaultMaxBackground(),
 			},
 		}
 
@@ -766,7 +766,7 @@ func TestApplyOptimizations(t *testing.T) {
 				userSetFlags:    map[string]any{},
 				input:           &OptimizationInput{BucketType: BucketTypeHierarchical},
 				expectOptimized: true,
-				expectedValue:   BucketTypeHierarchical.DefaultMaxReadAheadKb(),
+				expectedValue:   BucketTypeFlat.DefaultMaxReadAheadKb(),
 			},
 		}
 

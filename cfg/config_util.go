@@ -39,11 +39,11 @@ const (
 
 var kernelPageSize int = os.Getpagesize()
 
-func (sc StorageClass) DefaultFuseMaxRequestSizeKb() int {
-	if sc != StorageClassRapid {
-		return nonRapidMaxRequestSizeKb
+func (bt BucketType) DefaultFuseMaxRequestSizeKb() int {
+	if bt.IsRapid() {
+		return rapidMaxRequestSizeKb
 	}
-	return rapidMaxRequestSizeKb
+	return nonRapidMaxRequestSizeKb
 }
 
 // MaxPagesForRequestSizeKb converts a request size in KiB to the number of kernel pages.
@@ -51,9 +51,9 @@ func MaxPagesForRequestSizeKb(requestSizeKb int) int {
 	return ((requestSizeKb * 1024) + kernelPageSize - 1) / kernelPageSize
 }
 
-func (sc StorageClass) DefaultMaxBackground() int {
+func (bt BucketType) DefaultMaxBackground() int {
 	limit := nonRapidMaxBackground
-	if sc == StorageClassRapid {
+	if bt.IsRapid() {
 		limit = rapidMaxBackground
 	}
 	return min(max(12, 2*runtime.NumCPU()), limit)
@@ -135,12 +135,4 @@ func GetBucketType(hierarchical, zonal, rcu bool) BucketType {
 // IsRapid returns true for rapid bucket types (zonal and Rapid Cache Ultra).
 func (bt BucketType) IsRapid() bool {
 	return bt == BucketTypeZonal || bt == BucketTypeRCU
-}
-
-// StorageClass returns the storage performance class corresponding to the bucket type.
-func (bt BucketType) StorageClass() StorageClass {
-	if bt.IsRapid() {
-		return StorageClassRapid
-	}
-	return StorageClassStandard
 }

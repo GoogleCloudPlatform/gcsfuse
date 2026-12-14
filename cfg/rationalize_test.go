@@ -1232,7 +1232,7 @@ func TestRationalizeWithBucketOptimization(t *testing.T) {
 			bucketType:   BucketTypeZonal,
 			userSetFlags: map[string]any{},
 			setupConfig: func(c *Config) {
-				c.FileSystem.FuseMaxRequestSizeKb = int64(StorageClassRapid.DefaultFuseMaxRequestSizeKb())
+				c.FileSystem.FuseMaxRequestSizeKb = int64(BucketTypeZonal.DefaultFuseMaxRequestSizeKb())
 			},
 			expectedReadAheadKb: 16384, // 16 MiB
 			expectedRequestKb:   1024,  // 1 MiB
@@ -1243,7 +1243,7 @@ func TestRationalizeWithBucketOptimization(t *testing.T) {
 			bucketType:   BucketTypeRCU,
 			userSetFlags: map[string]any{},
 			setupConfig: func(c *Config) {
-				c.FileSystem.FuseMaxRequestSizeKb = int64(StorageClassRapid.DefaultFuseMaxRequestSizeKb())
+				c.FileSystem.FuseMaxRequestSizeKb = int64(BucketTypeRCU.DefaultFuseMaxRequestSizeKb())
 			},
 			expectedReadAheadKb: 65536, // 64 MiB
 			expectedRequestKb:   1024,  // 1 MiB
@@ -1257,7 +1257,7 @@ func TestRationalizeWithBucketOptimization(t *testing.T) {
 			},
 			setupConfig: func(c *Config) {
 				c.FileSystem.MaxReadAheadKb = 8192
-				c.FileSystem.FuseMaxRequestSizeKb = int64(StorageClassRapid.DefaultFuseMaxRequestSizeKb())
+				c.FileSystem.FuseMaxRequestSizeKb = int64(BucketTypeZonal.DefaultFuseMaxRequestSizeKb())
 			},
 			expectedReadAheadKb: 8192,
 			expectedRequestKb:   1024,
@@ -1379,16 +1379,16 @@ func TestRationalizeCongestionThresholdWithBucketOptimization(t *testing.T) {
 			bucketType:                  BucketTypeZonal,
 			userSetFlags:                map[string]any{},
 			setupConfig:                 func(c *Config) {},
-			expectedMaxBackground:       int64(StorageClassRapid.DefaultMaxBackground()),
-			expectedCongestionThreshold: DefaultCongestionThreshold(int64(StorageClassRapid.DefaultMaxBackground())),
+			expectedMaxBackground:       int64(BucketTypeZonal.DefaultMaxBackground()),
+			expectedCongestionThreshold: DefaultCongestionThreshold(int64(BucketTypeZonal.DefaultMaxBackground())),
 		},
 		{
 			name:                        "flat_bucket_default",
 			bucketType:                  BucketTypeFlat,
 			userSetFlags:                map[string]any{},
 			setupConfig:                 func(c *Config) {},
-			expectedMaxBackground:       int64(StorageClassStandard.DefaultMaxBackground()),
-			expectedCongestionThreshold: DefaultCongestionThreshold(int64(StorageClassStandard.DefaultMaxBackground())),
+			expectedMaxBackground:       int64(BucketTypeFlat.DefaultMaxBackground()),
+			expectedCongestionThreshold: DefaultCongestionThreshold(int64(BucketTypeFlat.DefaultMaxBackground())),
 		},
 		{
 			name:       "zonal_bucket_explicit_max_background",
@@ -1437,7 +1437,7 @@ func TestRationalizeCongestionThresholdWithBucketOptimization(t *testing.T) {
 			setupConfig: func(c *Config) {
 				c.FileSystem.CongestionThreshold = 42
 			},
-			expectedMaxBackground:       int64(StorageClassRapid.DefaultMaxBackground()),
+			expectedMaxBackground:       int64(BucketTypeZonal.DefaultMaxBackground()),
 			expectedCongestionThreshold: 42,
 		},
 		{
@@ -1449,8 +1449,8 @@ func TestRationalizeCongestionThresholdWithBucketOptimization(t *testing.T) {
 			setupConfig: func(c *Config) {
 				c.FileSystem.CongestionThreshold = 0
 			},
-			expectedMaxBackground:       int64(StorageClassRapid.DefaultMaxBackground()),
-			expectedCongestionThreshold: DefaultCongestionThreshold(int64(StorageClassRapid.DefaultMaxBackground())),
+			expectedMaxBackground:       int64(BucketTypeZonal.DefaultMaxBackground()),
+			expectedCongestionThreshold: DefaultCongestionThreshold(int64(BucketTypeZonal.DefaultMaxBackground())),
 		},
 	}
 
