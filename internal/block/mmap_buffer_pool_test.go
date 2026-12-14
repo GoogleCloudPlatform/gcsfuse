@@ -34,7 +34,7 @@ func newTestBudget(initialBytes int64) *atomic.Int64 {
 	return b
 }
 
-func newTestMmapBufferPool(t *testing.T, blockSizeBytes int64, maxBlocksPerFile int, budget *atomic.Int64) *MmapBufferPool {
+func newTestMmapBufferPool(t *testing.T, blockSizeBytes int64, maxBlocksPerFile int64, budget *atomic.Int64) *MmapBufferPool {
 	t.Helper()
 	pool, err := NewMmapBufferPool(blockSizeBytes, maxBlocksPerFile, budget)
 	require.NoError(t, err)
@@ -47,7 +47,7 @@ func TestNewMmapBufferPool_InvalidConfig(t *testing.T) {
 	testCases := []struct {
 		name             string
 		blockSizeBytes   int64
-		maxBlocksPerFile int
+		maxBlocksPerFile int64
 		budget           *atomic.Int64
 	}{
 		{
@@ -129,9 +129,10 @@ func TestMmapBufferPool_Get_ReusesCachedBlock(t *testing.T) {
 	require.Len(t, reused, testPoolBlockSizeBytes)
 	assert.Same(t, seedPtr, &reused[0])
 	assert.Equal(t, int64(testPoolBlockSizeBytes), budget.Load())
+	assert.Equal(t, int64(1), pool.allocatedBlocks.Load())
 }
 
-func TestMmapBufferPool_Get_AnyPositiveMaxSizeReturnsBlock(t *testing.T) {
+func TestMmapBufferPool_Get_AnyPositiveSizeReturnsBlock(t *testing.T) {
 	testCases := []struct {
 		name    string
 		reqSize int
@@ -158,11 +159,12 @@ func TestMmapBufferPool_Get_AnyPositiveMaxSizeReturnsBlock(t *testing.T) {
 			require.Len(t, buf, testPoolBlockSizeBytes)
 			assert.Equal(t, testPoolBlockSizeBytes, cap(buf))
 			assert.Equal(t, int64(testPoolBlockSizeBytes), budget.Load())
+			assert.Equal(t, int64(1), pool.allocatedBlocks.Load())
 		})
 	}
 }
 
-func TestMmapBufferPool_Get_InvalidMaxSizeReturnsError(t *testing.T) {
+func TestMmapBufferPool_Get_InvalidSizeReturnsError(t *testing.T) {
 	budget := newTestBudget(2 * testPoolBlockSizeBytes)
 	pool := newTestMmapBufferPool(t, testPoolBlockSizeBytes, 2, budget)
 	cached, err := pool.Get(testPoolBlockSizeBytes)
@@ -188,6 +190,7 @@ func TestMmapBufferPool_Get_MmapFailureRestoresBudget(t *testing.T) {
 	assert.Nil(t, buf)
 	assert.ErrorContains(t, err, "mmap error")
 	assert.Equal(t, initialBudget, budget.Load())
+	assert.Equal(t, int64(0), pool.allocatedBlocks.Load())
 }
 
 func TestMmapBufferPool_TryGet_AllocatesWhenBudgetSufficient(t *testing.T) {
@@ -202,6 +205,7 @@ func TestMmapBufferPool_TryGet_AllocatesWhenBudgetSufficient(t *testing.T) {
 	require.Len(t, buf, testPoolBlockSizeBytes)
 	assert.Equal(t, testPoolBlockSizeBytes, cap(buf))
 	assert.Equal(t, int64(0), budget.Load())
+	assert.Equal(t, int64(1), pool.allocatedBlocks.Load())
 }
 
 func TestMmapBufferPool_TryGet_ReturnsFalseWhenBudgetInsufficient(t *testing.T) {
@@ -215,11 +219,33 @@ func TestMmapBufferPool_TryGet_ReturnsFalseWhenBudgetInsufficient(t *testing.T) 
 	assert.False(t, ok)
 	assert.Nil(t, buf)
 	assert.Equal(t, initialBudget, budget.Load())
+	assert.Equal(t, int64(0), pool.allocatedBlocks.Load())
 }
 
-func TestMmapBufferPool_TryGet_ReusesCachedBlockWhenBudgetExhausted(t *testing.T) {
-	budget := newTestBudget(testPoolBlockSizeBytes)
+func TestMmapBufferPool_TryGet_ReturnsFalseWhenPerWriterLimitReached(t *testing.T) {
+	budget := newTestBudget(4 * testPoolBlockSizeBytes)
 	pool := newTestMmapBufferPool(t, testPoolBlockSizeBytes, 2, budget)
+	buf1, ok, err := pool.TryGet(testPoolBlockSizeBytes)
+	require.NoError(t, err)
+	require.True(t, ok)
+	defer pool.Put(buf1)
+	buf2, ok, err := pool.TryGet(testPoolBlockSizeBytes)
+	require.NoError(t, err)
+	require.True(t, ok)
+	defer pool.Put(buf2)
+
+	buf3, ok, err := pool.TryGet(testPoolBlockSizeBytes)
+
+	require.NoError(t, err)
+	assert.False(t, ok)
+	assert.Nil(t, buf3)
+	assert.Equal(t, int64(2), pool.allocatedBlocks.Load())
+	assert.Equal(t, int64(2*testPoolBlockSizeBytes), budget.Load())
+}
+
+func TestMmapBufferPool_TryGet_ReusesCachedBlockWhenLimitsReached(t *testing.T) {
+	budget := newTestBudget(testPoolBlockSizeBytes)
+	pool := newTestMmapBufferPool(t, testPoolBlockSizeBytes, 1, budget)
 	seedBuf, err := pool.Get(testPoolBlockSizeBytes)
 	require.NoError(t, err)
 	seedPtr := &seedBuf[0]
@@ -233,9 +259,10 @@ func TestMmapBufferPool_TryGet_ReusesCachedBlockWhenBudgetExhausted(t *testing.T
 	require.Len(t, reused, testPoolBlockSizeBytes)
 	assert.Same(t, seedPtr, &reused[0])
 	assert.Equal(t, int64(0), budget.Load())
+	assert.Equal(t, int64(1), pool.allocatedBlocks.Load())
 }
 
-func TestMmapBufferPool_TryGet_AnyPositiveMaxSizeReturnsBlock(t *testing.T) {
+func TestMmapBufferPool_TryGet_AnyPositiveSizeReturnsBlock(t *testing.T) {
 	testCases := []struct {
 		name    string
 		reqSize int
@@ -263,11 +290,12 @@ func TestMmapBufferPool_TryGet_AnyPositiveMaxSizeReturnsBlock(t *testing.T) {
 			require.Len(t, buf, testPoolBlockSizeBytes)
 			assert.Equal(t, testPoolBlockSizeBytes, cap(buf))
 			assert.Equal(t, int64(testPoolBlockSizeBytes), budget.Load())
+			assert.Equal(t, int64(1), pool.allocatedBlocks.Load())
 		})
 	}
 }
 
-func TestMmapBufferPool_TryGet_InvalidMaxSizeReturnsError(t *testing.T) {
+func TestMmapBufferPool_TryGet_InvalidSizeReturnsError(t *testing.T) {
 	budget := newTestBudget(2 * testPoolBlockSizeBytes)
 	pool := newTestMmapBufferPool(t, testPoolBlockSizeBytes, 2, budget)
 	cached, err := pool.Get(testPoolBlockSizeBytes)
@@ -295,6 +323,7 @@ func TestMmapBufferPool_TryGet_MmapFailureRestoresBudget(t *testing.T) {
 	assert.Nil(t, buf)
 	assert.ErrorContains(t, err, "mmap error")
 	assert.Equal(t, initialBudget, budget.Load())
+	assert.Equal(t, int64(0), pool.allocatedBlocks.Load())
 }
 
 func TestMmapBufferPool_Put_CachesBlock(t *testing.T) {
@@ -307,6 +336,7 @@ func TestMmapBufferPool_Put_CachesBlock(t *testing.T) {
 
 	assert.Equal(t, 1, len(pool.freeBlocksCh))
 	assert.Equal(t, int64(testPoolBlockSizeBytes), budget.Load())
+	assert.Equal(t, int64(1), pool.allocatedBlocks.Load())
 }
 
 func TestMmapBufferPool_Put_UnmapsWhenFreeChannelIsFull(t *testing.T) {
@@ -321,6 +351,7 @@ func TestMmapBufferPool_Put_UnmapsWhenFreeChannelIsFull(t *testing.T) {
 	pool.Put(buf2)
 
 	assert.Equal(t, 1, len(pool.freeBlocksCh))
+	assert.Equal(t, int64(1), pool.allocatedBlocks.Load())
 	assert.Equal(t, int64(2*testPoolBlockSizeBytes), budget.Load())
 }
 
@@ -340,41 +371,6 @@ func TestMmapBufferPool_Put_RestoresSliceLength(t *testing.T) {
 	assert.Same(t, bufPtr, &reused[0])
 }
 
-func TestMmapBufferPool_Put_IgnoresUnexpectedCapacity(t *testing.T) {
-	budget := newTestBudget(2 * testPoolBlockSizeBytes)
-	pool := newTestMmapBufferPool(t, testPoolBlockSizeBytes, 2, budget)
-	validBuf, err := pool.Get(testPoolBlockSizeBytes)
-	require.NoError(t, err)
-	defer pool.Put(validBuf)
-
-	testCases := []struct {
-		name   string
-		badBuf []byte
-	}{
-		{
-			name:   "nil_slice",
-			badBuf: nil,
-		},
-		{
-			name:   "larger_capacity",
-			badBuf: make([]byte, testPoolBlockSizeBytes*2),
-		},
-		{
-			name:   "front_resliced_block",
-			badBuf: validBuf[1:],
-		},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			pool.Put(tc.badBuf)
-
-			assert.Equal(t, 0, len(pool.freeBlocksCh))
-			assert.Equal(t, int64(testPoolBlockSizeBytes), budget.Load())
-		})
-	}
-}
-
 func TestMmapBufferPool_Destroy_DrainsCachedBlocksAndIsIdempotent(t *testing.T) {
 	const initialBudget = int64(4 * testPoolBlockSizeBytes)
 	budget := newTestBudget(initialBudget)
@@ -391,6 +387,7 @@ func TestMmapBufferPool_Destroy_DrainsCachedBlocksAndIsIdempotent(t *testing.T) 
 	pool.Destroy()
 
 	assert.Equal(t, 0, len(pool.freeBlocksCh))
+	assert.Equal(t, int64(0), pool.allocatedBlocks.Load())
 	assert.Equal(t, initialBudget, budget.Load())
 }
 
@@ -433,5 +430,6 @@ func TestMmapBufferPool_ConcurrentAccessConservesGlobalBudget(t *testing.T) {
 	pool.Destroy()
 
 	assert.Equal(t, 0, len(pool.freeBlocksCh))
+	assert.Equal(t, int64(0), pool.allocatedBlocks.Load())
 	assert.Equal(t, initialBudget, budget.Load())
 }
