@@ -41,10 +41,7 @@ SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 sys.path.append(os.path.dirname(SCRIPT_DIR))
 from common import utils
 
-# The prefix prow-gob-internal-boskos- is needed to allow passing machine-type from gke csi driver to gcsfuse,
-# bypassing the check at
-# https://github.com/GoogleCloudPlatform/gcs-fuse-csi-driver/blob/15afd00dcc2cfe0f9753ddc53c81631ff037c3f2/pkg/csi_driver/utils.go#L532.
-STAGING_VERSION = "prow-gob-internal-boskos-orbax-benchmark"
+DEFAULT_STAGING_VERSION_BASE = "orbax-benchmark"
 
 
 def parse_all_gbytes_per_sec(logs):
@@ -152,7 +149,27 @@ async def main():
     parser.add_argument("--client_protocol", default=os.environ.get("CLIENT_PROTOCOL", "http1"), help="The client protocol to use for GCS. Can also be set with CLIENT_PROTOCOL env var.")
     parser.add_argument("--release_channel", default=os.environ.get("RELEASE_CHANNEL", "rapid"), help="GKE release channel (e.g. rapid, regular, stable). Can also be set with RELEASE_CHANNEL env var.")
     parser.add_argument("--cluster_version", default=os.environ.get("CLUSTER_VERSION", "latest"), help="GKE cluster version (e.g. latest or a specific version). Can also be set with CLUSTER_VERSION env var.")
+    parser.add_argument(
+        "--staging_version",
+        default=os.environ.get("STAGING_VERSION"),
+        help=(
+            "Staging version tag for the CSI driver image. Defaults to a"
+            " unique per-run tag with a random hash suffix. Required when"
+            " --skip_csi_driver_build is set. Can also be set with"
+            " STAGING_VERSION env var."
+        ),
+    )
     args = parser.parse_args()
+
+    try:
+        staging_version = utils.resolve_staging_version(
+            DEFAULT_STAGING_VERSION_BASE,
+            staging_version=args.staging_version,
+            skip_csi_driver_build=args.skip_csi_driver_build,
+        )
+    except ValueError as e:
+        parser.error(str(e))
+    print(f"Using CSI driver staging version: {staging_version}")
 
     # Append zone to default network and subnet names to avoid collisions
     if args.network_name == "gke-orbax-benchmark-network":
@@ -200,7 +217,11 @@ async def main():
                         cluster_version=args.cluster_version,
                     )
                 )
-                build_task = asyncio.create_task(utils.build_gcsfuse_image(args.project_id, gcsfuse_dir, STAGING_VERSION))
+                build_task = asyncio.create_task(
+                    utils.build_gcsfuse_image(
+                        args.project_id, gcsfuse_dir, staging_version
+                    )
+                )
                 try:
                     await asyncio.gather(setup_task, build_task)
                 except Exception:
@@ -208,7 +229,17 @@ async def main():
                     await asyncio.gather(setup_task, build_task, return_exceptions=True)
                     raise
 
-            throughputs = await execute_workload_and_gather_results(args.project_id, args.zone, args.cluster_name, args.bucket_name, timestamp, args.iterations, STAGING_VERSION, args.pod_timeout_seconds, args.client_protocol)
+            throughputs = await execute_workload_and_gather_results(
+                args.project_id,
+                args.zone,
+                args.cluster_name,
+                args.bucket_name,
+                timestamp,
+                args.iterations,
+                staging_version,
+                args.pod_timeout_seconds,
+                args.client_protocol,
+            )
 
             if not throughputs:
                 print("No throughput data was collected.", file=sys.stderr)
@@ -222,7 +253,16 @@ async def main():
                 print(f"Benchmark successful: {successful_iterations}/{len(throughputs)} iterations met the performance threshold ({args.performance_threshold_gbps} GB/s).")
         finally:
             if not args.no_cleanup:
-                await utils.cleanup(args.project_id, args.zone, args.cluster_name, args.network_name, args.subnet_name)
+                await utils.cleanup(
+                    args.project_id,
+                    args.zone,
+                    args.cluster_name,
+                    args.network_name,
+                    args.subnet_name,
+                    staging_version=(
+                        None if args.skip_csi_driver_build else staging_version
+                    ),
+                )
 
 if __name__ == "__main__":
     asyncio.run(main())
