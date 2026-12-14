@@ -467,8 +467,7 @@ func (sh *storageClient) lookupBucketType(bucketName string) (*gcs.BucketType, e
 		RCU:          isRCUBucket,
 	}
 	if sh.clientConfig.WriteConfig != nil {
-		bt = bt.WithRapidWriteStrategy(sh.clientConfig.WriteConfig.RapidWrite).
-			WithParallelUploadEnabled(sh.clientConfig.WriteConfig.ExperimentalEnableParallelUpload)
+		bt = bt.WithRapidWriteStrategy(sh.clientConfig.WriteConfig.RapidWrite)
 	}
 
 	return &bt, nil

@@ -562,7 +562,7 @@ func (testSuite *BucketHandleTest) TestCreateObjectMethodWhenGivenGenerationObje
 
 func (testSuite *BucketHandleTest) TestBucketHandle_CreateObjectWithParallelUploadReturnsCopyError() {
 	createBucketHandle(testSuite, &controlpb.StorageLayout{})
-	bucketType := gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyEnabled).WithParallelUploadEnabled(true)
+	bucketType := gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyExperimentalParallelUploads)
 	testSuite.bucketHandle.bucketType = &bucketType
 	testSuite.bucketHandle.writeConfig = &cfg.WriteConfig{RapidWrite: cfg.RapidWriteStrategyEnabled, BlockSizeMb: 32, MaxBlocksPerFile: 4}
 	copyErr := errors.New("read failed")
@@ -694,7 +694,7 @@ func (testSuite *BucketHandleTest) TestBucketHandle_WriterAttributes() {
 		},
 		{
 			name:                         "RCUBucket_ParallelUpload",
-			bucketType:                   gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyEnabled).WithParallelUploadEnabled(true),
+			bucketType:                   gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyExperimentalParallelUploads),
 			finalizeFileForRapid:         true,
 			maxBlocksPerFile:             4,
 			expectedAppend:               false,
@@ -815,8 +815,8 @@ func (testSuite *BucketHandleTest) TestBucketHandle_StorageClassOverrides() {
 		},
 		{
 			name:                        "RCUBucket_ParallelUploadEnabled",
-			bucketType:                  gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyEnabled).WithParallelUploadEnabled(true),
-			rapidWrite:                  cfg.RapidWriteStrategyEnabled,
+			bucketType:                  gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyExperimentalParallelUploads),
+			rapidWrite:                  cfg.RapidWriteStrategyExperimentalParallelUploads,
 			initialStorageClass:         "STANDARD",
 			expectedWriterStorageClass:  storageClassRapid,
 			expectedCreatedStorageClass: storageClassRapid,

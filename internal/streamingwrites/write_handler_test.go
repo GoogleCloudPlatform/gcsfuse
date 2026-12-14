@@ -50,7 +50,7 @@ func TestNewWriteHandler_RoutesByWriteStrategy(t *testing.T) {
 		},
 		{
 			name:         "Parallel",
-			bucketType:   gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyEnabled).WithParallelUploadEnabled(true),
+			bucketType:   gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyExperimentalParallelUploads),
 			expectedType: &unbufferedWriteHandlerImpl{},
 		},
 	}

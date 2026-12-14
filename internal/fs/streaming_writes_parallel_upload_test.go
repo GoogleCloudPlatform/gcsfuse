@@ -63,7 +63,7 @@ func (t *StreamingWritesParallelUploadTest) SetupSuite() {
 		MetadataCache: cfg.MetadataCacheConfig{TtlSecs: 0},
 	}
 	t.mountCfg.DisableWritebackCaching = true
-	bucketType = gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyEnabled).WithParallelUploadEnabled(true)
+	bucketType = gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyExperimentalParallelUploads)
 	t.SetUpTestSuite()
 }
 

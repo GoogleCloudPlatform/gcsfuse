@@ -226,7 +226,7 @@ func isValidMetadataCache(v *viper.Viper, c *MetadataCacheConfig) error {
 }
 
 func isValidWriteStreamingConfig(wc *WriteConfig) error {
-	if !wc.EnableStreamingWrites && !wc.ExperimentalEnableParallelUpload {
+	if !wc.EnableStreamingWrites && wc.RapidWrite != RapidWriteStrategyExperimentalParallelUploads {
 		return nil
 	}
 

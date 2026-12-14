@@ -208,7 +208,7 @@ func (bh *bucketHandle) getStorageClassForCreateObject(defaultStorageClass strin
 	// the bucket's default storage class.
 	if bh.BucketType().RCU {
 		// TODO(b/576160379): Revisit once write.rapid-write strategy options are updated.
-		if bh.writeConfig != nil && bh.writeConfig.RapidWrite == cfg.RapidWriteStrategyEnabled {
+		if bh.writeConfig != nil && (bh.writeConfig.RapidWrite == cfg.RapidWriteStrategyEnabled || bh.writeConfig.RapidWrite == cfg.RapidWriteStrategyExperimentalParallelUploads) {
 			return storageClassRapid
 		}
 		return ""

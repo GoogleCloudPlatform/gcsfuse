@@ -250,7 +250,7 @@ var AllFlagOptimizationRules = map[string]shared.OptimizationRules{"gcs-connecti
 				"rcu",
 			},
 			Conditions: map[string]any{
-				"write.experimental-enable-parallel-upload": true,
+				"write.rapid-write": "experimental-parallel-uploads",
 			},
 			Value: int64(4),
 		},

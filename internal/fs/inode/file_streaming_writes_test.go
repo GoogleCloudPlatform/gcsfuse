@@ -279,7 +279,7 @@ func TestFileStreamingWritesParallelUploadTestSuite(t *testing.T) {
 
 func (t *FileStreamingWritesParallelUploadTest) SetupTest() {
 	t.clock.SetTime(time.Date(2012, 8, 15, 22, 56, 0, 0, time.Local))
-	bucketType := gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyEnabled).WithParallelUploadEnabled(true)
+	bucketType := gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyExperimentalParallelUploads)
 	t.bucket = fake.NewFakeBucket(&t.clock, "some_bucket", bucketType)
 	t.setupTest()
 }
