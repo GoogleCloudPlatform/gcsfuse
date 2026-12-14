@@ -109,7 +109,7 @@ The standard gRPC storage client can be selected in two ways: because gRPC is de
 | DirectPath | Enforced for all requests | Tried first, not enforced |
 | CloudPath | Not used | Used as failover when DirectPath is not available |
 | Verification when the bucket is mounted | DirectPath connectivity is verified with a stat call (see [DirectPath Verification Retry](retries.md#directpath-verification-retry)) | None |
-| When DirectPath is not available | Falls back to the HTTP/1.1 storage client, or fails to mount the bucket with `--grpc-path-strategy=direct-path-only` | Requests go over CloudPath |
+| When DirectPath is not available | Falls back to the HTTP/1.1 storage client (default), or fails to mount the bucket with `--grpc-path-strategy=direct-path-only` | Requests go over CloudPath |
 | `--grpc-path-strategy` | Applied | Not applied |
 
 Both selections use the same [retry strategies](retries.md).
@@ -179,9 +179,11 @@ flowchart TD
 
 **Purpose:** gRPC client optimized for rapid buckets with bidirectional read streaming
 
+**Configuration Options:** Same as for the standard gRPC storage client
+
 ### 4. Storage Control Client
 
-**Purpose:** Handles HNS folder operations and utilizes GetStorageLayout to determine the bucket type. All calls go through the [GCSFuse-level control client retry](retries.md#gcsfuse-level-control-client-retry-with-stall-detection); the default (GAX) retries of the client library are disabled.
+**Purpose:** Handles HNS folder operations and utilizes GetStorageLayout to determine the bucket type. These operations go through the [GCSFuse-level control client retry](retries.md#gcsfuse-level-control-client-retry-with-stall-detection); the default (GAX) retries of the client library are disabled for them.
 
 **Operations:**
 - GetStorageLayout

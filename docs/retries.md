@@ -35,7 +35,7 @@ Policy:              storage.RetryAlways
 
 ### GCSFuse-Level Control Client Retry with Stall Detection
 
-Implemented [custom retry logic](https://github.com/GoogleCloudPlatform/gcsfuse/blob/master/internal/storage/storageutil/retry.go) for Folder APIs to mitigate stall issues and improve request reliability.
+Implemented [custom retry logic](https://github.com/GoogleCloudPlatform/gcsfuse/blob/master/internal/storage/storageutil/retry.go) for storage control APIs to mitigate stall issues and improve request reliability.
 
 **Applied To:**
 - All control client operations on all bucket types, except the long-running operation status call (`GetOperation`) that RenameFolder uses for polling (see RenameFolder Polling below)
@@ -53,14 +53,15 @@ Max Attempts:        0 (unlimited) (Configurable via `--max-retry-attempts`)
 - Exponential backoff with jitter
 - Stall detection with deadline per attempt
 - Retries on timeout and retryable errors (the same errors as the standard retry configuration)
-- No overall time budget. Retries stop only when the maximum number of attempts is reached or the request context is cancelled. With the default of unlimited attempts, the GetStorageLayout call made during mount is retried for as long as the error is retryable
-- This is the only retry layer for the control client, as the default (GAX) retries of the client library are disabled
+- No overall time budget. Retries stop only when the maximum number of attempts is reached or the request context is cancelled. The GetStorageLayout call does not use a request context, so with the default of unlimited attempts it is retried for as long as the error is retryable
+- This is the only retry layer for these operations, as the default (GAX) retries of the client library are disabled for them
 
 **RenameFolder Polling:**
 
 RenameFolder is a long-running operation. After the RenameFolder call succeeds, GCSFuse polls the operation until it completes:
 - The first poll is made immediately
 - The delay between subsequent polls grows linearly from 50 milliseconds to 30 seconds over 10 minutes, with ±10% jitter
+- Each poll keeps the client library defaults: a timeout of 10 seconds, and retries on gRPC `UNAVAILABLE` within that timeout
 - Retryable errors while polling are ignored and the polling continues
 - Polling stops only when the operation completes or fails, or when the request context is cancelled
 
@@ -108,7 +109,7 @@ Increase Rate:       15 (Configurable via `--read-stall-req-increase-rate`)
 - Dynamic timeout adjustment based on request performance
 
 **Features:**
-- The timeout covers starting a read, until the first response is received. A read that times out is retried as per the standard retry configuration
+- The timeout covers starting a read, until the first response is received. On rapid buckets, several reads can share one read stream. The timeout then applies when the stream is first opened, not to each read on it. An attempt that times out is retried as per the standard retry configuration
 
 ### Write Stall Retry Configuration
 
