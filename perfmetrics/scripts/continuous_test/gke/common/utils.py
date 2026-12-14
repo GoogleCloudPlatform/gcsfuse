@@ -81,20 +81,17 @@ def resolve_staging_version(
         provided.
   """
   cleaned = (staging_version or "").strip()
-  if skip_csi_driver_build:
-    if not cleaned:
+  if not cleaned:
+    if skip_csi_driver_build:
       raise ValueError(
           "--staging_version (or STAGING_VERSION env var) is required when"
           " --skip_csi_driver_build is set."
       )
+    return generate_staging_version(base_name)
+
+  if cleaned.startswith(STAGING_VERSION_PREFIX):
     return cleaned
-
-  if cleaned:
-    if cleaned.startswith(STAGING_VERSION_PREFIX):
-      return cleaned
-    return f"{STAGING_VERSION_PREFIX}{cleaned}"
-
-  return generate_staging_version(base_name)
+  return f"{STAGING_VERSION_PREFIX}{cleaned}"
 
 
 async def run_command_async(command_list, check=True, cwd=None):
@@ -728,7 +725,16 @@ async def delete_gcsfuse_images(project_id, staging_version):
     for suffix in CSI_DRIVER_TAG_SUFFIXES:
       await _delete_single_image_tag(f"{base_image}:{staging_version}{suffix}")
 
-  await asyncio.gather(*(_delete_package(name) for name in CSI_DRIVER_IMAGE_NAMES))
+  results = await asyncio.gather(
+      *(_delete_package(name) for name in CSI_DRIVER_IMAGE_NAMES),
+      return_exceptions=True,
+  )
+  for image_name, result in zip(CSI_DRIVER_IMAGE_NAMES, results):
+    if isinstance(result, Exception):
+      print(
+          f"Warning: Failed to clean up images for '{image_name}': {result}",
+          file=sys.stderr,
+      )
 
 
 async def cleanup(
