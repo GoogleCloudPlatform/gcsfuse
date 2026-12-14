@@ -223,6 +223,8 @@ async def setup_gke_cluster(
     machine_type,
     node_pool_name,
     reservation_name=None,
+    release_channel=None,
+    cluster_version=None,
 ):
   """Sets up the GKE cluster and required node pool.
 
@@ -240,6 +242,9 @@ async def setup_gke_cluster(
       machine_type: The machine type for the node pool.
       node_pool_name: The name of the node pool.
       reservation_name: The specific reservation to use for the nodes.
+      release_channel: The GKE release channel (e.g. rapid, regular, stable).
+      cluster_version: The GKE cluster version (e.g. latest or a specific
+        version).
   """
   print(f"Setting up GKE cluster '{cluster_name}' in zone '{zone}'...")
   if await get_cluster_async(project_id, zone, cluster_name):
@@ -291,6 +296,10 @@ async def setup_gke_cluster(
         "--addons=GcsFuseCsiDriver",
         "--num-nodes=1",
     ]
+    if release_channel:
+      cmd.append(f"--release-channel={release_channel}")
+    if cluster_version:
+      cmd.append(f"--cluster-version={cluster_version}")
     await run_command_async(cmd)
     print(f"Creating node pool '{node_pool_name}'...")
     await create_node_pool_async(
