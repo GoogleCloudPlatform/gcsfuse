@@ -158,7 +158,7 @@ func (s *KernelReaderParamsSuite) TestKernelParamVerification() {
 
 	optimizedReadAhead := "16384"
 	optimizedMaxBackground := fmt.Sprintf("%d", cfg.StorageClassRapid.DefaultMaxBackground())
-	optimizedCongestion := fmt.Sprintf("%d", cfg.StorageClassRapid.DefaultCongestionThreshold())
+	optimizedCongestion := fmt.Sprintf("%d", cfg.DefaultCongestionThreshold(int64(cfg.StorageClassRapid.DefaultMaxBackground())))
 
 	s.verifyKernelParam(readAheadPath, s.expectedReadAhead, optimizedReadAhead)
 	s.verifyKernelParam(maxBackgroundPath, s.expectedMaxBackground, optimizedMaxBackground)

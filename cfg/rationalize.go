@@ -192,6 +192,14 @@ func resolveKernelReadAhead(v *viper.Viper, c *Config) {
 	c.FileSystem.MaxReadAheadKb = max(c.FileSystem.MaxReadAheadKb, c.FileSystem.FuseMaxRequestSizeKb)
 }
 
+// resolveCongestionThreshold sets congestion-threshold to 75% of max-background
+// when congestion-threshold is 0 (unset or explicitly 0).
+func resolveCongestionThreshold(c *Config) {
+	if c.FileSystem.CongestionThreshold == 0 {
+		c.FileSystem.CongestionThreshold = DefaultCongestionThreshold(c.FileSystem.MaxBackground)
+	}
+}
+
 // Rationalize updates the config fields based on the values of other fields.
 func Rationalize(v *viper.Viper, c *Config, optimizedFlags []string) error {
 	var err error
@@ -215,6 +223,7 @@ func Rationalize(v *viper.Viper, c *Config, optimizedFlags []string) error {
 	resolveGCSRetriesConfig(&c.GcsRetries)
 	resolveOnlyDir(c)
 	resolveKernelReadAhead(v, c)
+	resolveCongestionThreshold(c)
 
 	return nil
 }

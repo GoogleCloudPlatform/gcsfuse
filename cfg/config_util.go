@@ -58,8 +58,8 @@ func (sc StorageClass) DefaultMaxBackground() int {
 	return min(max(12, 2*runtime.NumCPU()), limit)
 }
 
-func (sc StorageClass) DefaultCongestionThreshold() int {
-	return (3 * sc.DefaultMaxBackground()) / 4
+func DefaultCongestionThreshold(maxBackground int64) int64 {
+	return (3 * maxBackground) / 4
 }
 
 func (sc StorageClass) DefaultMaxReadAheadKb() int {
