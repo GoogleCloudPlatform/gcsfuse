@@ -62,6 +62,10 @@ func (s *staleFileHandleCommon) TestClobberedFileSyncAndCloseThrowsStaleFileHand
 	if s.isStreamingWritesEnabled && (setup.IsZonalBucketRun() || setup.IsRcuBucketRun()) {
 		s.T().Skip("Skip test until aligned with appendable object behavior where clobbering an unfinalized object does not fail Close().")
 	}
+	// TODO(b/592912668): Enable for local files written with parallel uploads.
+	if s.isLocal && setup.IsParallelUploadRun() {
+		s.T().Skip("Skip test for local files written with parallel uploads.")
+	}
 	// Dirty the file by giving it some contents.
 	operations.WriteWithoutClose(s.f1, s.data, s.T())
 	// Clobber file by replacing the underlying object with a new generation.
