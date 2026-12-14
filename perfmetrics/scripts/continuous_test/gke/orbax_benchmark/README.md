@@ -39,7 +39,9 @@ usage: run_benchmark.py [-h] [--project_id PROJECT_ID] --bucket_name BUCKET_NAME
                         [--reservation_name RESERVATION_NAME] [--no_cleanup] \
                         [--iterations ITERATIONS] \
                         [--performance_threshold_gbps PERFORMANCE_THRESHOLD_GBPS] \
-                        [--pod_timeout_seconds POD_TIMEOUT_SECONDS] [--skip_csi_driver_build]
+                        [--pod_timeout_seconds POD_TIMEOUT_SECONDS] [--skip_csi_driver_build] \
+                        [--client_protocol CLIENT_PROTOCOL] [--release_channel RELEASE_CHANNEL] \
+                        [--cluster_version CLUSTER_VERSION]
 ```
 
 ### Argument Reference
@@ -61,6 +63,9 @@ Argument                  | Description                                         
 `--performance_threshold_gbps` | Minimum throughput in GB/s for a successful iteration.      | `13.0`
 `--pod_timeout_seconds`   | Timeout in seconds for the pod to complete.                      | `1800` (30 mins)
 `--skip_csi_driver_build` | If set, skips building the CSI driver image (assumes it exists). | `False`
+`--client_protocol`       | The client protocol to use for GCS (`http1` or `grpc`).          | `http1` (Env: `CLIENT_PROTOCOL`)
+`--release_channel`       | GKE release channel (`rapid`, `regular`, `stable`).              | `rapid` (Env: `RELEASE_CHANNEL`)
+`--cluster_version`       | GKE cluster version (`latest` or a specific version).            | `latest` (Env: `CLUSTER_VERSION`)
 ```
 
 ## Example

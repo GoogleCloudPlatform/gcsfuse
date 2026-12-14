@@ -150,6 +150,8 @@ async def main():
     parser.add_argument("--pod_timeout_seconds", type=int, default=int(os.environ.get("POD_TIMEOUT_SECONDS", 1800)), help="Timeout in seconds for the benchmark pod to complete. Can also be set with POD_TIMEOUT_SECONDS env var.")
     parser.add_argument("--skip_csi_driver_build", action="store_true", default=os.environ.get("SKIP_CSI_DRIVER_BUILD", "False").lower() in ("true", "1"), help="Skip building the CSI driver. Can also be set with SKIP_CSI_DRIVER_BUILD=true env var.")
     parser.add_argument("--client_protocol", default=os.environ.get("CLIENT_PROTOCOL", "http1"), help="The client protocol to use for GCS. Can also be set with CLIENT_PROTOCOL env var.")
+    parser.add_argument("--release_channel", default=os.environ.get("RELEASE_CHANNEL", "rapid"), help="GKE release channel (e.g. rapid, regular, stable). Can also be set with RELEASE_CHANNEL env var.")
+    parser.add_argument("--cluster_version", default=os.environ.get("CLUSTER_VERSION", "latest"), help="GKE cluster version (e.g. latest or a specific version). Can also be set with CLUSTER_VERSION env var.")
     args = parser.parse_args()
 
     # Append zone to default network and subnet names to avoid collisions
@@ -169,9 +171,9 @@ async def main():
             _, _, gcsfuse_dir = await utils.clone_and_log_branch_info(args.gcsfuse_branch, temp_dir)
 
             if args.skip_csi_driver_build:
-                await utils.setup_gke_cluster(args.project_id, args.zone, args.cluster_name, args.network_name, args.subnet_name, args.zone.rsplit('-', 1)[0], args.machine_type, args.node_pool_name, args.reservation_name)
+                await utils.setup_gke_cluster(args.project_id, args.zone, args.cluster_name, args.network_name, args.subnet_name, args.zone.rsplit('-', 1)[0], args.machine_type, args.node_pool_name, args.reservation_name, release_channel=args.release_channel, cluster_version=args.cluster_version)
             else:
-                setup_task = asyncio.create_task(utils.setup_gke_cluster(args.project_id, args.zone, args.cluster_name, args.network_name, args.subnet_name, args.zone.rsplit('-', 1)[0], args.machine_type, args.node_pool_name, args.reservation_name))
+                setup_task = asyncio.create_task(utils.setup_gke_cluster(args.project_id, args.zone, args.cluster_name, args.network_name, args.subnet_name, args.zone.rsplit('-', 1)[0], args.machine_type, args.node_pool_name, args.reservation_name, release_channel=args.release_channel, cluster_version=args.cluster_version))
                 build_task = asyncio.create_task(utils.build_gcsfuse_image(args.project_id, gcsfuse_dir, STAGING_VERSION))
                 try:
                     await asyncio.gather(setup_task, build_task)
@@ -188,12 +190,8 @@ async def main():
 
             successful_iterations = sum(1 for t in throughputs if t >= args.performance_threshold_gbps)
             if successful_iterations < (len(throughputs) * 5)/8: # At least 5/8th of the iterations must meet the threshold.
-                if args.client_protocol == "grpc":
-                    # TODO: Remove this skip once the performance regression is addressed for GRPC.
-                    print(f"Warning: Only {successful_iterations}/{len(throughputs)} iterations were >= {args.performance_threshold_gbps} gbytes/sec, but continuing as success for GRPC.")
-                else:
-                    print(f"Benchmark failed: Only {successful_iterations}/{len(throughputs)} iterations were >= {args.performance_threshold_gbps} gbytes/sec.", file=sys.stderr)
-                    sys.exit(-1)
+                print(f"Benchmark failed: Only {successful_iterations}/{len(throughputs)} iterations were >= {args.performance_threshold_gbps} gbytes/sec.", file=sys.stderr)
+                sys.exit(-1)
             else:
                 print(f"Benchmark successful: {successful_iterations}/{len(throughputs)} iterations met the performance threshold ({args.performance_threshold_gbps} GB/s).")
         finally:
