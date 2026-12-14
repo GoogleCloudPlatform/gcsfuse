@@ -502,10 +502,10 @@ func TestRationalizeCongestionThreshold(t *testing.T) {
 			expectedCongestionThreshold: 25,
 		},
 		{
-			name:                        "cli_explicit_zero_congestion_threshold_preserved",
+			name:                        "cli_explicit_zero_congestion_threshold_sets_75_percent",
 			cliArgs:                     []string{"--max-background=80", "--congestion-threshold=0"},
 			expectedMaxBackground:       80,
-			expectedCongestionThreshold: 0,
+			expectedCongestionThreshold: 60,
 		},
 		{
 			name: "config_file_max_background_sets_75_percent_congestion_threshold",

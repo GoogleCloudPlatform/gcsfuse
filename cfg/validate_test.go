@@ -1628,3 +1628,48 @@ func TestIsValidMaxReadAheadKbError(t *testing.T) {
 		})
 	}
 }
+
+func TestIsValidBackgroundConfigValid(t *testing.T) {
+	testCases := []struct {
+		name                string
+		maxBackground       int64
+		congestionThreshold int64
+	}{
+		{"both_zero", 0, 0},
+		{"max_background_only", 100, 0},
+		{"congestion_threshold_only", 0, 50},
+		{"both_valid_less", 100, 75},
+		{"both_valid_equal", 100, 100},
+		{"congestion_threshold_exceeds_max_background", 50, 51},
+		{"both_at_kernel_max", FuseMaxBackgroundLimit, FuseMaxBackgroundLimit},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := isValidBackgroundConfig(tc.maxBackground, tc.congestionThreshold)
+
+			assert.NoError(t, err)
+		})
+	}
+}
+
+func TestIsValidBackgroundConfigError(t *testing.T) {
+	testCases := []struct {
+		name                string
+		maxBackground       int64
+		congestionThreshold int64
+	}{
+		{"negative_max_background", -1, 0},
+		{"max_background_exceeds_limit", FuseMaxBackgroundLimit + 1, 0},
+		{"negative_congestion_threshold", 0, -1},
+		{"congestion_threshold_exceeds_limit", 0, FuseMaxBackgroundLimit + 1},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := isValidBackgroundConfig(tc.maxBackground, tc.congestionThreshold)
+
+			assert.Error(t, err)
+		})
+	}
+}

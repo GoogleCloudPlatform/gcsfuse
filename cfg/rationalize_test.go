@@ -1318,11 +1318,11 @@ func TestResolveCongestionThreshold(t *testing.T) {
 			expectedCongestionThreshold: 40,
 		},
 		{
-			name:                        "explicit_zero_congestion_threshold_preserved",
+			name:                        "explicit_zero_congestion_threshold_sets_75_percent",
 			maxBackground:               100,
 			congestionThreshold:         0,
 			explicitCongestionThreshold: true,
-			expectedCongestionThreshold: 0,
+			expectedCongestionThreshold: 75,
 		},
 		{
 			name:                        "explicit_congestion_threshold_with_zero_max_background",
@@ -1369,7 +1369,7 @@ func TestRationalizeCongestionThresholdWithBucketOptimization(t *testing.T) {
 			userSetFlags:                map[string]any{},
 			setupConfig:                 func(c *Config) {},
 			expectedMaxBackground:       int64(StorageClassRapid.DefaultMaxBackground()),
-			expectedCongestionThreshold: int64(StorageClassRapid.DefaultCongestionThreshold()),
+			expectedCongestionThreshold: DefaultCongestionThreshold(int64(StorageClassRapid.DefaultMaxBackground())),
 		},
 		{
 			name:                        "flat_bucket_default",
@@ -1377,7 +1377,7 @@ func TestRationalizeCongestionThresholdWithBucketOptimization(t *testing.T) {
 			userSetFlags:                map[string]any{},
 			setupConfig:                 func(c *Config) {},
 			expectedMaxBackground:       int64(StorageClassStandard.DefaultMaxBackground()),
-			expectedCongestionThreshold: int64(StorageClassStandard.DefaultCongestionThreshold()),
+			expectedCongestionThreshold: DefaultCongestionThreshold(int64(StorageClassStandard.DefaultMaxBackground())),
 		},
 		{
 			name:       "zonal_bucket_explicit_max_background",
@@ -1439,7 +1439,7 @@ func TestRationalizeCongestionThresholdWithBucketOptimization(t *testing.T) {
 				c.FileSystem.CongestionThreshold = 0
 			},
 			expectedMaxBackground:       int64(StorageClassRapid.DefaultMaxBackground()),
-			expectedCongestionThreshold: 0,
+			expectedCongestionThreshold: DefaultCongestionThreshold(int64(StorageClassRapid.DefaultMaxBackground())),
 		},
 	}
 

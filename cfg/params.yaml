@@ -421,7 +421,7 @@ params:
     usage: >-
       Sets the congestion threshold for background requests. When the number of
       outstanding requests exceeds this threshold, the kernel may start blocking
-      new requests. 0 means system default (typically 75% of max-background; 9).
+      new requests. 0 means the default value, which is 75% of max-background.
     default: "0"
     hide-flag: true
 

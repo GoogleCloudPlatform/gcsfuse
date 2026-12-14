@@ -31,8 +31,11 @@ func Test_DefaultMaxBackground(t *testing.T) {
 }
 
 func Test_DefaultCongestionThreshold(t *testing.T) {
-	assert.Equal(t, (3*StorageClassRapid.DefaultMaxBackground())/4, StorageClassRapid.DefaultCongestionThreshold())
-	assert.Equal(t, (3*StorageClassStandard.DefaultMaxBackground())/4, StorageClassStandard.DefaultCongestionThreshold())
+	assert.Equal(t, int64(0), DefaultCongestionThreshold(0))
+	assert.Equal(t, int64(9), DefaultCongestionThreshold(12))
+	assert.Equal(t, int64(37), DefaultCongestionThreshold(50))
+	assert.Equal(t, int64(72), DefaultCongestionThreshold(96))
+	assert.Equal(t, int64(144), DefaultCongestionThreshold(192))
 }
 
 func Test_DefaultFuseMaxRequestSizeKb(t *testing.T) {
