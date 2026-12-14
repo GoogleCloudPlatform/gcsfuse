@@ -171,9 +171,35 @@ async def main():
             _, _, gcsfuse_dir = await utils.clone_and_log_branch_info(args.gcsfuse_branch, temp_dir)
 
             if args.skip_csi_driver_build:
-                await utils.setup_gke_cluster(args.project_id, args.zone, args.cluster_name, args.network_name, args.subnet_name, args.zone.rsplit('-', 1)[0], args.machine_type, args.node_pool_name, args.reservation_name, release_channel=args.release_channel, cluster_version=args.cluster_version)
+                await utils.setup_gke_cluster(
+                    args.project_id,
+                    args.zone,
+                    args.cluster_name,
+                    args.network_name,
+                    args.subnet_name,
+                    args.zone.rsplit('-', 1)[0],
+                    args.machine_type,
+                    args.node_pool_name,
+                    args.reservation_name,
+                    release_channel=args.release_channel,
+                    cluster_version=args.cluster_version,
+                )
             else:
-                setup_task = asyncio.create_task(utils.setup_gke_cluster(args.project_id, args.zone, args.cluster_name, args.network_name, args.subnet_name, args.zone.rsplit('-', 1)[0], args.machine_type, args.node_pool_name, args.reservation_name, release_channel=args.release_channel, cluster_version=args.cluster_version))
+                setup_task = asyncio.create_task(
+                    utils.setup_gke_cluster(
+                        args.project_id,
+                        args.zone,
+                        args.cluster_name,
+                        args.network_name,
+                        args.subnet_name,
+                        args.zone.rsplit('-', 1)[0],
+                        args.machine_type,
+                        args.node_pool_name,
+                        args.reservation_name,
+                        release_channel=args.release_channel,
+                        cluster_version=args.cluster_version,
+                    )
+                )
                 build_task = asyncio.create_task(utils.build_gcsfuse_image(args.project_id, gcsfuse_dir, STAGING_VERSION))
                 try:
                     await asyncio.gather(setup_task, build_task)
@@ -186,12 +212,12 @@ async def main():
 
             if not throughputs:
                 print("No throughput data was collected.", file=sys.stderr)
-                sys.exit(-1)
+                sys.exit(1)
 
             successful_iterations = sum(1 for t in throughputs if t >= args.performance_threshold_gbps)
             if successful_iterations < (len(throughputs) * 5)/8: # At least 5/8th of the iterations must meet the threshold.
                 print(f"Benchmark failed: Only {successful_iterations}/{len(throughputs)} iterations were >= {args.performance_threshold_gbps} gbytes/sec.", file=sys.stderr)
-                sys.exit(-1)
+                sys.exit(1)
             else:
                 print(f"Benchmark successful: {successful_iterations}/{len(throughputs)} iterations met the performance threshold ({args.performance_threshold_gbps} GB/s).")
         finally:
