@@ -330,7 +330,7 @@ func (mrdWrapper *MultiRangeDownloaderWrapper) Read(ctx context.Context, buf []b
 		err = fmt.Errorf("MultiRangeDownloaderWrapper::Read: %w", err)
 		logger.Error(err.Error())
 	}
-	monitor.CaptureMultiRangeDownloaderMetrics(ctx, metricHandle, "MultiRangeDownloader::Add", start)
+	monitor.CaptureMultiRangeDownloaderMetrics(ctx, metricHandle, "MultiRangeDownloader::Add", start, err)
 
 	return
 }

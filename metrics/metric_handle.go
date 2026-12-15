@@ -29,6 +29,32 @@ const (
 	EntryStatusPositiveAttr EntryStatus = "positive"
 )
 
+// ErrorType is a custom type for the error_type attribute.
+type ErrorType string
+
+const (
+	ErrorTypeABORTEDAttr             ErrorType = "ABORTED"
+	ErrorTypeALREADYEXISTSAttr       ErrorType = "ALREADY_EXISTS"
+	ErrorTypeAUTHENTICATIONERRORAttr ErrorType = "AUTHENTICATION_ERROR"
+	ErrorTypeCANCELLEDAttr           ErrorType = "CANCELLED"
+	ErrorTypeCONNECTIVITYAttr        ErrorType = "CONNECTIVITY"
+	ErrorTypeDATALOSSAttr            ErrorType = "DATA_LOSS"
+	ErrorTypeDEADLINEEXCEEDEDAttr    ErrorType = "DEADLINE_EXCEEDED"
+	ErrorTypeFAILEDPRECONDITIONAttr  ErrorType = "FAILED_PRECONDITION"
+	ErrorTypeINTERNALAttr            ErrorType = "INTERNAL"
+	ErrorTypeINVALIDARGUMENTAttr     ErrorType = "INVALID_ARGUMENT"
+	ErrorTypeNOTFOUNDAttr            ErrorType = "NOT_FOUND"
+	ErrorTypeOKAttr                  ErrorType = "OK"
+	ErrorTypeOUTOFRANGEAttr          ErrorType = "OUT_OF_RANGE"
+	ErrorTypePERMISSIONDENIEDAttr    ErrorType = "PERMISSION_DENIED"
+	ErrorTypeRESOURCEEXHAUSTEDAttr   ErrorType = "RESOURCE_EXHAUSTED"
+	ErrorTypeTIMEOUTAttr             ErrorType = "TIMEOUT"
+	ErrorTypeUNAUTHENTICATEDAttr     ErrorType = "UNAUTHENTICATED"
+	ErrorTypeUNAVAILABLEAttr         ErrorType = "UNAVAILABLE"
+	ErrorTypeUNIMPLEMENTEDAttr       ErrorType = "UNIMPLEMENTED"
+	ErrorTypeUNKNOWNAttr             ErrorType = "UNKNOWN"
+)
+
 // FsErrorCategory is a custom type for the fs_error_category attribute.
 type FsErrorCategory string
 
@@ -227,8 +253,8 @@ type MetricHandle interface {
 	// GcsReaderCount - The cumulative number of GCS object readers opened or closed.
 	GcsReaderCount(inc int64, ioMethod IoMethod)
 
-	// GcsRequestCount - The cumulative number of GCS requests processed along with the GCS method.
-	GcsRequestCount(inc int64, gcsMethod GcsMethod)
+	// GcsRequestCount - The cumulative number of GCS requests processed along with the GCS method and the outcome (error_type). error_type is OK for success, the canonical status for errors reported by GCS (e.g. NOT_FOUND, RESOURCE_EXHAUSTED), or a client-side class (TIMEOUT, CONNECTIVITY, AUTHENTICATION_ERROR). Values match the GCS Go SDK error.type attribute.
+	GcsRequestCount(inc int64, errorType ErrorType, gcsMethod GcsMethod)
 
 	// GcsRequestLatencies - The cumulative distribution of the GCS request latencies.
 	GcsRequestLatencies(ctx context.Context, latency time.Duration, gcsMethod GcsMethod)
