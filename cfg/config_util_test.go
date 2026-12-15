@@ -24,10 +24,12 @@ import (
 
 func Test_DefaultMaxBackground(t *testing.T) {
 	expectedRapid := min(max(12, 2*runtime.NumCPU()), rapidMaxBackground)
-	assert.Equal(t, expectedRapid, StorageClassRapid.DefaultMaxBackground())
+	assert.Equal(t, expectedRapid, BucketTypeZonal.DefaultMaxBackground())
+	assert.Equal(t, expectedRapid, BucketTypeRCU.DefaultMaxBackground())
 
 	expectedStandard := min(max(12, 2*runtime.NumCPU()), nonRapidMaxBackground)
-	assert.Equal(t, expectedStandard, StorageClassStandard.DefaultMaxBackground())
+	assert.Equal(t, expectedStandard, BucketTypeFlat.DefaultMaxBackground())
+	assert.Equal(t, expectedStandard, BucketTypeHierarchical.DefaultMaxBackground())
 }
 
 func Test_DefaultCongestionThreshold(t *testing.T) {
@@ -39,13 +41,17 @@ func Test_DefaultCongestionThreshold(t *testing.T) {
 }
 
 func Test_DefaultFuseMaxRequestSizeKb(t *testing.T) {
-	assert.Equal(t, rapidMaxRequestSizeKb, StorageClassRapid.DefaultFuseMaxRequestSizeKb())
-	assert.Equal(t, nonRapidMaxRequestSizeKb, StorageClassStandard.DefaultFuseMaxRequestSizeKb())
+	assert.Equal(t, rapidMaxRequestSizeKb, BucketTypeZonal.DefaultFuseMaxRequestSizeKb())
+	assert.Equal(t, rapidMaxRequestSizeKb, BucketTypeRCU.DefaultFuseMaxRequestSizeKb())
+	assert.Equal(t, nonRapidMaxRequestSizeKb, BucketTypeFlat.DefaultFuseMaxRequestSizeKb())
+	assert.Equal(t, nonRapidMaxRequestSizeKb, BucketTypeHierarchical.DefaultFuseMaxRequestSizeKb())
 }
 
 func Test_DefaultMaxReadAheadKb(t *testing.T) {
-	assert.Equal(t, rapidMaxReadAheadKb, StorageClassRapid.DefaultMaxReadAheadKb())
-	assert.Equal(t, nonRapidMaxReadAheadKb, StorageClassStandard.DefaultMaxReadAheadKb())
+	assert.Equal(t, zonalMaxReadAheadKb, BucketTypeZonal.DefaultMaxReadAheadKb())
+	assert.Equal(t, rcuMaxReadAheadKb, BucketTypeRCU.DefaultMaxReadAheadKb())
+	assert.Equal(t, nonRapidMaxReadAheadKb, BucketTypeFlat.DefaultMaxReadAheadKb())
+	assert.Equal(t, nonRapidMaxReadAheadKb, BucketTypeHierarchical.DefaultMaxReadAheadKb())
 }
 
 func Test_DefaultMaxParallelDownloads(t *testing.T) {
@@ -315,11 +321,4 @@ func Test_MaxPagesForRequestSizeKb(t *testing.T) {
 			assert.Equal(t, tt.expected, MaxPagesForRequestSizeKb(tt.requestSizeKb))
 		})
 	}
-}
-
-func Test_StorageClass(t *testing.T) {
-	assert.Equal(t, StorageClassRapid, BucketTypeZonal.StorageClass())
-	assert.Equal(t, StorageClassRapid, BucketTypeRCU.StorageClass())
-	assert.Equal(t, StorageClassStandard, BucketTypeFlat.StorageClass())
-	assert.Equal(t, StorageClassStandard, BucketTypeHierarchical.StorageClass())
 }

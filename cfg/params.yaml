@@ -514,12 +514,12 @@ params:
       Additionally, on GKE, the system-wide setting is capped to 16 MiB (16384 KiB) by default by the CSI driver.
       If needed to be set beyond that on GKE, the user has to manually increase the value on the node before
       GCSFuse mounting begins. Requires enable-kernel-reader to be set to true, otherwise the value will be ignored. Not supported for rapid buckets for now. Setting this flag on rapid buckets will result in mount failure.
-    default: "StorageClassRapid.DefaultFuseMaxRequestSizeKb()"
+    default: "BucketTypeZonal.DefaultFuseMaxRequestSizeKb()"
     hide-flag: true
     optimizations:
       bucket-type-optimization:
         - bucket-type: "flat, hierarchical"
-          value: "StorageClassStandard.DefaultFuseMaxRequestSizeKb()"
+          value: "BucketTypeFlat.DefaultFuseMaxRequestSizeKb()"
 
   - config-path: "file-system.fuse-max-write-size-kb"
     proto-tag: 52
@@ -614,9 +614,9 @@ params:
     optimizations:
       bucket-type-optimization:
         - bucket-type: "zonal, rcu"
-          value: "StorageClassRapid.DefaultMaxBackground()"
+          value: "BucketTypeZonal.DefaultMaxBackground()"
         - bucket-type: "flat, hierarchical"
-          value: "StorageClassStandard.DefaultMaxBackground()"
+          value: "BucketTypeFlat.DefaultMaxBackground()"
 
   - config-path: "file-system.max-read-ahead-kb"
     proto-tag: 60
@@ -632,10 +632,12 @@ params:
     hide-flag: true
     optimizations:
       bucket-type-optimization:
-        - bucket-type: "zonal, rcu"
-          value: "StorageClassRapid.DefaultMaxReadAheadKb()"
+        - bucket-type: "zonal"
+          value: "BucketTypeZonal.DefaultMaxReadAheadKb()"
+        - bucket-type: "rcu"
+          value: "BucketTypeRCU.DefaultMaxReadAheadKb()"
         - bucket-type: "flat, hierarchical"
-          value: "StorageClassStandard.DefaultMaxReadAheadKb()"
+          value: "BucketTypeFlat.DefaultMaxReadAheadKb()"
 
   - config-path: "file-system.rename-dir-limit"
     proto-tag: 61
@@ -1629,6 +1631,10 @@ params:
       For Rapid Cache Ultra, controls the storage class used for writes.
       Value can be 'enabled' (RAPID storage class) or 'disabled' (bucket default storage class).
     default: "disabled"
+    optimizations:
+      profiles:
+        - name: "aiml-checkpointing"
+          value: "enabled"
 
   - flag-name: "debug_fs"
     type: "bool"

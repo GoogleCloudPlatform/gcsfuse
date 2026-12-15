@@ -25,7 +25,8 @@ import (
 // Rapid bucket defaults (zonal, Rapid Cache Ultra)
 const (
 	rapidMaxBackground    = 192
-	rapidMaxReadAheadKb   = 16 * 1024 // 16 MiB
+	zonalMaxReadAheadKb   = 16 * 1024 // 16 MiB
+	rcuMaxReadAheadKb     = 64 * 1024 // 64 MiB
 	rapidMaxRequestSizeKb = 1024      // 1 MiB
 )
 
@@ -38,11 +39,11 @@ const (
 
 var kernelPageSize int = os.Getpagesize()
 
-func (sc StorageClass) DefaultFuseMaxRequestSizeKb() int {
-	if sc != StorageClassRapid {
-		return nonRapidMaxRequestSizeKb
+func (bt BucketType) DefaultFuseMaxRequestSizeKb() int {
+	if bt.IsRapid() {
+		return rapidMaxRequestSizeKb
 	}
-	return rapidMaxRequestSizeKb
+	return nonRapidMaxRequestSizeKb
 }
 
 // MaxPagesForRequestSizeKb converts a request size in KiB to the number of kernel pages.
@@ -50,9 +51,9 @@ func MaxPagesForRequestSizeKb(requestSizeKb int) int {
 	return ((requestSizeKb * 1024) + kernelPageSize - 1) / kernelPageSize
 }
 
-func (sc StorageClass) DefaultMaxBackground() int {
+func (bt BucketType) DefaultMaxBackground() int {
 	limit := nonRapidMaxBackground
-	if sc == StorageClassRapid {
+	if bt.IsRapid() {
 		limit = rapidMaxBackground
 	}
 	return min(max(12, 2*runtime.NumCPU()), limit)
@@ -62,11 +63,15 @@ func DefaultCongestionThreshold(maxBackground int64) int64 {
 	return (3 * maxBackground) / 4
 }
 
-func (sc StorageClass) DefaultMaxReadAheadKb() int {
-	if sc != StorageClassRapid {
+func (bt BucketType) DefaultMaxReadAheadKb() int {
+	switch bt {
+	case BucketTypeZonal:
+		return zonalMaxReadAheadKb
+	case BucketTypeRCU:
+		return rcuMaxReadAheadKb
+	default:
 		return nonRapidMaxReadAheadKb
 	}
-	return rapidMaxReadAheadKb
 }
 
 func DefaultMaxParallelDownloads() int {
@@ -130,12 +135,4 @@ func GetBucketType(hierarchical, zonal, rcu bool) BucketType {
 // IsRapid returns true for rapid bucket types (zonal and Rapid Cache Ultra).
 func (bt BucketType) IsRapid() bool {
 	return bt == BucketTypeZonal || bt == BucketTypeRCU
-}
-
-// StorageClass returns the storage performance class corresponding to the bucket type.
-func (bt BucketType) StorageClass() StorageClass {
-	if bt.IsRapid() {
-		return StorageClassRapid
-	}
-	return StorageClassStandard
 }
