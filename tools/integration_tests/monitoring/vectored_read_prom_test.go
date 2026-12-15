@@ -37,7 +37,7 @@ import (
 
 const (
 	// vectoredReadMaxRequestSizeKb must match --fuse-max-request-size-kb in the
-	// suite's flags (test_config.yaml).
+	// suite's flags (test_config.yaml) or the RCU default (16 MiB).
 	vectoredReadMaxRequestSizeKb = 16 * 1024
 	// vectoredReadChunkSize is larger than the FUSE library's ~1 MiB request
 	// buffer, so each read arrives with a nil Dst and is served as a vectored
