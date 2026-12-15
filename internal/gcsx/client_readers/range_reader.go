@@ -24,6 +24,7 @@ import (
 	"github.com/googlecloudplatform/gcsfuse/v4/cfg"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/cache/util"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/fs/gcsfuse_errors"
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/gcswait"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/gcsx"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/logger"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/gcs"
@@ -229,6 +230,8 @@ func (rr *RangeReader) readFull(ctx context.Context, p []byte) (int, error) {
 		}()
 	}
 
+	w := gcswait.Start(ctx)
+	defer w.End()
 	return io.ReadFull(rr.reader, p)
 }
 
@@ -236,12 +239,13 @@ func (rr *RangeReader) readFull(ctx context.Context, p []byte) (int, error) {
 // a prefix. Irrespective of the size requested, we try to fetch more data
 // from GCS defined by SequentialReadSizeMb flag to serve future read requests.
 func (rr *RangeReader) startRead(ctx context.Context, start int64, end int64, readType int64) error {
-	ctx, cancel := context.WithCancel(rr.traceHandle.PropagateTraceContext(context.Background(), ctx))
+	readerCtx, cancel := context.WithCancel(rr.traceHandle.PropagateTraceContext(context.Background(), ctx))
 	var err error
 
+	w := gcswait.Start(ctx)
 	if rr.config != nil && rr.config.Read.InactiveStreamTimeout > 0 {
 		rr.reader, err = gcsx.NewInactiveTimeoutReader(
-			ctx,
+			readerCtx,
 			rr.bucket,
 			rr.object,
 			rr.readHandle,
@@ -252,7 +256,7 @@ func (rr *RangeReader) startRead(ctx context.Context, start int64, end int64, re
 			rr.config.Read.InactiveStreamTimeout)
 	} else {
 		rr.reader, err = rr.bucket.NewReaderWithReadHandle(
-			ctx,
+			readerCtx,
 			&gcs.ReadObjectRequest{
 				Name:       rr.object.Name,
 				Generation: rr.object.Generation,
@@ -264,6 +268,7 @@ func (rr *RangeReader) startRead(ctx context.Context, start int64, end int64, re
 				ReadHandle:     rr.readHandle,
 			})
 	}
+	w.End()
 
 	// If a file handle is open locally, but the corresponding object doesn't exist
 	// in GCS, it indicates a file clobbering scenario. This likely occurred because:
@@ -298,7 +303,7 @@ func (rr *RangeReader) startRead(ctx context.Context, start int64, end int64, re
 // skipBytes attempts to advance the reader position to the given offset without
 // discarding the existing reader. If possible, it reads and discards data to
 // maintain an active GCS connection, improving throughput for sequential reads.
-func (rr *RangeReader) skipBytes(offset int64) {
+func (rr *RangeReader) skipBytes(ctx context.Context, offset int64) {
 	// When the offset is AFTER the reader position, try to seek forward, within reason.
 	// This happens when the kernel page cache serves some data. It's very common for
 	// concurrent reads, often by only a few 128kB fuse read requests. The aim is to
@@ -307,7 +312,9 @@ func (rr *RangeReader) skipBytes(offset int64) {
 	// is a 15-20x improvement in throughput: 150-200 MiB/s instead of 10 MiB/s.
 	if rr.reader != nil && rr.start < offset && offset-rr.start < maxReadSize {
 		bytesToSkip := offset - rr.start
+		w := gcswait.Start(ctx)
 		discardedBytes, copyError := io.CopyN(io.Discard, rr.reader, bytesToSkip)
+		w.End()
 		// io.EOF is expected if the reader is shorter than the requested offset to read.
 		if copyError != nil && !errors.Is(copyError, io.EOF) {
 			logger.Warnf("Error while skipping reader bytes: %v", copyError)
@@ -339,7 +346,7 @@ func (rr *RangeReader) invalidateReaderIfMisalignedOrTooSmall(startOffset, endOf
 // If a reader exists and the read is successful, the data is returned.
 // Otherwise, it returns an error indicating that a fallback to another reader is needed.
 func (rr *RangeReader) readFromExistingReader(ctx context.Context, req *gcsx.GCSReaderRequest) (int, error) {
-	rr.skipBytes(req.Offset)
+	rr.skipBytes(ctx, req.Offset)
 	// Since we are reading from an existing reader, we only need to read what was requested.
 	endOffset := min(req.Offset + int64(len(req.Buffer)))
 

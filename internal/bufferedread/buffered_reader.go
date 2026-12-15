@@ -26,6 +26,7 @@ import (
 	"github.com/googlecloudplatform/gcsfuse/v4/common"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/block"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/cache/util"
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/gcswait"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/gcsx"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/logger"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/gcs"
@@ -352,7 +353,9 @@ func (p *BufferedReader) ReadAt(ctx context.Context, req *gcsx.ReadRequest) (res
 		entry := p.blockQueue.Peek()
 		blk := entry.block
 
+		w := gcswait.Start(ctx)
 		status, waitErr := blk.AwaitReady(ctx)
+		w.End()
 		if waitErr != nil {
 			err = fmt.Errorf("BufferedReader.ReadAt: AwaitReady: %w", waitErr)
 			break

@@ -21,6 +21,7 @@ import (
 	"os"
 
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/cache/data"
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/gcswait"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/logger"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/gcs"
 	"github.com/googlecloudplatform/gcsfuse/v4/metrics"
@@ -55,7 +56,8 @@ func (job *Job) HandleSparseRead(ctx context.Context, startOffset, endOffset int
 		return false, fmt.Errorf("HandleSparseRead: error calculating ranges: %w", err)
 	}
 
-	downloadErrGroup, downloadErrGroupCtx := errgroup.WithContext(ctx)
+	w := gcswait.Start(ctx)
+	downloadErrGroup, downloadErrGroupCtx := errgroup.WithContext(gcswait.Detach(ctx))
 	chunkSize := uint64(job.fileCacheConfig.DownloadChunkSizeMb) * 1024 * 1024
 
 	// Download missing chunks in parallel
@@ -85,6 +87,7 @@ func (job *Job) HandleSparseRead(ctx context.Context, startOffset, endOffset int
 	job.mu.Unlock()
 
 	if downloadErr != nil {
+		w.End()
 		return false, fmt.Errorf("sparse download failed: %w", downloadErr)
 	}
 
@@ -93,9 +96,11 @@ func (job *Job) HandleSparseRead(ctx context.Context, startOffset, endOffset int
 		select {
 		case <-ch:
 		case <-ctx.Done():
+			w.End()
 			return false, ctx.Err()
 		}
 	}
+	w.End()
 
 	// Verify the download was successful
 	cacheHit, err = job.verifySparseRangeDownloaded(startOffset, endOffset)
