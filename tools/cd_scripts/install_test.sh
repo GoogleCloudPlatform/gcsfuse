@@ -68,13 +68,36 @@ sudo /usr/local/google-cloud-sdk/install.sh --quiet
 export PATH=/usr/local/google-cloud-sdk/bin:$PATH
 gcloud version && rm gcloud.tar.gz
 
-#details.txt file contains the release version and commit hash of the current release.
-gcloud storage cp  gs://gcsfuse-release-packages/version-detail/details.txt .
-# Writing VM instance name to details.txt (Format: release-test-<os-name>)
-vm_instance_name=$(curl http://metadata.google.internal/computeMetadata/v1/instance/name -H "Metadata-Flavor: Google")
-# first line of details.txt contains the release version in the format MAJOR.MINOR.PATCH
-to_release_version=$(sed '1q' details.txt | tr -d '\n')
-echo $vm_instance_name >> details.txt
+fetch_meta_data_value() {
+  local metadata_key=$1
+  curl -sfS -H "Metadata-Flavor: Google" "http://metadata.google.internal/computeMetadata/v1/instance/attributes/${metadata_key}" 2>/dev/null || true
+}
+
+# details.txt contains: line 1 = release version, line 2 = commit hash, line 3 = VM instance name.
+# Prefer GCE instance metadata (set by multi-project Louhi stages to avoid shared version-detail/details.txt
+# races) and materialize details.txt locally so the rest of this script remains unchanged; fall back to
+# GCS details.txt for legacy pipelines.
+vm_instance_name=$(curl -sfS -H "Metadata-Flavor: Google" "http://metadata.google.internal/computeMetadata/v1/instance/name")
+to_release_version=$(fetch_meta_data_value "RELEASE_VERSION")
+commit_hash=$(fetch_meta_data_value "COMMIT_HASH")
+upload_bucket=$(fetch_meta_data_value "UPLOAD_BUCKET")
+upload_bucket=${upload_bucket:-"gcsfuse-release-packages"}
+
+if [[ -n "$to_release_version" ]]; then
+  printf '%s\n%s\n%s\n' "$to_release_version" "$commit_hash" "$vm_instance_name" > details.txt
+else
+  if ! gcloud storage cp "gs://${upload_bucket}/version-detail/details.txt" ./details.txt; then
+    echo "Error: Failed to fetch version-detail/details.txt from gs://${upload_bucket} and RELEASE_VERSION metadata was not set." >&2
+    exit 1
+  fi
+  to_release_version=$(sed -n 1p details.txt | tr -d '\r\n')
+  printf '%s\n' "$vm_instance_name" >> details.txt
+fi
+
+if [[ -z "$to_release_version" ]]; then
+  echo "Error: RELEASE_VERSION is empty and could not be retrieved from metadata or details.txt." >&2
+  exit 1
+fi
 touch ~/logs.txt
 
 # Based on the os type(from vm instance name) in detail.txt, run the following
@@ -89,20 +112,10 @@ then
     fi
     #  For ubuntu and debian os
 
-    # Don't use apt-key for Debian 11+ and Ubuntu 21+
-    if { [[ $vm_instance_name == *"debian"*  &&  !( "$vm_instance_name" < "release-test-debian-11") ]]; } || { [[ $vm_instance_name == *"ubuntu"*  && !("$vm_instance_name" < "release-test-ubuntu-21") ]]; }
-    then
-      echo "deb [signed-by=/usr/share/keyrings/cloud.google.asc] https://packages.cloud.google.com/apt $GCSFUSE_REPO main" | sudo tee /etc/apt/sources.list.d/gcsfuse.list
-      curl https://packages.cloud.google.com/apt/doc/apt-key.gpg | sudo tee /usr/share/keyrings/cloud.google.asc >> ~/apt_key_logs.txt
-    else
-      echo "deb https://packages.cloud.google.com/apt $GCSFUSE_REPO main" | sudo tee /etc/apt/sources.list.d/gcsfuse.list
-      curl https://packages.cloud.google.com/apt/doc/apt-key.gpg | sudo apt-key add - >> ~/apt_key_logs.txt
-    fi
-
-    if grep -q -i warning ~/apt_key_logs.txt;
-    then
-      echo "Failure: Got warning while using apt-key" >> ~/logs.txt
-    fi
+    # Use signed-by keyring unconditionally (all active Flow 2 images are Debian 12+ / Ubuntu 24.04+;
+    # avoids deprecated apt-key and brittle VM-name lexicographical comparisons with custom VM prefixes).
+    echo "deb [signed-by=/usr/share/keyrings/cloud.google.asc] https://packages.cloud.google.com/apt $GCSFUSE_REPO main" | sudo tee /etc/apt/sources.list.d/gcsfuse.list
+    curl -sfS https://packages.cloud.google.com/apt/doc/apt-key.gpg | sudo tee /usr/share/keyrings/cloud.google.asc > /dev/null
 
     sudo apt-get update
     # Install to be released gcsfuse version (It can be a patch to older version so allow downgrades)
@@ -185,7 +198,7 @@ if grep -q Failure ~/logs.txt; then
     echo "Test failed" &>> ~/logs.txt ;
 else
     touch success.txt
-    gcloud storage cp success.txt gs://gcsfuse-release-packages/v$(sed -n 1p details.txt)/installation-test/$(sed -n 3p details.txt)/   ;
+    gcloud storage cp success.txt "gs://${upload_bucket}/v$(sed -n 1p details.txt)/installation-test/$(sed -n 3p details.txt)/"   ;
 fi
 
-gcloud storage cp ~/logs.txt gs://gcsfuse-release-packages/v$(sed -n 1p details.txt)/installation-test/$(sed -n 3p details.txt)/
+gcloud storage cp ~/logs.txt "gs://${upload_bucket}/v$(sed -n 1p details.txt)/installation-test/$(sed -n 3p details.txt)/"

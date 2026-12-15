@@ -46,21 +46,44 @@ function curl_with_vm_credentials() {
 # Read the run configuration and the release details before any other setup step. Only curl and the metadata server
 # are used for this, so that a failure in a later step (e.g. installing packages or gcloud) can still be reported.
 CUSTOM_BUCKET=$(get_metadata_attribute custom_bucket)
+UPLOAD_BUCKET=$(get_metadata_attribute UPLOAD_BUCKET)
 RUN_ON_ZB_ONLY=$(get_metadata_attribute run-on-zb-only)
 RUN_READ_CACHE_TESTS_ONLY=$(get_metadata_attribute run-read-cache-only)
 RUN_LIGHT_TEST=$(get_metadata_attribute run-light-test)
+META_RELEASE_VERSION=$(get_metadata_attribute RELEASE_VERSION)
+META_COMMIT_HASH=$(get_metadata_attribute COMMIT_HASH)
 
-# If CUSTOM_BUCKET is empty, use the release-packages bucket as default. When a custom bucket is provided, this script
-# will use the provided bucket to fetch details.txt file for the run and will upload the results to that bucket,
-# specially useful for testing.
-BUCKET_NAME_TO_USE=${CUSTOM_BUCKET:-"gcsfuse-release-packages"}
+# Release artifacts and test-logs bucket (stores Stage 2 pre-built .deb/.rpm packages, build logs,
+# and Stage 6 logs*.txt/success*.txt/failure_logs — separate from the E2E test-data buckets mounted
+# by `go test --testbucket`).
+#
+# Precedence: custom_bucket > UPLOAD_BUCKET > gcsfuse-release-packages.
+# UPLOAD_BUCKET and custom_bucket are intentionally kept separate:
+# - custom_bucket is used for manual standalone VM testing without a Stage 2 package build, so it
+#   skips pre-built .deb/.rpm installation and compiles GCSFuse from source (INSTALL_FROM_SOURCE=true).
+# - UPLOAD_BUCKET is passed by Louhi pipelines (prod, dev, nightly) where Stage 2 already built
+#   packages into gs://${UPLOAD_BUCKET}/v${RELEASE_VERSION}/ and Stage 6 must install and test those
+#   pre-built packages rather than building from source.
+BUCKET_NAME_TO_USE=${CUSTOM_BUCKET:-${UPLOAD_BUCKET:-"gcsfuse-release-packages"}}
+INSTALL_FROM_SOURCE=false
+if [[ -n "$CUSTOM_BUCKET" ]]; then
+  INSTALL_FROM_SOURCE=true
+fi
 
-#details.txt file contains the release version and commit hash of the current release.
-# Using dynamic bucket.
+# details.txt contains: line 1 = release version, line 2 = commit hash, line 3 = VM instance name.
+# Prefer VM metadata attributes (set by multi-project Louhi stages to avoid shared version-detail/details.txt races),
+# falling back to GCS details.txt for legacy pipelines.
 DETAILS_FILE=$(pwd)/details.txt
-curl_with_vm_credentials -o "$DETAILS_FILE" "https://storage.googleapis.com/${BUCKET_NAME_TO_USE}/version-detail/details.txt"
-# Writing VM instance name to details.txt (Format: release-test-<os-name>)
-get_metadata instance/name >>"$DETAILS_FILE"
+VM_NAME=$(get_metadata instance/name)
+if [[ -n "$META_RELEASE_VERSION" && -n "$META_COMMIT_HASH" ]]; then
+  printf '%s\n%s\n%s\n' "$META_RELEASE_VERSION" "$META_COMMIT_HASH" "$VM_NAME" > "$DETAILS_FILE"
+else
+  if ! curl_with_vm_credentials -o "$DETAILS_FILE" "https://storage.googleapis.com/${BUCKET_NAME_TO_USE}/version-detail/details.txt"; then
+    echo "Error: Failed to fetch version-detail/details.txt from gs://${BUCKET_NAME_TO_USE} and RELEASE_VERSION/COMMIT_HASH metadata were not both set." >&2
+    exit 1
+  fi
+  printf '%s\n' "$VM_NAME" >> "$DETAILS_FILE"
+fi
 # GCS location for the results of this run: v<release version>/<VM instance name> in the bucket. Not stored in a
 # VERSION variable, because sourcing /etc/os-release below overwrites VERSION.
 RESULTS_URL="https://storage.googleapis.com/${BUCKET_NAME_TO_USE}/v$(sed -n 1p "$DETAILS_FILE")/$(sed -n 3p "$DETAILS_FILE")"
@@ -145,6 +168,7 @@ export PATH=/usr/local/google-cloud-sdk/bin:$PATH
 gcloud version && rm gcloud.tar.gz
 
 echo "BUCKET_NAME_TO_USE set to: \"${BUCKET_NAME_TO_USE}\""
+echo "INSTALL_FROM_SOURCE set to: \"${INSTALL_FROM_SOURCE}\""
 echo "RUN_ON_ZB_ONLY flag set to : \"${RUN_ON_ZB_ONLY}\""
 echo "RUN_READ_CACHE_TESTS_ONLY flag set to : \"${RUN_READ_CACHE_TESTS_ONLY}\""
 echo "RUN_LIGHT_TEST flag set to : \"${RUN_LIGHT_TEST}\""
@@ -282,6 +306,7 @@ export RUN_ON_ZB_ONLY='$RUN_ON_ZB_ONLY'
 export RUN_READ_CACHE_TESTS_ONLY='$RUN_READ_CACHE_TESTS_ONLY'
 export RUN_LIGHT_TEST='$RUN_LIGHT_TEST'
 export BUCKET_NAME_TO_USE='$BUCKET_NAME_TO_USE'
+export INSTALL_FROM_SOURCE='$INSTALL_FROM_SOURCE'
 
 #Copy details.txt to starterscriptuser home directory and create logs.txt
 cd ~/
@@ -333,9 +358,9 @@ then
     sudo apt install -y fuse
 
     # download and install gcsfuse deb package
-    # Only download and install the pre-built deb package if using the default release bucket.
-    if [[ "${BUCKET_NAME_TO_USE}" == "gcsfuse-release-packages" ]]; then
-        echo "Downloading pre-built debian package from release bucket..." &>> ${LOG_FILE}
+    # Only download and install the pre-built deb package when not running a custom_bucket source build.
+    if [[ "${INSTALL_FROM_SOURCE}" != "true" ]]; then
+        echo "Downloading pre-built debian package from gs://${BUCKET_NAME_TO_USE}..." &>> ${LOG_FILE}
         gcloud storage cp gs://${BUCKET_NAME_TO_USE}/v${VERSION}/gcsfuse_${VERSION}_${architecture}.deb . &>> ${LOG_FILE}
         sudo dpkg -i gcsfuse_${VERSION}_${architecture}.deb |& tee -a ${LOG_FILE}
     else
@@ -386,9 +411,9 @@ else
     #Install fuse
     sudo yum -y install fuse
 
-    # Only download and install the pre-built rpm package if using the default release bucket.
-    if [[ "${BUCKET_NAME_TO_USE}" == "gcsfuse-release-packages" ]]; then
-        echo "Downloading pre-built rpm package from release bucket..." &>> ${LOG_FILE}
+    # Only download and install the pre-built rpm package when not running a custom_bucket source build.
+    if [[ "${INSTALL_FROM_SOURCE}" != "true" ]]; then
+        echo "Downloading pre-built rpm package from gs://${BUCKET_NAME_TO_USE}..." &>> ${LOG_FILE}
         gcloud storage cp gs://${BUCKET_NAME_TO_USE}/v${VERSION}/gcsfuse-${VERSION}-1.${uname}.rpm . &>> ${LOG_FILE}
         sudo yum -y localinstall gcsfuse-${VERSION}-1.${uname}.rpm &>> ${LOG_FILE}
     else
@@ -436,7 +461,7 @@ then
 fi
 
 git checkout ${COMMIT_HASH} |& tee -a ${LOG_FILE}
-if [[ "${BUCKET_NAME_TO_USE}" != "gcsfuse-release-packages" ]]; then
+if [[ "${INSTALL_FROM_SOURCE}" == "true" ]]; then
     echo "Installing GCSFuse from source..."
     GOOS=linux GOARCH=${architecture} go run tools/build_gcsfuse/main.go . . "${VERSION}"
     sudo cp bin/* /usr/bin/
