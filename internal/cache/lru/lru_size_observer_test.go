@@ -28,10 +28,11 @@ import (
 )
 
 // sizeChange is one notification received by a SizeObserver: the
-// testData.Value of the value notified, and the delta.
+// testData.Value of the value notified, the delta, and the ChangeKind.
 type sizeChange struct {
 	value int64
 	delta int64
+	kind  lru.ChangeKind
 }
 
 // sizeLog is a SizeObserver that records what it is notified of.
@@ -39,8 +40,8 @@ type sizeLog struct {
 	changes []sizeChange
 }
 
-func (l *sizeLog) observe(v lru.ValueType, delta int64) {
-	l.changes = append(l.changes, sizeChange{v.(testData).Value, delta})
+func (l *sizeLog) observe(v lru.ValueType, delta int64, kind lru.ChangeKind) {
+	l.changes = append(l.changes, sizeChange{v.(testData).Value, delta, kind})
 }
 
 func newObservedCache(t *testing.T) (*lru.Cache, *sizeLog) {
@@ -61,7 +62,7 @@ func TestSizeObserver(t *testing.T) {
 			ops: func(t *testing.T, c *lru.Cache) {
 				insertAndAssert(t, c, "a", testData{Value: 1, DataSize: 10}, []int64{}, nil)
 			},
-			want: []sizeChange{{1, 10}},
+			want: []sizeChange{{1, 10, lru.Insert}},
 		},
 		{
 			name: "replace notifies the replaced value with its accounted size",
@@ -69,7 +70,7 @@ func TestSizeObserver(t *testing.T) {
 				insertAndAssert(t, c, "a", testData{Value: 1, DataSize: 10}, []int64{}, nil)
 				insertAndAssert(t, c, "a", testData{Value: 2, DataSize: 4}, []int64{}, nil)
 			},
-			want: []sizeChange{{1, 10}, {1, -10}, {2, 4}},
+			want: []sizeChange{{1, 10, lru.Insert}, {1, -10, lru.Replace}, {2, 4, lru.Insert}},
 		},
 		{
 			name: "erase",
@@ -77,7 +78,7 @@ func TestSizeObserver(t *testing.T) {
 				insertAndAssert(t, c, "a", testData{Value: 1, DataSize: 10}, []int64{}, nil)
 				c.Erase("a")
 			},
-			want: []sizeChange{{1, 10}, {1, -10}},
+			want: []sizeChange{{1, 10, lru.Insert}, {1, -10, lru.Erase}},
 		},
 		{
 			name: "erase of an absent key notifies nothing",
@@ -92,7 +93,12 @@ func TestSizeObserver(t *testing.T) {
 				insertAndAssert(t, c, "b", testData{Value: 2, DataSize: 20}, []int64{}, nil)
 				insertAndAssert(t, c, "c", testData{Value: 3, DataSize: 20}, []int64{1}, nil)
 			},
-			want: []sizeChange{{1, 20}, {2, 20}, {3, 20}, {1, -20}},
+			want: []sizeChange{
+				{1, 20, lru.Insert},
+				{2, 20, lru.Insert},
+				{3, 20, lru.Insert},
+				{1, -20, lru.Evict},
+			},
 		},
 		{
 			name: "erase with prefix",
@@ -102,7 +108,13 @@ func TestSizeObserver(t *testing.T) {
 				insertAndAssert(t, c, "q", testData{Value: 3, DataSize: 7}, []int64{}, nil)
 				c.EraseEntriesWithGivenPrefix("p/")
 			},
-			want: []sizeChange{{1, 5}, {2, 6}, {3, 7}, {1, -5}, {2, -6}},
+			want: []sizeChange{
+				{1, 5, lru.Insert},
+				{2, 6, lru.Insert},
+				{3, 7, lru.Insert},
+				{1, -5, lru.Erase},
+				{2, -6, lru.Erase},
+			},
 		},
 		{
 			name: "update without changing order moves the size to the new value",
@@ -110,7 +122,7 @@ func TestSizeObserver(t *testing.T) {
 				insertAndAssert(t, c, "a", testData{Value: 1, DataSize: 10}, []int64{}, nil)
 				require.NoError(t, c.UpdateWithoutChangingOrder("a", testData{Value: 2, DataSize: 10}))
 			},
-			want: []sizeChange{{1, 10}, {1, -10}, {2, 10}},
+			want: []sizeChange{{1, 10, lru.Insert}, {1, -10, lru.Swap}, {2, 10, lru.Swap}},
 		},
 		{
 			name: "update size",
@@ -119,7 +131,7 @@ func TestSizeObserver(t *testing.T) {
 				require.NoError(t, c.UpdateSize("a", 5))
 				c.Erase("a")
 			},
-			want: []sizeChange{{1, 10}, {1, 5}, {1, -15}},
+			want: []sizeChange{{1, 10, lru.Insert}, {1, 5, lru.Grow}, {1, -15, lru.Erase}},
 		},
 		{
 			name: "rejected changes notify nothing",
@@ -137,7 +149,7 @@ func TestSizeObserver(t *testing.T) {
 				c.LookUp("a")
 				c.LookUpWithoutChangingOrder("a")
 			},
-			want: []sizeChange{{1, 10}},
+			want: []sizeChange{{1, 10, lru.Insert}},
 		},
 	}
 
@@ -163,12 +175,28 @@ func presentSize(c *lru.Cache, keys []string) (size int64) {
 	return size
 }
 
-// The deltas notified always add up to the size of the cached values, which
-// the cache's invariant checks keep equal to its accounted current size.
+// The deltas notified always add up to the size of the cached values, and the
+// conservation invariant holds across ChangeKinds.
 func TestSizeObserver_DeltasAddUpToCachedSize(t *testing.T) {
-	var total int64
+	var total, ingest, evictCap, evictInv, replaced, swapNet int64
 	cache := lru.NewCacheWithOptions(MaxSize, locker.Options{EnableInvariantsCheck: true},
-		lru.WithSizeObserver(func(_ lru.ValueType, delta int64) { total += delta }))
+		lru.WithSizeObserver(func(_ lru.ValueType, delta int64, kind lru.ChangeKind) {
+			total += delta
+			switch kind {
+			case lru.Insert, lru.Grow:
+				ingest += delta
+			case lru.Evict:
+				evictCap += -delta
+			case lru.Erase:
+				evictInv += -delta
+			case lru.Replace:
+				replaced += -delta
+			case lru.Swap:
+				swapNet += delta
+			default:
+				t.Fatalf("unexpected ChangeKind: %v", kind)
+			}
+		}))
 	keys := make([]string, 10)
 	for i := range keys {
 		keys[i] = fmt.Sprintf("d%d/key-%d", i%3, i)
@@ -177,7 +205,7 @@ func TestSizeObserver_DeltasAddUpToCachedSize(t *testing.T) {
 
 	for range 10000 {
 		k := keys[r.Intn(len(keys))]
-		switch r.Intn(4) {
+		switch r.Intn(5) {
 		case 0, 1:
 			_, err := cache.Insert(k, testData{Value: r.Int63(), DataSize: uint64(1 + r.Intn(15))})
 			require.NoError(t, err)
@@ -186,16 +214,66 @@ func TestSizeObserver_DeltasAddUpToCachedSize(t *testing.T) {
 		case 3:
 			// Erases the whole "directory" of k.
 			cache.EraseEntriesWithGivenPrefix(k[:3])
+		case 4:
+			if v := cache.LookUpWithoutChangingOrder(k); v != nil {
+				err := cache.UpdateWithoutChangingOrder(k, testData{Value: r.Int63(), DataSize: v.Size()})
+				require.NoError(t, err)
+			}
 		}
 
 		require.Equal(t, presentSize(cache, keys), total)
+		require.Zero(t, swapNet)
+		require.Equal(t, total, ingest-evictCap-evictInv-replaced)
 	}
+}
+
+type growableData struct {
+	size uint64
+}
+
+func (g *growableData) Size() uint64 { return g.size }
+
+func TestSizeObserver_UpdateSizeConservation(t *testing.T) {
+	var total, ingest, evictCap, evictInv, replaced int64
+	cache := lru.NewCacheWithOptions(MaxSize, locker.Options{EnableInvariantsCheck: true},
+		lru.WithSizeObserver(func(_ lru.ValueType, delta int64, kind lru.ChangeKind) {
+			total += delta
+			switch kind {
+			case lru.Insert, lru.Grow:
+				ingest += delta
+			case lru.Evict:
+				evictCap += -delta
+			case lru.Erase:
+				evictInv += -delta
+			case lru.Replace:
+				replaced += -delta
+			}
+		}))
+
+	g1 := &growableData{size: 10}
+	_, err := cache.Insert("k1", g1)
+	require.NoError(t, err)
+	g1.size += 15
+	require.NoError(t, cache.UpdateSize("k1", 15))
+
+	// Insert enough entries to trigger capacity eviction of grown k1.
+	_, err = cache.Insert("k2", &growableData{size: 30})
+	require.NoError(t, err)
+	assert.Equal(t, int64(25), evictCap)
+	assert.Equal(t, int64(30), total)
+	assert.Equal(t, int64(55), ingest)
+
+	// Erase k2 -> invalidation.
+	cache.Erase("k2")
+	assert.Equal(t, int64(30), evictInv)
+	assert.Zero(t, total)
+	assert.Equal(t, total, ingest-evictCap-evictInv-replaced)
 }
 
 // Concurrent changes are notified exactly once each.
 func TestSizeObserver_Concurrent(t *testing.T) {
 	var total atomic.Int64
-	cache := lru.NewCache(1000, lru.WithSizeObserver(func(_ lru.ValueType, delta int64) { total.Add(delta) }))
+	cache := lru.NewCache(1000, lru.WithSizeObserver(func(_ lru.ValueType, delta int64, _ lru.ChangeKind) { total.Add(delta) }))
 	keys := make([]string, 100)
 	for i := range keys {
 		keys[i] = fmt.Sprintf("key-%d", i)

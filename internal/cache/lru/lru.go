@@ -73,15 +73,35 @@ type ValueType interface {
 	Size() uint64
 }
 
+// ChangeKind classifies a SizeObserver notification by why the entry changed.
+type ChangeKind uint8
+
+const (
+	// Insert notifies that a new entry entered the cache (delta > 0).
+	Insert ChangeKind = iota
+	// Grow notifies that an existing entry grew in place via UpdateSize (delta > 0).
+	Grow
+	// Evict notifies that an entry was evicted to stay within maxSize (delta < 0).
+	Evict
+	// Erase notifies that an entry was explicitly invalidated or expired (delta < 0).
+	Erase
+	// Replace notifies that an existing key's previous value was overwritten by Insert (delta < 0).
+	Replace
+	// Swap notifies an in-place value replacement of equal size via UpdateWithoutChangingOrder.
+	Swap
+)
+
 // SizeObserver is notified of every change to the contents of a Cache: with
-// delta = +size when a value enters the cache, and with delta = -size when it
-// leaves it, whether erased, evicted or replaced by an Insert of the same key.
+// delta > 0 when a value enters or grows in the cache, and with delta < 0 when
+// it leaves it, whether erased, evicted, replaced by an Insert of the same key,
+// or swapped via UpdateWithoutChangingOrder.
 // size is the one the cache accounts for the value, captured when the value
-// was inserted, so the deltas always add up to the cache's current size.
+// was inserted (and updated by UpdateSize), so the deltas always add up to the
+// cache's current size.
 //
 // It is called with the cache's lock held: it must be fast, must not block and
 // must not call into the cache.
-type SizeObserver func(value ValueType, delta int64)
+type SizeObserver func(value ValueType, delta int64, kind ChangeKind)
 
 // Option configures a Cache when it is created.
 type Option func(*Cache)
@@ -134,9 +154,9 @@ func NewCacheWithOptions(maxSize uint64, lockOpts locker.Options, opts ...Option
 // (delta > 0) or left (delta < 0) the cache.
 //
 // LOCKS_REQUIRED(c.mu)
-func (c *Cache) notifySizeChange(value ValueType, delta int64) {
+func (c *Cache) notifySizeChange(value ValueType, delta int64, kind ChangeKind) {
 	if c.sizeObserver != nil {
-		c.sizeObserver(value, delta)
+		c.sizeObserver(value, delta, kind)
 	}
 }
 
@@ -191,7 +211,7 @@ func (c *Cache) evictOne() ValueType {
 
 	c.entries.Remove(e)
 	delete(c.index, key)
-	c.notifySizeChange(evictedEntry.Value, -int64(evictedEntry.size))
+	c.notifySizeChange(evictedEntry.Value, -int64(evictedEntry.size), Evict)
 
 	return evictedEntry.Value
 }
@@ -226,14 +246,14 @@ func (c *Cache) Insert(
 		c.currentSize += valueSize
 		e.Value = entry{key, value, valueSize}
 		c.entries.MoveToFront(e)
-		c.notifySizeChange(replaced.Value, -int64(replaced.size))
+		c.notifySizeChange(replaced.Value, -int64(replaced.size), Replace)
 	} else {
 		// Add the entry if already doesn't exist.
 		e := c.entries.PushFront(entry{key, value, valueSize})
 		c.index[key] = e
 		c.currentSize += valueSize
 	}
-	c.notifySizeChange(value, int64(valueSize))
+	c.notifySizeChange(value, int64(valueSize), Insert)
 
 	var evictedValues []ValueType
 	// Evict until we're at or below maxSize.
@@ -258,7 +278,7 @@ func (c *Cache) eraseInternal(key string) (value ValueType) {
 
 	delete(c.index, key)
 	c.entries.Remove(e)
-	c.notifySizeChange(deletedEntry.Value, -int64(deletedEntry.size))
+	c.notifySizeChange(deletedEntry.Value, -int64(deletedEntry.size), Erase)
 
 	return deletedEntry.Value
 }
@@ -346,8 +366,8 @@ func (c *Cache) UpdateWithoutChangingOrder(
 	e.Value = entry{key, value, ent.size}
 	c.index[key] = e
 	// The size stays the same, but the value it is accounted to changes.
-	c.notifySizeChange(ent.Value, -int64(ent.size))
-	c.notifySizeChange(value, int64(ent.size))
+	c.notifySizeChange(ent.Value, -int64(ent.size), Swap)
+	c.notifySizeChange(value, int64(ent.size), Swap)
 
 	return nil
 }
@@ -373,7 +393,7 @@ func (c *Cache) UpdateSize(key string, sizeDelta uint64) error {
 	// Note: This may temporarily violate currentSize <= maxSize invariant
 	// Eviction will happen on the next Insert() call
 	c.currentSize += sizeDelta
-	c.notifySizeChange(ent.Value, int64(sizeDelta))
+	c.notifySizeChange(ent.Value, int64(sizeDelta), Grow)
 
 	return nil
 }
