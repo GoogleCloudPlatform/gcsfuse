@@ -47,6 +47,7 @@ type templateData struct {
 	ProtoFields           []protoFieldTemplateData
 	ProtoMappings         []protoMappingTemplateData
 	ReservedTags          string
+	NextProtoTag          int
 	MachineTypeToGroupMap map[string]string
 	MachineTypeGroups     map[string][]string
 	// Back-ticks are not supported in templates. So, passing as a parameter.
@@ -168,6 +169,7 @@ func main() {
 			ProtoFields:           protoFields,
 			ProtoMappings:         protoMappings,
 			ReservedTags:          formatReservedTags(paramsYAML.RetiredParams),
+			NextProtoTag:          computeNextProtoTag(paramsYAML.Params, paramsYAML.RetiredParams),
 			MachineTypeToGroupMap: machineTypeToGroupMap,
 			MachineTypeGroups:     paramsYAML.MachineTypeGroups,
 			Backticks:             "`",
