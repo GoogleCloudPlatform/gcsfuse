@@ -236,6 +236,9 @@ type MetricHandle interface {
 	// GcsRetryCount - The cumulative number of retry requests made to GCS.
 	GcsRetryCount(inc int64, retryErrorCategory RetryErrorCategory)
 
+	// MetadataCacheIngestBytesCount - The cumulative number of bytes of entries inserted into the metadata (stat) cache, including entries that overwrite an existing one, by entry_status. Sizes are the same estimates that metadata_cache/size uses.
+	MetadataCacheIngestBytesCount(inc int64, entryStatus EntryStatus)
+
 	// MetadataCacheReadCount - Total number of read requests to the metadata cache. Use attributes to analyze hit/miss ratios, entry types, and specific lookup outcomes (e.g., expiration vs. total absence).
 	MetadataCacheReadCount(inc int64, cacheHit bool, entryStatus EntryStatus, lookupDetail LookupDetail)
 
