@@ -479,6 +479,31 @@ func TestFileCacheReadLatencies(t *testing.T) {
 	}
 }
 
+func TestFileCacheSize(t *testing.T) {
+	ctx := context.Background()
+	encoder := attribute.DefaultEncoder()
+	m, rd := setupOTel(ctx, t)
+
+	m.FileCacheSize(1024)
+	m.FileCacheSize(2048)
+	waitForMetricsProcessing()
+
+	metrics := gatherNonZeroCounterMetrics(ctx, t, rd)
+	metric, ok := metrics["file_cache/size"]
+	require.True(t, ok, "file_cache/size metric not found")
+	s := attribute.NewSet()
+	assert.Equal(t, map[string]int64{s.Encoded(encoder): 3072}, metric, "Positive increments should be summed.")
+
+	// Test negative increment
+	m.FileCacheSize(-100)
+	waitForMetricsProcessing()
+
+	metrics = gatherNonZeroCounterMetrics(ctx, t, rd)
+	metric, ok = metrics["file_cache/size"]
+	require.True(t, ok, "file_cache/size metric not found after negative increment")
+	assert.Equal(t, map[string]int64{s.Encoded(encoder): 2972}, metric, "Negative increment should change the metric value.")
+}
+
 func TestFsOpsCount(t *testing.T) {
 	tests := []struct {
 		name     string

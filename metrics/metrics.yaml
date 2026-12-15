@@ -70,6 +70,11 @@
   - attribute-name: cache_hit
     attribute-type: bool
 
+- metric-name: "file_cache/size"
+  description: "The current number of bytes in the file cache, as accounted against file-cache max-size-mb. It includes the space reserved for files whose download is still in progress."
+  unit: "By"
+  type: "int_up_down_counter"
+
 - metric-name: "fs/ops_count"
   description: "The cumulative number of ops processed by the file system."
   type: "int_counter"

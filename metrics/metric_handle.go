@@ -200,6 +200,9 @@ type MetricHandle interface {
 	// FileCacheReadLatencies - The cumulative distribution of the file cache read latencies along with cache hit - true/false.
 	FileCacheReadLatencies(ctx context.Context, latency time.Duration, cacheHit bool)
 
+	// FileCacheSize - The current number of bytes in the file cache, as accounted against file-cache max-size-mb. It includes the space reserved for files whose download is still in progress.
+	FileCacheSize(inc int64)
+
 	// FsOpsCount - The cumulative number of ops processed by the file system.
 	FsOpsCount(inc int64, fsOp FsOp)
 
