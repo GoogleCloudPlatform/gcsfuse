@@ -70,6 +70,12 @@ var AllFlagOptimizationRules = map[string]shared.OptimizationRules{"gcs-connecti
 			Value: bool(true),
 		},
 	},
+	Profiles: []shared.ProfileOptimization{
+		{
+			Name:  "aiml-checkpointing",
+			Value: bool(true),
+		},
+	},
 }, "file-system.fuse-max-request-size-kb": {
 	BucketTypeOptimization: []shared.BucketTypeOptimization{
 		{
@@ -1299,10 +1305,6 @@ func BuildFlagSet(flagSet *pflag.FlagSet) error {
 	flagSet.StringP("file-mode", "", "0644", "Permissions bits for files, in octal.")
 
 	flagSet.BoolP("finalize-file-for-rapid", "", false, "Finalizes the files on close for Rapid storage. Appends will be slower on finalized files.")
-
-	if err := flagSet.MarkHidden("finalize-file-for-rapid"); err != nil {
-		return err
-	}
 
 	flagSet.BoolP("foreground", "", false, "Stay in the foreground after mounting.")
 
