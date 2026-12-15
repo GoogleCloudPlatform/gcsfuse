@@ -269,8 +269,8 @@ func NewFileSystem(ctx context.Context, serverCfg *ServerConfig) (fuseutil.FileS
 		// for non-dynamic mounts, but they are idempotent, so it's safe.
 		bucketType := syncerBucket.BucketType()
 		if serverCfg.ViperConfig != nil {
-			if bucketType.IsRapid() && serverCfg.ViperConfig.IsSet("file-system.fuse-max-request-size-kb") {
-				return nil, fmt.Errorf("fuse-max-request-size-kb flag is not supported for rapid buckets")
+			if bucketType.Zonal && serverCfg.ViperConfig.IsSet("file-system.fuse-max-request-size-kb") {
+				return nil, fmt.Errorf("fuse-max-request-size-kb flag is not supported for zonal buckets")
 			}
 			bucketTypeEnum := cfg.GetBucketType(bucketType.Hierarchical, bucketType.Zonal, bucketType.RCU)
 			optimizedFlags := serverCfg.NewConfig.ApplyOptimizations(serverCfg.ViperConfig, &cfg.OptimizationInput{
@@ -3096,11 +3096,11 @@ func (fs *fileSystem) ReadFile(
 
 	useReadBufferPool := op.Size > 0 && op.Dst == nil
 	if useReadBufferPool {
-		if !fs.newConfig.FileSystem.EnableKernelReader || fh.Inode().Bucket().BucketType().IsRapid() {
-			logger.Errorf("ReadFile: buffer pool allocation is only supported for regional buckets with"+
-				" kernel reader enabled (EnableKernelReader: %v, IsRapid: %v)",
+		if !fs.newConfig.FileSystem.EnableKernelReader || fh.Inode().Bucket().BucketType().Zonal {
+			logger.Errorf("ReadFile: buffer pool allocation is not supported for zonal buckets or when"+
+				" kernel reader is disabled (EnableKernelReader: %v, IsZonal: %v)",
 				fs.newConfig.FileSystem.EnableKernelReader,
-				fh.Inode().Bucket().BucketType().IsRapid())
+				fh.Inode().Bucket().BucketType().Zonal)
 			fh.Inode().Unlock()
 			return syscall.ENOTSUP
 		}

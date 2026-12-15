@@ -15,6 +15,7 @@
 package fs_test
 
 import (
+	"bytes"
 	"context"
 	"syscall"
 	"testing"
@@ -23,6 +24,7 @@ import (
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/fs"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/fake"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/gcs"
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/util"
 	"github.com/googlecloudplatform/gcsfuse/v4/metrics"
 	"github.com/googlecloudplatform/gcsfuse/v4/tracing"
 	"github.com/jacobsa/fuse/fuseops"
@@ -33,18 +35,24 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func setupLargeRead(ctx context.Context, t *testing.T, isZonal bool, enableKernelReader bool, fileContent string) (fuseutil.FileSystem, *fuseops.ReadFileOp) {
+func setupLargeRead(ctx context.Context, t *testing.T, bucketType gcs.BucketType, enableKernelReader bool, fileContent string) (fuseutil.FileSystem, *fuseops.ReadFileOp) {
 	t.Helper()
 	bucketName := "regional-bucket"
-	if isZonal {
+	switch {
+	case bucketType.Zonal:
 		bucketName = "zonal-bucket"
+	case bucketType.RCU:
+		bucketName = "rcu-bucket"
 	}
-	bucket := fake.NewFakeBucket(timeutil.RealClock(), bucketName, gcs.BucketType{Zonal: isZonal, Hierarchical: false})
+	bucket := fake.NewFakeBucket(timeutil.RealClock(), bucketName, bucketType)
 
 	serverCfg := &fs.ServerConfig{
 		NewConfig: &cfg.Config{
 			Write: cfg.WriteConfig{
 				GlobalMaxBlocks: 1,
+			},
+			Mrd: cfg.MrdConfig{
+				PoolSize: 1,
 			},
 			FileSystem: cfg.FileSystemConfig{
 				EnableKernelReader: enableKernelReader,
@@ -95,7 +103,7 @@ func TestLargeReadRegional_Success(t *testing.T) {
 	// Arrange
 	ctx := context.Background()
 	fileContent := "regional bucket content for vectored read verification."
-	server, readOp := setupLargeRead(ctx, t, false, true, fileContent)
+	server, readOp := setupLargeRead(ctx, t, gcs.BucketType{}, true, fileContent)
 
 	// Act
 	err := server.ReadFile(ctx, readOp)
@@ -110,10 +118,64 @@ func TestLargeReadRegional_Success(t *testing.T) {
 	}
 }
 
+func TestLargeReadRCU_Success(t *testing.T) {
+	multiMiBContent := bytes.Repeat([]byte("rcu-vectored-read-payload-012345"), (2*util.MiB+512*util.KiB)/32)
+	testCases := []struct {
+		name           string
+		bucketType     gcs.BucketType
+		content        string
+		expectedChunks int
+	}{
+		{
+			name:           "flat_rcu_small",
+			bucketType:     gcs.BucketType{RCU: true, Hierarchical: false},
+			content:        "flat rcu bucket content for vectored read verification.",
+			expectedChunks: 1,
+		},
+		{
+			name:           "hns_rcu_small",
+			bucketType:     gcs.BucketType{RCU: true, Hierarchical: true},
+			content:        "hns rcu bucket content for vectored read verification.",
+			expectedChunks: 1,
+		},
+		{
+			name:           "hns_rcu_multi_mib",
+			bucketType:     gcs.BucketType{RCU: true, Hierarchical: true},
+			content:        string(multiMiBContent),
+			expectedChunks: 3, // 2.5 MiB across 1 MiB pooled buffers
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			server, readOp := setupLargeRead(ctx, t, tc.bucketType, true, tc.content)
+
+			err := server.ReadFile(ctx, readOp)
+
+			require.NoError(t, err)
+			assert.Equal(t, len(tc.content), readOp.BytesRead)
+			require.Len(t, readOp.Data, tc.expectedChunks)
+			assert.Equal(t, []byte(tc.content), bytes.Join(readOp.Data, nil))
+			require.NotNil(t, readOp.Callback)
+			readOp.Callback()
+		})
+	}
+}
+
+func TestLargeReadRCU_NotSupportedWhenKernelReaderDisabled(t *testing.T) {
+	ctx := context.Background()
+	server, readOp := setupLargeRead(ctx, t, gcs.BucketType{RCU: true, Hierarchical: true}, false, "rcu bucket content.")
+
+	err := server.ReadFile(ctx, readOp)
+
+	assert.ErrorIs(t, err, syscall.ENOTSUP)
+}
+
 func TestLargeReadRegional_NotSupportedForZonal(t *testing.T) {
 	// Arrange
 	ctx := context.Background()
-	server, readOp := setupLargeRead(ctx, t, true, true, "zonal bucket content.")
+	server, readOp := setupLargeRead(ctx, t, gcs.BucketType{Zonal: true, Hierarchical: false}, true, "zonal bucket content.")
 
 	// Act
 	err := server.ReadFile(ctx, readOp)
@@ -125,7 +187,7 @@ func TestLargeReadRegional_NotSupportedForZonal(t *testing.T) {
 func TestLargeReadRegional_NotSupportedWhenKernelReaderDisabled(t *testing.T) {
 	// Arrange
 	ctx := context.Background()
-	server, readOp := setupLargeRead(ctx, t, false, false, "regional bucket content.")
+	server, readOp := setupLargeRead(ctx, t, gcs.BucketType{}, false, "regional bucket content.")
 
 	// Act
 	err := server.ReadFile(ctx, readOp)
@@ -134,7 +196,7 @@ func TestLargeReadRegional_NotSupportedWhenKernelReaderDisabled(t *testing.T) {
 	assert.ErrorIs(t, err, syscall.ENOTSUP)
 }
 
-func TestNewFileSystem_FuseMaxRequestSizeKbNotSupportedForRapid(t *testing.T) {
+func TestNewFileSystem_FuseMaxRequestSizeKbNotSupportedForZonal(t *testing.T) {
 	// Arrange
 	ctx := context.Background()
 	bucketName := "zonal-bucket"
@@ -164,10 +226,10 @@ func TestNewFileSystem_FuseMaxRequestSizeKbNotSupportedForRapid(t *testing.T) {
 	_, err := fs.NewFileSystem(ctx, serverCfg)
 
 	// Assert
-	assert.ErrorContains(t, err, "fuse-max-request-size-kb flag is not supported for rapid buckets")
+	assert.ErrorContains(t, err, "fuse-max-request-size-kb flag is not supported for zonal buckets")
 }
 
-func TestNewFileSystem_FuseMaxRequestSizeKbNotSetAllowedForRapid(t *testing.T) {
+func TestNewFileSystem_FuseMaxRequestSizeKbNotSetAllowedForZonal(t *testing.T) {
 	// Arrange
 	ctx := context.Background()
 	bucketName := "zonal-bucket"
@@ -196,4 +258,81 @@ func TestNewFileSystem_FuseMaxRequestSizeKbNotSetAllowedForRapid(t *testing.T) {
 
 	// Assert
 	assert.NoError(t, err)
+	assert.Equal(t, int64(cfg.BucketTypeZonal.DefaultFuseMaxRequestSizeKb()), serverCfg.NewConfig.FileSystem.FuseMaxRequestSizeKb)
+}
+
+func TestNewFileSystem_FuseMaxRequestSizeKbSupportedForRCU(t *testing.T) {
+	testCases := []struct {
+		name              string
+		bucketType        gcs.BucketType
+		explicitSizeKb    int64
+		expectedSizeKb    int64
+		expectedReadAhead int64
+	}{
+		{
+			name:              "flat_rcu_default_optimized_to_16mib",
+			bucketType:        gcs.BucketType{RCU: true, Hierarchical: false},
+			expectedSizeKb:    int64(cfg.BucketTypeRCU.DefaultFuseMaxRequestSizeKb()),
+			expectedReadAhead: int64(cfg.BucketTypeRCU.DefaultMaxReadAheadKb()),
+		},
+		{
+			name:              "hns_rcu_default_optimized_to_16mib",
+			bucketType:        gcs.BucketType{RCU: true, Hierarchical: true},
+			expectedSizeKb:    int64(cfg.BucketTypeRCU.DefaultFuseMaxRequestSizeKb()),
+			expectedReadAhead: int64(cfg.BucketTypeRCU.DefaultMaxReadAheadKb()),
+		},
+		{
+			name:              "flat_rcu_explicit_16mib",
+			bucketType:        gcs.BucketType{RCU: true, Hierarchical: false},
+			explicitSizeKb:    16384,
+			expectedSizeKb:    16384,
+			expectedReadAhead: int64(cfg.BucketTypeRCU.DefaultMaxReadAheadKb()),
+		},
+		{
+			name:              "hns_rcu_explicit_128mib_adjusts_readahead",
+			bucketType:        gcs.BucketType{RCU: true, Hierarchical: true},
+			explicitSizeKb:    131072,
+			expectedSizeKb:    131072,
+			expectedReadAhead: 131072,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			bucketName := "rcu-bucket"
+			bucket := fake.NewFakeBucket(timeutil.RealClock(), bucketName, tc.bucketType)
+			v := viper.New()
+			initialSizeKb := int64(cfg.BucketTypeZonal.DefaultFuseMaxRequestSizeKb())
+			if tc.explicitSizeKb > 0 {
+				v.Set("file-system.fuse-max-request-size-kb", tc.explicitSizeKb)
+				initialSizeKb = tc.explicitSizeKb
+			}
+			serverCfg := &fs.ServerConfig{
+				NewConfig: &cfg.Config{
+					FileSystem: cfg.FileSystemConfig{
+						FuseMaxRequestSizeKb: initialSizeKb,
+					},
+				},
+				ViperConfig: v,
+				CacheClock:  &timeutil.SimulatedClock{},
+				BucketName:  bucketName,
+				BucketManager: &fakeBucketManager{
+					buckets: map[string]gcs.Bucket{
+						bucketName: bucket,
+					},
+				},
+				SequentialReadSizeMb: 200,
+				TraceHandle:          tracing.NewOTELTracer(),
+				MetricHandle:         metrics.NewNoopMetrics(),
+			}
+
+			_, err := fs.NewFileSystem(ctx, serverCfg)
+
+			require.NoError(t, err)
+			assert.True(t, serverCfg.NewConfig.FileSystem.EnableKernelReader)
+			assert.Equal(t, tc.expectedSizeKb, serverCfg.NewConfig.FileSystem.FuseMaxRequestSizeKb)
+			assert.Equal(t, tc.expectedReadAhead, serverCfg.NewConfig.FileSystem.MaxReadAheadKb)
+		})
+	}
 }

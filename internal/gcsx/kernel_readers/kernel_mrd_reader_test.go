@@ -19,11 +19,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/googlecloudplatform/gcsfuse/v4/cfg"
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/buffer"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/cache/lru"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/gcsx"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/logger"
@@ -34,6 +37,7 @@ import (
 	"github.com/jacobsa/fuse/fuseops"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -359,4 +363,279 @@ func (t *KernelMRDReaderTest) TestReadAt_ContextCanceled() {
 
 	assert.ErrorIs(t.T(), err, context.Canceled)
 	assert.Equal(t.T(), 0, resp.Size)
+}
+
+// scriptedMRD delegates Add calls to a custom function for testing edge cases
+// such as partial writes followed by OutOfRange or mid-flight cancellation.
+type scriptedMRD struct {
+	addFn func(output io.Writer, offset, length int64, callback func(int64, int64, error))
+	wg    sync.WaitGroup
+}
+
+func (m *scriptedMRD) Add(output io.Writer, offset, length int64, callback func(int64, int64, error)) {
+	m.wg.Add(1)
+	go func() {
+		defer m.wg.Done()
+		m.addFn(output, offset, length, callback)
+	}()
+}
+
+func (m *scriptedMRD) Close() error      { m.wg.Wait(); return nil }
+func (m *scriptedMRD) Wait()             { m.wg.Wait() }
+func (m *scriptedMRD) Error() error      { return nil }
+func (m *scriptedMRD) GetHandle() []byte { return nil }
+
+func (t *KernelMRDReaderTest) TestReadAt_BufferPool_ZeroSize() {
+	pool := &buffer.FakeBufferPool{DefaultBufferSize: 8}
+	req := &gcsx.ReadRequest{
+		BufferPool: pool,
+		Offset:     0,
+		Size:       0,
+	}
+
+	resp, err := t.reader.ReadAt(context.Background(), req)
+
+	assert.NoError(t.T(), err)
+	assert.Equal(t.T(), 0, resp.Size)
+	assert.Nil(t.T(), resp.Data)
+	assert.Nil(t.T(), resp.Callback)
+	assert.Equal(t.T(), int64(0), t.mrdInstance.RefCount())
+	assert.Equal(t.T(), 0, pool.Idx)
+}
+
+func (t *KernelMRDReaderTest) TestReadAt_BufferPool_Success() {
+	data := []byte("abcdefghijklmno")
+	fakeMRD := fake.NewFakeMultiRangeDownloader(t.object, data)
+	t.bucket.On("NewMultiRangeDownloader", mock.Anything, mock.Anything).Return(fakeMRD, nil).Once()
+	pool := &buffer.FakeBufferPool{
+		Buffers: [][]byte{
+			make([]byte, 3),
+			make([]byte, 2),
+			make([]byte, 4),
+		},
+	}
+	req := &gcsx.ReadRequest{
+		BufferPool: pool,
+		Offset:     2,
+		Size:       9,
+	}
+
+	resp, err := t.reader.ReadAt(context.Background(), req)
+
+	require.NoError(t.T(), err)
+	assert.Equal(t.T(), 9, resp.Size)
+	require.Len(t.T(), resp.Data, 3)
+	assert.Equal(t.T(), "cde", string(resp.Data[0]))
+	assert.Equal(t.T(), "fg", string(resp.Data[1]))
+	assert.Equal(t.T(), "hijk", string(resp.Data[2]))
+	assert.Equal(t.T(), int64(1), t.mrdInstance.RefCount())
+	require.NotNil(t.T(), resp.Callback)
+	resp.Callback()
+	assert.Len(t.T(), pool.PutBuffers, 3)
+	t.bucket.AssertExpectations(t.T())
+}
+
+func (t *KernelMRDReaderTest) TestReadAt_BufferPool_MultiMiB_FixedSizePool() {
+	const readSize = 3*gcsx.MiB + 512*1024
+	data := bytes.Repeat([]byte("0123456789abcdef"), readSize/16)
+	fakeMRD := fake.NewFakeMultiRangeDownloader(t.object, data)
+	t.bucket.On("NewMultiRangeDownloader", mock.Anything, mock.Anything).Return(fakeMRD, nil).Once()
+	pool := buffer.NewFixedSizePool()
+	req := &gcsx.ReadRequest{
+		BufferPool: pool,
+		Offset:     0,
+		Size:       readSize,
+	}
+
+	resp, err := t.reader.ReadAt(context.Background(), req)
+
+	require.NoError(t.T(), err)
+	assert.Equal(t.T(), readSize, resp.Size)
+	require.Len(t.T(), resp.Data, 4)
+	assert.Len(t.T(), resp.Data[0], gcsx.MiB)
+	assert.Len(t.T(), resp.Data[1], gcsx.MiB)
+	assert.Len(t.T(), resp.Data[2], gcsx.MiB)
+	assert.Len(t.T(), resp.Data[3], 512*1024)
+	assert.Equal(t.T(), data, bytes.Join(resp.Data, nil))
+	require.NotNil(t.T(), resp.Callback)
+	resp.Callback()
+	t.bucket.AssertExpectations(t.T())
+}
+
+func (t *KernelMRDReaderTest) TestReadAt_BufferPool_PartialReadAtEOF() {
+	data := []byte("0123456789") // 10 bytes
+	fakeMRD := fake.NewFakeMultiRangeDownloader(t.object, data)
+	t.bucket.On("NewMultiRangeDownloader", mock.Anything, mock.Anything).Return(fakeMRD, nil).Once()
+	pool := &buffer.FakeBufferPool{DefaultBufferSize: 4}
+	req := &gcsx.ReadRequest{
+		BufferPool: pool,
+		Offset:     0,
+		Size:       100, // Larger than object size
+	}
+
+	resp, err := t.reader.ReadAt(context.Background(), req)
+
+	require.NoError(t.T(), err)
+	assert.Equal(t.T(), len(data), resp.Size)
+	assert.Equal(t.T(), data, bytes.Join(resp.Data, nil))
+	// Only 3 buffers (12 bytes) needed for 10 bytes, not 25 buffers for 100 bytes.
+	assert.Len(t.T(), resp.Data, 3)
+	require.NotNil(t.T(), resp.Callback)
+	resp.Callback()
+	assert.Len(t.T(), pool.PutBuffers, 3)
+	t.bucket.AssertExpectations(t.T())
+}
+
+func (t *KernelMRDReaderTest) TestReadAt_BufferPool_OutOfRange_FullRetry() {
+	data := []byte("hello world")
+	outOfRangeErr := status.Error(codes.OutOfRange, "Out of range")
+	fakeMRD1 := fake.NewFakeMultiRangeDownloaderWithSleepAndDefaultError(t.object, []byte{}, 0, outOfRangeErr)
+	fakeMRD2 := fake.NewFakeMultiRangeDownloader(t.object, data)
+	t.bucket.On("NewMultiRangeDownloader", mock.Anything, mock.Anything).Return(fakeMRD1, nil).Once()
+	t.bucket.On("NewMultiRangeDownloader", mock.Anything, mock.Anything).Return(fakeMRD2, nil).Once()
+	pool := &buffer.FakeBufferPool{DefaultBufferSize: 4}
+	req := &gcsx.ReadRequest{
+		BufferPool: pool,
+		Offset:     0,
+		Size:       int64(len(data)),
+	}
+
+	resp, err := t.reader.ReadAt(context.Background(), req)
+
+	require.NoError(t.T(), err)
+	assert.Equal(t.T(), len(data), resp.Size)
+	assert.Equal(t.T(), data, bytes.Join(resp.Data, nil))
+	require.NotNil(t.T(), resp.Callback)
+	resp.Callback()
+	assert.Len(t.T(), pool.PutBuffers, 3)
+	t.bucket.AssertExpectations(t.T())
+}
+
+func (t *KernelMRDReaderTest) TestReadAt_BufferPool_OutOfRange_PartialThenRetryAppends() {
+	outOfRangeErr := status.Error(codes.OutOfRange, "Out of range")
+	// First MRD writes first 5 bytes ("hello") then fails with OutOfRange.
+	mrd1 := &scriptedMRD{
+		addFn: func(output io.Writer, offset, length int64, callback func(int64, int64, error)) {
+			assert.Equal(t.T(), int64(0), offset)
+			assert.Equal(t.T(), int64(11), length)
+			n, writeErr := output.Write([]byte("hello"))
+			assert.NoError(t.T(), writeErr)
+			callback(offset, int64(n), outOfRangeErr)
+		},
+	}
+	// Second MRD serves the remaining 6 bytes (" world") starting at offset 5.
+	mrd2 := &scriptedMRD{
+		addFn: func(output io.Writer, offset, length int64, callback func(int64, int64, error)) {
+			assert.Equal(t.T(), int64(5), offset)
+			assert.Equal(t.T(), int64(6), length)
+			n, writeErr := output.Write([]byte(" world"))
+			assert.NoError(t.T(), writeErr)
+			callback(offset, int64(n), nil)
+		},
+	}
+	t.bucket.On("NewMultiRangeDownloader", mock.Anything, mock.Anything).Return(mrd1, nil).Once()
+	t.bucket.On("NewMultiRangeDownloader", mock.Anything, mock.Anything).Return(mrd2, nil).Once()
+	pool := &buffer.FakeBufferPool{DefaultBufferSize: 4}
+	req := &gcsx.ReadRequest{
+		BufferPool: pool,
+		Offset:     0,
+		Size:       11,
+	}
+
+	resp, err := t.reader.ReadAt(context.Background(), req)
+
+	require.NoError(t.T(), err)
+	assert.Equal(t.T(), 11, resp.Size)
+	assert.Equal(t.T(), "hello world", string(bytes.Join(resp.Data, nil)))
+	require.NotNil(t.T(), resp.Callback)
+	resp.Callback()
+	assert.Len(t.T(), pool.PutBuffers, 3)
+	t.bucket.AssertExpectations(t.T())
+}
+
+func (t *KernelMRDReaderTest) TestReadAt_BufferPool_OutOfRange_RetryFails_ReleasesBuffers() {
+	outOfRangeErr := status.Error(codes.OutOfRange, "Out of range")
+	retryErr := status.Error(codes.Internal, "Internal error")
+	// First MRD writes 5 bytes (allocating 2 pooled buffers of size 4) before OutOfRange.
+	mrd1 := &scriptedMRD{
+		addFn: func(output io.Writer, offset, _ int64, callback func(int64, int64, error)) {
+			n, writeErr := output.Write([]byte("hello"))
+			assert.NoError(t.T(), writeErr)
+			callback(offset, int64(n), outOfRangeErr)
+		},
+	}
+	fakeMRD2 := fake.NewFakeMultiRangeDownloaderWithSleepAndDefaultError(t.object, []byte{}, 0, retryErr)
+	t.bucket.On("NewMultiRangeDownloader", mock.Anything, mock.Anything).Return(mrd1, nil).Once()
+	t.bucket.On("NewMultiRangeDownloader", mock.Anything, mock.Anything).Return(fakeMRD2, nil).Once()
+	pool := &buffer.FakeBufferPool{DefaultBufferSize: 4}
+	req := &gcsx.ReadRequest{
+		BufferPool: pool,
+		Offset:     0,
+		Size:       10,
+	}
+
+	resp, err := t.reader.ReadAt(context.Background(), req)
+
+	assert.ErrorIs(t.T(), err, retryErr)
+	assert.Equal(t.T(), 0, resp.Size)
+	assert.Nil(t.T(), resp.Data)
+	assert.Nil(t.T(), resp.Callback)
+	// Buffers allocated during the first partial attempt must be released back to the pool.
+	assert.Len(t.T(), pool.PutBuffers, 2)
+	t.bucket.AssertExpectations(t.T())
+}
+
+func (t *KernelMRDReaderTest) TestReadAt_BufferPool_ContextCanceledMidFlight_ReleasesBuffersSafely() {
+	chunk1Written := make(chan struct{})
+	releaseChunk2 := make(chan struct{})
+	chunk2Done := make(chan error, 1)
+	mrd := &scriptedMRD{
+		addFn: func(output io.Writer, offset, _ int64, callback func(int64, int64, error)) {
+			n1, err := output.Write([]byte("first"))
+			close(chunk1Written)
+			if err != nil {
+				chunk2Done <- err
+				callback(offset, int64(n1), err)
+				return
+			}
+			<-releaseChunk2
+			n2, err := output.Write([]byte("second-chunk"))
+			chunk2Done <- err
+			callback(offset, int64(n1+n2), err)
+		},
+	}
+	t.bucket.On("NewMultiRangeDownloader", mock.Anything, mock.Anything).Return(mrd, nil).Once()
+	pool := &buffer.FakeBufferPool{DefaultBufferSize: 4}
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		<-chunk1Written
+		cancel()
+	}()
+	req := &gcsx.ReadRequest{
+		BufferPool: pool,
+		Offset:     0,
+		Size:       20,
+	}
+
+	resp, err := t.reader.ReadAt(ctx, req)
+
+	assert.ErrorIs(t.T(), err, context.Canceled)
+	assert.Equal(t.T(), 0, resp.Size)
+	assert.Nil(t.T(), resp.Data)
+	assert.Nil(t.T(), resp.Callback)
+	// Buffers from chunk1 must already be returned to the pool.
+	require.Len(t.T(), pool.PutBuffers, 2)
+	// Mutate recycled buffers concurrently while chunk2 attempts to write;
+	// under -race, any late write into the pooled buffers would fail.
+	close(releaseChunk2)
+	for _, recycled := range pool.PutBuffers {
+		for i := range recycled {
+			recycled[i] = 'Z'
+		}
+	}
+	assert.ErrorIs(t.T(), <-chunk2Done, context.Canceled)
+	mrd.Wait()
+	for _, recycled := range pool.PutBuffers {
+		assert.Equal(t.T(), bytes.Repeat([]byte{'Z'}, len(recycled)), recycled)
+	}
 }
