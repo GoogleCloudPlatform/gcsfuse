@@ -207,8 +207,7 @@ func (bh *bucketHandle) getStorageClassForCreateObject(defaultStorageClass strin
 	// inheriting the RAPID storage class from an overwritten object and write it to
 	// the bucket's default storage class.
 	if bh.BucketType().RCU {
-		// TODO(b/576160379): Revisit once write.rapid-write strategy options are updated.
-		if bh.writeConfig != nil && (bh.writeConfig.RapidWrite == cfg.RapidWriteStrategyEnabled || bh.writeConfig.RapidWrite == cfg.RapidWriteStrategyExperimentalParallelUploads) {
+		if bh.writeConfig != nil && bh.writeConfig.RapidWrite != cfg.RapidWriteStrategyDisabled {
 			return storageClassRapid
 		}
 		return ""
@@ -294,7 +293,7 @@ func (bh *bucketHandle) CreateObjectChunkWriter(ctx context.Context, req *gcs.Cr
 	// ChunkSize is used for resumable and appendable streaming writes; parallel
 	// uploads use ParallelUploadConfig.PartSize instead.
 	if bh.BucketType().WriteStrategy() != gcs.WriteStrategyParallel {
-		wc.ChunkSize = int(bh.writeConfig.BlockSizeMb * float64(util.MiB))
+		wc.ChunkSize = int(bh.writeConfig.BlockSizeMb * util.MiB)
 	}
 	return &ObjectWriter{wc}, nil
 }
@@ -302,7 +301,7 @@ func (bh *bucketHandle) CreateObjectChunkWriter(ctx context.Context, req *gcs.Cr
 // parallelUploadPartSize returns the part size, in bytes, for parallel uploads:
 // write.block-size-mb rounded up to a multiple of 32 MiB.
 func parallelUploadPartSize(blockSizeMb float64) int {
-	blockSize := int(blockSizeMb * float64(util.MiB))
+	blockSize := int(blockSizeMb * util.MiB)
 	multiples := max(1, (blockSize+parallelUploadPartAlignment-1)/parallelUploadPartAlignment)
 	return multiples * parallelUploadPartAlignment
 }
