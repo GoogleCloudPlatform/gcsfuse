@@ -222,6 +222,75 @@ func TestBufferedReadReadLatency(t *testing.T) {
 	assert.Equal(t, totalLatency.Microseconds(), dp.Sum)
 }
 
+func TestFileCacheEvictBytesCount(t *testing.T) {
+	tests := []struct {
+		name     string
+		f        func(m *otelMetrics)
+		expected map[attribute.Set]int64
+	}{
+		{
+			name: "evict_reason_capacity",
+			f: func(m *otelMetrics) {
+				m.FileCacheEvictBytesCount(5, "capacity")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("evict_reason", "capacity")): 5,
+			},
+		},
+		{
+			name: "evict_reason_invalidation",
+			f: func(m *otelMetrics) {
+				m.FileCacheEvictBytesCount(5, "invalidation")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("evict_reason", "invalidation")): 5,
+			},
+		}, {
+			name: "multiple_attributes_summed",
+			f: func(m *otelMetrics) {
+				m.FileCacheEvictBytesCount(5, "capacity")
+				m.FileCacheEvictBytesCount(2, "invalidation")
+				m.FileCacheEvictBytesCount(3, "capacity")
+			},
+			expected: map[attribute.Set]int64{attribute.NewSet(attribute.String("evict_reason", "capacity")): 8,
+				attribute.NewSet(attribute.String("evict_reason", "invalidation")): 2,
+			},
+		},
+		{
+			name: "negative_increment",
+			f: func(m *otelMetrics) {
+				m.FileCacheEvictBytesCount(-5, "capacity")
+				m.FileCacheEvictBytesCount(2, "capacity")
+			},
+			expected: map[attribute.Set]int64{attribute.NewSet(attribute.String("evict_reason", "capacity")): 2},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			encoder := attribute.DefaultEncoder()
+			m, rd := setupOTel(ctx, t)
+
+			tc.f(m)
+			waitForMetricsProcessing()
+
+			metrics := gatherNonZeroCounterMetrics(ctx, t, rd)
+			metric, ok := metrics["file_cache/evict_bytes_count"]
+			if len(tc.expected) == 0 {
+				assert.False(t, ok, "file_cache/evict_bytes_count metric should not be found")
+				return
+			}
+			require.True(t, ok, "file_cache/evict_bytes_count metric not found")
+			expectedMap := make(map[string]int64)
+			for k, v := range tc.expected {
+				expectedMap[k.Encoded(encoder)] = v
+			}
+			assert.Equal(t, expectedMap, metric)
+		})
+	}
+}
+
 func TestFileCacheReadBytesCount(t *testing.T) {
 	tests := []struct {
 		name     string
