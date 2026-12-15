@@ -191,6 +191,9 @@ type MetricHandle interface {
 	// BufferedReadReadLatency - The cumulative distribution of latencies for ReadAt calls served by the buffered reader.
 	BufferedReadReadLatency(ctx context.Context, latency time.Duration)
 
+	// FileCacheIngestBytesCount - The cumulative number of bytes admitted into the file cache, as accounted against file-cache max-size-mb. A file is admitted at its full size when it enters the cache, before its download completes.
+	FileCacheIngestBytesCount(inc int64)
+
 	// FileCacheReadBytesCount - The cumulative number of bytes read from file cache along with read type - Sequential/Random
 	FileCacheReadBytesCount(inc int64, readType ReadType)
 

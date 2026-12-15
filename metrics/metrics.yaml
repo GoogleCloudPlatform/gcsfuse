@@ -38,6 +38,11 @@
   - 500000000
 
 
+- metric-name: "file_cache/ingest_bytes_count"
+  description: "The cumulative number of bytes admitted into the file cache, as accounted against file-cache max-size-mb. A file is admitted at its full size when it enters the cache, before its download completes."
+  unit: "By"
+  type: "int_counter"
+
 - metric-name: "file_cache/read_bytes_count"
   description: "The cumulative number of bytes read from file cache along with read type - Sequential/Random"
   unit: "By"
