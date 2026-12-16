@@ -3265,7 +3265,7 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 		metric.WithExplicitBucketBoundaries(50, 100, 200, 400, 800, 1500, 3000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000, 2000000, 5000000, 10000000, 20000000, 50000000, 100000000, 200000000, 500000000))
 
 	_, err2 := meter.Int64ObservableCounter("file_cache/ingest_bytes_count",
-		metric.WithDescription("The cumulative number of bytes admitted into the file cache, as accounted against file-cache max-size-mb. A file is admitted at its full size when it enters the cache, before its download completes."),
+		metric.WithDescription("The cumulative number of bytes admitted into the file cache, as accounted against file-cache max-size-mb. In full-file mode, a file is admitted at its full size on open before download completes (matching how space is reserved against max-size-mb); in sparse mode, bytes are counted incrementally as chunks are downloaded."),
 		metric.WithUnit("By"),
 		metric.WithInt64Callback(func(_ context.Context, obsrv metric.Int64Observer) error {
 			conditionallyObserve(obsrv, &fileCacheIngestBytesCountAtomic)
