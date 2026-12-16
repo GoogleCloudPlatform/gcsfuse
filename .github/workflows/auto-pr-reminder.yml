@@ -9,6 +9,9 @@ on:
     branches:
       - master
 
+# Grant no permissions by default; the job below requests only what it needs.
+permissions: {}
+
 jobs:
   add-label:
     # This condition ensures the label is only added if the PR is not a draft.

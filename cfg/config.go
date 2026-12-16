@@ -26,24 +26,7 @@ import (
 )
 
 // AllFlagOptimizationRules is the generated map from a flag's config-path to its specific rules.
-var AllFlagOptimizationRules = map[string]shared.OptimizationRules{"file-system.congestion-threshold": {
-	BucketTypeOptimization: []shared.BucketTypeOptimization{
-		{
-			BucketTypes: shared.BucketTypeList{
-				"zonal",
-				"rcu",
-			},
-			Value: int64(StorageClassRapid.DefaultCongestionThreshold()),
-		},
-		{
-			BucketTypes: shared.BucketTypeList{
-				"flat",
-				"hierarchical",
-			},
-			Value: int64(StorageClassStandard.DefaultCongestionThreshold()),
-		},
-	},
-}, "gcs-connection.enable-grpc-by-default": {
+var AllFlagOptimizationRules = map[string]shared.OptimizationRules{"gcs-connection.enable-grpc-by-default": {
 	MachineBasedOptimization: []shared.MachineBasedOptimization{
 		{
 			Group:   "high-performance",
@@ -87,6 +70,12 @@ var AllFlagOptimizationRules = map[string]shared.OptimizationRules{"file-system.
 			Value: bool(true),
 		},
 	},
+	Profiles: []shared.ProfileOptimization{
+		{
+			Name:  "aiml-checkpointing",
+			Value: bool(true),
+		},
+	},
 }, "file-system.fuse-max-request-size-kb": {
 	BucketTypeOptimization: []shared.BucketTypeOptimization{
 		{
@@ -94,7 +83,7 @@ var AllFlagOptimizationRules = map[string]shared.OptimizationRules{"file-system.
 				"flat",
 				"hierarchical",
 			},
-			Value: int64(StorageClassStandard.DefaultFuseMaxRequestSizeKb()),
+			Value: int64(BucketTypeFlat.DefaultFuseMaxRequestSizeKb()),
 		},
 	},
 }, "implicit-dirs": {
@@ -132,14 +121,14 @@ var AllFlagOptimizationRules = map[string]shared.OptimizationRules{"file-system.
 				"zonal",
 				"rcu",
 			},
-			Value: int64(StorageClassRapid.DefaultMaxBackground()),
+			Value: int64(BucketTypeZonal.DefaultMaxBackground()),
 		},
 		{
 			BucketTypes: shared.BucketTypeList{
 				"flat",
 				"hierarchical",
 			},
-			Value: int64(StorageClassStandard.DefaultMaxBackground()),
+			Value: int64(BucketTypeFlat.DefaultMaxBackground()),
 		},
 	},
 }, "file-system.max-read-ahead-kb": {
@@ -147,16 +136,21 @@ var AllFlagOptimizationRules = map[string]shared.OptimizationRules{"file-system.
 		{
 			BucketTypes: shared.BucketTypeList{
 				"zonal",
+			},
+			Value: int64(BucketTypeZonal.DefaultMaxReadAheadKb()),
+		},
+		{
+			BucketTypes: shared.BucketTypeList{
 				"rcu",
 			},
-			Value: int64(StorageClassRapid.DefaultMaxReadAheadKb()),
+			Value: int64(BucketTypeRCU.DefaultMaxReadAheadKb()),
 		},
 		{
 			BucketTypes: shared.BucketTypeList{
 				"flat",
 				"hierarchical",
 			},
-			Value: int64(StorageClassStandard.DefaultMaxReadAheadKb()),
+			Value: int64(BucketTypeFlat.DefaultMaxReadAheadKb()),
 		},
 	},
 }, "metadata-cache.negative-ttl-secs": {
@@ -199,6 +193,13 @@ var AllFlagOptimizationRules = map[string]shared.OptimizationRules{"file-system.
 		{
 			Name:  "aiml-checkpointing",
 			Value: int64(-1),
+		},
+	},
+}, "write.rapid-write": {
+	Profiles: []shared.ProfileOptimization{
+		{
+			Name:  "aiml-checkpointing",
+			Value: RapidWriteStrategy("enabled"),
 		},
 	},
 }, "file-system.rename-dir-limit": {
@@ -304,18 +305,6 @@ func (c *Config) ApplyOptimizations(v *viper.Viper, input *OptimizationInput) ma
 	c.MachineType = machineType
 
 	// Apply optimizations for each flag that has rules defined.
-	if !v.IsSet("file-system.congestion-threshold") {
-		rules := AllFlagOptimizationRules["file-system.congestion-threshold"]
-		result := getOptimizedValue(&rules, c.FileSystem.CongestionThreshold, profileName, machineType, input, machineTypeToGroupMap, c)
-		if result.Optimized {
-			if val, ok := result.FinalValue.(int64); ok {
-				if c.FileSystem.CongestionThreshold != val {
-					c.FileSystem.CongestionThreshold = val
-					optimizedFlags["file-system.congestion-threshold"] = result
-				}
-			}
-		}
-	}
 	if !v.IsSet("gcs-connection.enable-grpc-by-default") {
 		rules := AllFlagOptimizationRules["gcs-connection.enable-grpc-by-default"]
 		result := getOptimizedValue(&rules, c.GcsConnection.EnableGrpcByDefault, profileName, machineType, input, machineTypeToGroupMap, c)
@@ -444,6 +433,18 @@ func (c *Config) ApplyOptimizations(v *viper.Viper, input *OptimizationInput) ma
 				if c.MetadataCache.TtlSecs != val {
 					c.MetadataCache.TtlSecs = val
 					optimizedFlags["metadata-cache.ttl-secs"] = result
+				}
+			}
+		}
+	}
+	if !v.IsSet("write.rapid-write") {
+		rules := AllFlagOptimizationRules["write.rapid-write"]
+		result := getOptimizedValue(&rules, c.Write.RapidWrite, profileName, machineType, input, machineTypeToGroupMap, c)
+		if result.Optimized {
+			if val, ok := result.FinalValue.(RapidWriteStrategy); ok {
+				if c.Write.RapidWrite != val {
+					c.Write.RapidWrite = val
+					optimizedFlags["write.rapid-write"] = result
 				}
 			}
 		}
@@ -971,7 +972,7 @@ func BuildFlagSet(flagSet *pflag.FlagSet) error {
 		return err
 	}
 
-	flagSet.IntP("congestion-threshold", "", 0, "Sets the congestion threshold for background requests. When the number of outstanding requests exceeds this threshold, the kernel may start blocking new requests. 0 means system default (typically 75% of max-background; 9).")
+	flagSet.IntP("congestion-threshold", "", 0, "Sets the congestion threshold for background requests. When the number of outstanding requests exceeds this threshold, the kernel may start blocking new requests. 0 means the default value, which is 75% of max-background.")
 
 	if err := flagSet.MarkHidden("congestion-threshold"); err != nil {
 		return err
@@ -1305,13 +1306,9 @@ func BuildFlagSet(flagSet *pflag.FlagSet) error {
 
 	flagSet.BoolP("finalize-file-for-rapid", "", false, "Finalizes the files on close for Rapid storage. Appends will be slower on finalized files.")
 
-	if err := flagSet.MarkHidden("finalize-file-for-rapid"); err != nil {
-		return err
-	}
-
 	flagSet.BoolP("foreground", "", false, "Stay in the foreground after mounting.")
 
-	flagSet.IntP("fuse-max-request-size-kb", "", StorageClassRapid.DefaultFuseMaxRequestSizeKb(), "Sets the target maximum request size in KiB that FUSE can process in a single request (currently used to control read requests only). This is translated to the kernel max_pages limit based on host page size. As max_pages_limit is a global, machine-level configuration across all mounts, the host's limit is only updated if the calculated pages value is greater than the current system limit. Note that the FUSE kernel max_pages limit can be set to at most 65535 (fuse_max_max_pages), so the value of this parameter must be > 0 and translate to at most 65535 pages.  Additionally, on GKE, the system-wide setting is capped to 16 MiB (16384 KiB) by default by the CSI driver. If needed to be set beyond that on GKE, the user has to manually increase the value on the node before GCSFuse mounting begins. Requires enable-kernel-reader to be set to true, otherwise the value will be ignored. Not supported for rapid buckets for now. Setting this flag on rapid buckets will result in mount failure.")
+	flagSet.IntP("fuse-max-request-size-kb", "", BucketTypeZonal.DefaultFuseMaxRequestSizeKb(), "Sets the target maximum request size in KiB that FUSE can process in a single request (currently used to control read requests only). This is translated to the kernel max_pages limit based on host page size. As max_pages_limit is a global, machine-level configuration across all mounts, the host's limit is only updated if the calculated pages value is greater than the current system limit. Note that the FUSE kernel max_pages limit can be set to at most 65535 (fuse_max_max_pages), so the value of this parameter must be > 0 and translate to at most 65535 pages.  Additionally, on GKE, the system-wide setting is capped to 16 MiB (16384 KiB) by default by the CSI driver. If needed to be set beyond that on GKE, the user has to manually increase the value on the node before GCSFuse mounting begins. Requires enable-kernel-reader to be set to true, otherwise the value will be ignored. Not supported for rapid buckets for now. Setting this flag on rapid buckets will result in mount failure.")
 
 	if err := flagSet.MarkHidden("fuse-max-request-size-kb"); err != nil {
 		return err

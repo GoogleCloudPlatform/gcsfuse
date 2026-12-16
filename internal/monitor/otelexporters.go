@@ -51,7 +51,6 @@ import (
 
 	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp"
 	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp"
-	globalLog "go.opentelemetry.io/otel/log/global"
 	"go.opentelemetry.io/otel/sdk/log"
 )
 
@@ -451,7 +450,7 @@ func SetupOTelLogExporter(ctx context.Context, endpoint string, mountID string, 
 	)
 
 	// Optional: set it globally if needed
-	globalLog.SetLoggerProvider(provider)
+	otel.SetLoggerProvider(provider)
 
 	return func(ctx context.Context) error {
 		return provider.Shutdown(ctx)

@@ -425,7 +425,8 @@ func TestArgsParsing_WriteConfigFlags(t *testing.T) {
 			expectedWriteBlockSizeMB:      32,
 			expectedWriteGlobalMaxBlocks:  1600,
 			expectedWriteMaxBlocksPerFile: 1,
-			expectedRapidWrite:            cfg.RapidWriteStrategyDisabled,
+			expectedRapidWrite:            cfg.RapidWriteStrategyEnabled,
+			expectedFinalizeFileForRapid:  true,
 		},
 		{
 			name:                          "Test_optimization_fallback_to_default_config_with_un-overridden_profile_on_low-end_machine",
@@ -436,7 +437,8 @@ func TestArgsParsing_WriteConfigFlags(t *testing.T) {
 			expectedWriteBlockSizeMB:      32,
 			expectedWriteGlobalMaxBlocks:  4,
 			expectedWriteMaxBlocksPerFile: 1,
-			expectedRapidWrite:            cfg.RapidWriteStrategyDisabled,
+			expectedRapidWrite:            cfg.RapidWriteStrategyEnabled,
+			expectedFinalizeFileForRapid:  true,
 		},
 		{
 			name:                          "Test_optimization_overriden_by_user_config_with_profile_set_on_high-end_machine",
@@ -447,7 +449,8 @@ func TestArgsParsing_WriteConfigFlags(t *testing.T) {
 			expectedWriteBlockSizeMB:      32,
 			expectedWriteGlobalMaxBlocks:  200,
 			expectedWriteMaxBlocksPerFile: 1,
-			expectedRapidWrite:            cfg.RapidWriteStrategyDisabled,
+			expectedRapidWrite:            cfg.RapidWriteStrategyEnabled,
+			expectedFinalizeFileForRapid:  true,
 		},
 		{
 			name:                          "Test_optimizationoverriden_by_user_config_with_profile_set_on_low-end_machine",
@@ -458,7 +461,20 @@ func TestArgsParsing_WriteConfigFlags(t *testing.T) {
 			expectedWriteBlockSizeMB:      32,
 			expectedWriteGlobalMaxBlocks:  16,
 			expectedWriteMaxBlocksPerFile: 1,
+			expectedRapidWrite:            cfg.RapidWriteStrategyEnabled,
+			expectedFinalizeFileForRapid:  true,
+		},
+		{
+			name:                          "Test_rapid-write_explicitly_disabled_with_checkpointing_profile",
+			args:                          []string{"gcsfuse", "--rapid-write=disabled", "--profile=" + cfg.ProfileAIMLCheckpointing, "abc", "pqr"},
+			expectedCreateEmptyFile:       false,
+			expectedEnableStreamingWrites: true,
+			expectedEnableRapidAppends:    true,
+			expectedWriteBlockSizeMB:      32,
+			expectedWriteGlobalMaxBlocks:  4,
+			expectedWriteMaxBlocksPerFile: 1,
 			expectedRapidWrite:            cfg.RapidWriteStrategyDisabled,
+			expectedFinalizeFileForRapid:  true,
 		},
 		{
 			name:                          "Test rapid-write and finalize-file-for-rapid flags.",
@@ -1035,7 +1051,7 @@ func TestArgsParsing_FileSystemFlags(t *testing.T) {
 		ExperimentalEnableDentryCache: false,
 		ExperimentalEnableReaddirplus: false,
 		FileMode:                      0644,
-		FuseMaxRequestSizeKb:          int64(cfg.StorageClassRapid.DefaultFuseMaxRequestSizeKb()),
+		FuseMaxRequestSizeKb:          int64(cfg.BucketTypeZonal.DefaultFuseMaxRequestSizeKb()),
 		FuseMaxWriteSizeKb:            1024,
 		FuseNumReaders:                8,
 		FuseOptions:                   []string{},
@@ -1066,7 +1082,7 @@ func TestArgsParsing_FileSystemFlags(t *testing.T) {
 			args: []string{"gcsfuse", "--dir-mode=0777", "--disable-parallel-dirops", "--experimental-enable-dentry-cache", "--experimental-enable-readdirplus", "--file-mode=0666", "--o", "ro", "--gid=7", "--ignore-interrupts=false", "--kernel-list-cache-ttl-secs=300", "--rename-dir-limit=10", "--temp-dir=~/temp", "--uid=8", "abc", "pqr"},
 			expectedConfig: &cfg.Config{
 				FileSystem: cfg.FileSystemConfig{
-					FuseMaxRequestSizeKb:          int64(cfg.StorageClassRapid.DefaultFuseMaxRequestSizeKb()),
+					FuseMaxRequestSizeKb:          int64(cfg.BucketTypeZonal.DefaultFuseMaxRequestSizeKb()),
 					FuseMaxWriteSizeKb:            1024,
 					FuseNumReaders:                8,
 					DirMode:                       0777,
@@ -1091,7 +1107,7 @@ func TestArgsParsing_FileSystemFlags(t *testing.T) {
 			args: []string{"gcsfuse", "--dir-mode=777", "--file-mode=666", "abc", "pqr"},
 			expectedConfig: &cfg.Config{
 				FileSystem: cfg.FileSystemConfig{
-					FuseMaxRequestSizeKb:          int64(cfg.StorageClassRapid.DefaultFuseMaxRequestSizeKb()),
+					FuseMaxRequestSizeKb:          int64(cfg.BucketTypeZonal.DefaultFuseMaxRequestSizeKb()),
 					FuseMaxWriteSizeKb:            1024,
 					FuseNumReaders:                8,
 					DirMode:                       0777,
@@ -1116,7 +1132,7 @@ func TestArgsParsing_FileSystemFlags(t *testing.T) {
 			args: []string{"gcsfuse", "--dir-mode=777", "--machine-type=a3-highgpu-8g", "--disable-autoconfig=false", "--file-mode=666", "abc", "pqr"},
 			expectedConfig: &cfg.Config{
 				FileSystem: cfg.FileSystemConfig{
-					FuseMaxRequestSizeKb:          int64(cfg.StorageClassRapid.DefaultFuseMaxRequestSizeKb()),
+					FuseMaxRequestSizeKb:          int64(cfg.BucketTypeZonal.DefaultFuseMaxRequestSizeKb()),
 					FuseMaxWriteSizeKb:            1024,
 					FuseNumReaders:                8,
 					DirMode:                       0777,
@@ -1143,7 +1159,7 @@ func TestArgsParsing_FileSystemFlags(t *testing.T) {
 			args: []string{"gcsfuse", "--dir-mode=777", "--machine-type=a3-highgpu-8g", "--disable-autoconfig=true", "--file-mode=666", "abc", "pqr"},
 			expectedConfig: &cfg.Config{
 				FileSystem: cfg.FileSystemConfig{
-					FuseMaxRequestSizeKb:          int64(cfg.StorageClassRapid.DefaultFuseMaxRequestSizeKb()),
+					FuseMaxRequestSizeKb:          int64(cfg.BucketTypeZonal.DefaultFuseMaxRequestSizeKb()),
 					FuseMaxWriteSizeKb:            1024,
 					FuseNumReaders:                8,
 					DirMode:                       0777,
@@ -1170,7 +1186,7 @@ func TestArgsParsing_FileSystemFlags(t *testing.T) {
 			args: []string{"gcsfuse", "--dir-mode=777", "--machine-type=a3-highgpu-8g", "--disable-autoconfig=false", "--rename-dir-limit=15000", "--file-mode=666", "abc", "pqr"},
 			expectedConfig: &cfg.Config{
 				FileSystem: cfg.FileSystemConfig{
-					FuseMaxRequestSizeKb:          int64(cfg.StorageClassRapid.DefaultFuseMaxRequestSizeKb()),
+					FuseMaxRequestSizeKb:          int64(cfg.BucketTypeZonal.DefaultFuseMaxRequestSizeKb()),
 					FuseMaxWriteSizeKb:            1024,
 					FuseNumReaders:                8,
 					DirMode:                       0777,
@@ -1252,7 +1268,7 @@ func TestArgsParsing_FileSystemFlags(t *testing.T) {
 			args: []string{"gcsfuse", "--experimental-o-direct", "abc", "pqr"},
 			expectedConfig: &cfg.Config{
 				FileSystem: cfg.FileSystemConfig{
-					FuseMaxRequestSizeKb: int64(cfg.StorageClassRapid.DefaultFuseMaxRequestSizeKb()),
+					FuseMaxRequestSizeKb: int64(cfg.BucketTypeZonal.DefaultFuseMaxRequestSizeKb()),
 					FuseMaxWriteSizeKb:   1024,
 					FuseNumReaders:       8,
 					DirMode:              0755,
@@ -1271,7 +1287,7 @@ func TestArgsParsing_FileSystemFlags(t *testing.T) {
 			args: []string{"gcsfuse", "--max-read-ahead-kb=1024", "abc", "pqr"},
 			expectedConfig: &cfg.Config{
 				FileSystem: cfg.FileSystemConfig{
-					FuseMaxRequestSizeKb: int64(cfg.StorageClassRapid.DefaultFuseMaxRequestSizeKb()),
+					FuseMaxRequestSizeKb: int64(cfg.BucketTypeZonal.DefaultFuseMaxRequestSizeKb()),
 					FuseMaxWriteSizeKb:   1024,
 					FuseNumReaders:       8,
 					DirMode:              0755,
@@ -1291,7 +1307,7 @@ func TestArgsParsing_FileSystemFlags(t *testing.T) {
 			args: []string{"gcsfuse", "abc", "pqr"},
 			expectedConfig: &cfg.Config{
 				FileSystem: cfg.FileSystemConfig{
-					FuseMaxRequestSizeKb: int64(cfg.StorageClassRapid.DefaultFuseMaxRequestSizeKb()),
+					FuseMaxRequestSizeKb: int64(cfg.BucketTypeZonal.DefaultFuseMaxRequestSizeKb()),
 					FuseMaxWriteSizeKb:   1024,
 					FuseNumReaders:       8,
 					DirMode:              0755,
@@ -1310,7 +1326,7 @@ func TestArgsParsing_FileSystemFlags(t *testing.T) {
 			args: []string{"gcsfuse", "--max-background=512", "abc", "pqr"},
 			expectedConfig: &cfg.Config{
 				FileSystem: cfg.FileSystemConfig{
-					FuseMaxRequestSizeKb: int64(cfg.StorageClassRapid.DefaultFuseMaxRequestSizeKb()),
+					FuseMaxRequestSizeKb: int64(cfg.BucketTypeZonal.DefaultFuseMaxRequestSizeKb()),
 					FuseMaxWriteSizeKb:   1024,
 					FuseNumReaders:       8,
 					DirMode:              0755,
@@ -1322,6 +1338,7 @@ func TestArgsParsing_FileSystemFlags(t *testing.T) {
 					ExperimentalODirect:  false,
 					Uid:                  -1,
 					MaxBackground:        512,
+					CongestionThreshold:  384,
 				},
 			},
 		},
@@ -1330,7 +1347,7 @@ func TestArgsParsing_FileSystemFlags(t *testing.T) {
 			args: []string{"gcsfuse", "abc", "pqr"},
 			expectedConfig: &cfg.Config{
 				FileSystem: cfg.FileSystemConfig{
-					FuseMaxRequestSizeKb: int64(cfg.StorageClassRapid.DefaultFuseMaxRequestSizeKb()),
+					FuseMaxRequestSizeKb: int64(cfg.BucketTypeZonal.DefaultFuseMaxRequestSizeKb()),
 					FuseMaxWriteSizeKb:   1024,
 					FuseNumReaders:       8,
 					DirMode:              0755,
@@ -1350,7 +1367,7 @@ func TestArgsParsing_FileSystemFlags(t *testing.T) {
 			args: []string{"gcsfuse", "--congestion-threshold=256", "abc", "pqr"},
 			expectedConfig: &cfg.Config{
 				FileSystem: cfg.FileSystemConfig{
-					FuseMaxRequestSizeKb: int64(cfg.StorageClassRapid.DefaultFuseMaxRequestSizeKb()),
+					FuseMaxRequestSizeKb: int64(cfg.BucketTypeZonal.DefaultFuseMaxRequestSizeKb()),
 					FuseMaxWriteSizeKb:   1024,
 					FuseNumReaders:       8,
 					DirMode:              0755,
@@ -1370,7 +1387,7 @@ func TestArgsParsing_FileSystemFlags(t *testing.T) {
 			args: []string{"gcsfuse", "abc", "pqr"},
 			expectedConfig: &cfg.Config{
 				FileSystem: cfg.FileSystemConfig{
-					FuseMaxRequestSizeKb: int64(cfg.StorageClassRapid.DefaultFuseMaxRequestSizeKb()),
+					FuseMaxRequestSizeKb: int64(cfg.BucketTypeZonal.DefaultFuseMaxRequestSizeKb()),
 					FuseMaxWriteSizeKb:   1024,
 					FuseNumReaders:       8,
 					DirMode:              0755,
@@ -1390,7 +1407,7 @@ func TestArgsParsing_FileSystemFlags(t *testing.T) {
 			args: []string{"gcsfuse", "--enable-kernel-reader", "abc", "pqr"},
 			expectedConfig: &cfg.Config{
 				FileSystem: cfg.FileSystemConfig{
-					FuseMaxRequestSizeKb: int64(cfg.StorageClassRapid.DefaultFuseMaxRequestSizeKb()),
+					FuseMaxRequestSizeKb: int64(cfg.BucketTypeZonal.DefaultFuseMaxRequestSizeKb()),
 					FuseMaxWriteSizeKb:   1024,
 					FuseNumReaders:       8,
 					DirMode:              0755,
@@ -1411,7 +1428,7 @@ func TestArgsParsing_FileSystemFlags(t *testing.T) {
 			args: []string{"gcsfuse", "abc", "pqr"},
 			expectedConfig: &cfg.Config{
 				FileSystem: cfg.FileSystemConfig{
-					FuseMaxRequestSizeKb: int64(cfg.StorageClassRapid.DefaultFuseMaxRequestSizeKb()),
+					FuseMaxRequestSizeKb: int64(cfg.BucketTypeZonal.DefaultFuseMaxRequestSizeKb()),
 					FuseMaxWriteSizeKb:   1024,
 					FuseNumReaders:       8,
 					DirMode:              0755,
@@ -1431,7 +1448,7 @@ func TestArgsParsing_FileSystemFlags(t *testing.T) {
 			args: []string{"gcsfuse", "--strong-consistency-on-open", "abc", "pqr"},
 			expectedConfig: &cfg.Config{
 				FileSystem: cfg.FileSystemConfig{
-					FuseMaxRequestSizeKb:    int64(cfg.StorageClassRapid.DefaultFuseMaxRequestSizeKb()),
+					FuseMaxRequestSizeKb:    int64(cfg.BucketTypeZonal.DefaultFuseMaxRequestSizeKb()),
 					FuseMaxWriteSizeKb:      1024,
 					FuseNumReaders:          8,
 					DirMode:                 0755,
@@ -1451,7 +1468,7 @@ func TestArgsParsing_FileSystemFlags(t *testing.T) {
 			args: []string{"gcsfuse", "--kernel-params-file=/tmp/params", "abc", "pqr"},
 			expectedConfig: &cfg.Config{
 				FileSystem: cfg.FileSystemConfig{
-					FuseMaxRequestSizeKb: int64(cfg.StorageClassRapid.DefaultFuseMaxRequestSizeKb()),
+					FuseMaxRequestSizeKb: int64(cfg.BucketTypeZonal.DefaultFuseMaxRequestSizeKb()),
 					FuseMaxWriteSizeKb:   1024,
 					FuseNumReaders:       8,
 					DirMode:              0755,
@@ -1471,7 +1488,7 @@ func TestArgsParsing_FileSystemFlags(t *testing.T) {
 			args: []string{"gcsfuse", "--config-file", createTempConfigFile(t, "file-system:\n  kernel-params-file: /tmp/config_params"), "abc", "pqr"},
 			expectedConfig: &cfg.Config{
 				FileSystem: cfg.FileSystemConfig{
-					FuseMaxRequestSizeKb: int64(cfg.StorageClassRapid.DefaultFuseMaxRequestSizeKb()),
+					FuseMaxRequestSizeKb: int64(cfg.BucketTypeZonal.DefaultFuseMaxRequestSizeKb()),
 					FuseMaxWriteSizeKb:   1024,
 					FuseNumReaders:       8,
 					DirMode:              0755,
@@ -1491,7 +1508,7 @@ func TestArgsParsing_FileSystemFlags(t *testing.T) {
 			args: []string{"gcsfuse", "--fuse-num-readers=4", "abc", "pqr"},
 			expectedConfig: &cfg.Config{
 				FileSystem: cfg.FileSystemConfig{
-					FuseMaxRequestSizeKb: int64(cfg.StorageClassRapid.DefaultFuseMaxRequestSizeKb()),
+					FuseMaxRequestSizeKb: int64(cfg.BucketTypeZonal.DefaultFuseMaxRequestSizeKb()),
 					FuseMaxWriteSizeKb:   1024,
 					FuseNumReaders:       4,
 					DirMode:              0755,
@@ -1510,7 +1527,7 @@ func TestArgsParsing_FileSystemFlags(t *testing.T) {
 			args: []string{"gcsfuse", "--config-file", createTempConfigFile(t, "file-system:\n  fuse-num-readers: 4"), "abc", "pqr"},
 			expectedConfig: &cfg.Config{
 				FileSystem: cfg.FileSystemConfig{
-					FuseMaxRequestSizeKb: int64(cfg.StorageClassRapid.DefaultFuseMaxRequestSizeKb()),
+					FuseMaxRequestSizeKb: int64(cfg.BucketTypeZonal.DefaultFuseMaxRequestSizeKb()),
 					FuseMaxWriteSizeKb:   1024,
 					FuseNumReaders:       4,
 					DirMode:              0755,

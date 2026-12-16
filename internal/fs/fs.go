@@ -1875,21 +1875,6 @@ func (fs *fileSystem) StatFS(
 	return
 }
 
-// getInterruptlessContext returns a new context that is not cancellable by the
-// parent context if the ignore-interrupts flag is set. Otherwise, it returns
-// the original context.
-func (fs *fileSystem) getInterruptlessContext(ctx context.Context) context.Context {
-	if fs.newConfig.FileSystem.IgnoreInterrupts {
-		// When ignore interrupts config is set, we are creating a new context not
-		// cancellable by parent context. It keeps collecting the op's metadata
-		// cache reads so that the op still records its metadata_cache/read_count.
-		newCtx := metadata.WithCacheReadsFrom(context.Background(), ctx)
-		return fs.traceHandle.PropagateTraceContext(newCtx, ctx)
-	}
-
-	return ctx
-}
-
 func (fs *fileSystem) getWriteContext() *inode.WriteContext {
 	return &inode.WriteContext{
 		Config:             fs.newConfig,
@@ -1903,7 +1888,6 @@ func (fs *fileSystem) getWriteContext() *inode.WriteContext {
 func (fs *fileSystem) LookUpInode(
 	ctx context.Context,
 	op *fuseops.LookUpInodeOp) (err error) {
-	ctx = fs.getInterruptlessContext(ctx)
 	// Find the parent directory in question.
 	fs.mu.Lock()
 	parent := fs.dirInodeOrDie(op.Parent)
@@ -1936,7 +1920,6 @@ func (fs *fileSystem) LookUpInode(
 func (fs *fileSystem) GetInodeAttributes(
 	ctx context.Context,
 	op *fuseops.GetInodeAttributesOp) (err error) {
-	ctx = fs.getInterruptlessContext(ctx)
 	// Find the inode.
 	fs.mu.Lock()
 	in := fs.inodeOrDie(op.Inode)
@@ -1958,7 +1941,6 @@ func (fs *fileSystem) GetInodeAttributes(
 func (fs *fileSystem) SetInodeAttributes(
 	ctx context.Context,
 	op *fuseops.SetInodeAttributesOp) (err error) {
-	ctx = fs.getInterruptlessContext(ctx)
 	// Find the inode.
 	fs.mu.Lock()
 	in := fs.inodeOrDie(op.Inode)
@@ -2028,7 +2010,6 @@ func (fs *fileSystem) ForgetInode(
 func (fs *fileSystem) MkDir(
 	ctx context.Context,
 	op *fuseops.MkDirOp) (err error) {
-	ctx = fs.getInterruptlessContext(ctx)
 	// Find the parent.
 	fs.mu.Lock()
 	parent := fs.dirInodeOrDie(op.Parent)
@@ -2084,7 +2065,6 @@ func (fs *fileSystem) MkDir(
 func (fs *fileSystem) MkNode(
 	ctx context.Context,
 	op *fuseops.MkNodeOp) (err error) {
-	ctx = fs.getInterruptlessContext(ctx)
 	if (op.Mode & (iofs.ModeNamedPipe | iofs.ModeSocket)) != 0 {
 		return syscall.ENOTSUP
 	}
@@ -2224,7 +2204,6 @@ func (fs *fileSystem) createLocalFile(ctx context.Context, parentID fuseops.Inod
 func (fs *fileSystem) CreateFile(
 	ctx context.Context,
 	op *fuseops.CreateFileOp) (err error) {
-	ctx = fs.getInterruptlessContext(ctx)
 	// Create the child.
 	var child inode.Inode
 	openMode := util.FileOpenMode(op.OpenFlags)
@@ -2284,7 +2263,6 @@ func (fs *fileSystem) CreateSymlink(
 	if fs.newConfig.FileSystem.DisableSymlinks {
 		return syscall.ENOTSUP
 	}
-	ctx = fs.getInterruptlessContext(ctx)
 	// Find the parent.
 	fs.mu.Lock()
 	parent := fs.dirInodeOrDie(op.Parent)
@@ -2351,7 +2329,6 @@ func (fs *fileSystem) RmDir(
 
 	ctx context.Context,
 	op *fuseops.RmDirOp) (err error) {
-	ctx = fs.getInterruptlessContext(ctx)
 	// Find the parent.
 	fs.mu.Lock()
 	parent := fs.dirInodeOrDie(op.Parent)
@@ -2465,7 +2442,6 @@ func (fs *fileSystem) RmDir(
 func (fs *fileSystem) Rename(
 	ctx context.Context,
 	op *fuseops.RenameOp) (err error) {
-	ctx = fs.getInterruptlessContext(ctx)
 	// Find the old and new parents.
 	fs.mu.Lock()
 	oldParent := fs.dirInodeOrDie(op.OldParent)
@@ -2791,6 +2767,12 @@ func (fs *fileSystem) renameNonHierarchicalDir(
 		return err
 	}
 
+	// Use copy-delete only if atomic rename is disabled and the bucket is not Rapid.
+	// With RCU enabled on flat buckets, objects (including 0-byte explicit dir placeholders)
+	// can be in the Rapid storage class, which does not support RewriteObject (CopyObject),
+	// so MoveObject must be used.
+	useCopyDelete := !fs.enableAtomicRenameObject && !oldDir.Bucket().BucketType().IsRapid()
+
 	// Move all the files from the old directory to the new directory, keeping both directories locked.
 	for _, descendant := range descendants {
 		nameDiff := strings.TrimPrefix(descendant.FullName.GcsObjectName(), oldDir.Name().GcsObjectName())
@@ -2799,10 +2781,7 @@ func (fs *fileSystem) renameNonHierarchicalDir(
 		}
 
 		o := descendant.MinObject
-		// Use copy-delete if atomic rename is disabled, or if the object is a directory or of unknown type.
-		// Otherwise, for files with atomic rename enabled, use move.
-		isDirOrUnknown := descendant.Type() == metadata.ExplicitDirType || descendant.Type() == metadata.UnknownType
-		if !fs.enableAtomicRenameObject || isDirOrUnknown {
+		if useCopyDelete {
 			if _, err = newDir.CloneToChildFile(ctx, nameDiff, o); err != nil {
 				return fmt.Errorf("copy file %q: %w", o.Name, err)
 			}
@@ -2810,11 +2789,12 @@ func (fs *fileSystem) renameNonHierarchicalDir(
 				return fmt.Errorf("delete file %q: %w", o.Name, err)
 			}
 		} else {
-			// For regular files, perform an in-place rename by constructing the new GCS object name.
+			// Perform an in-place rename by constructing the new GCS object name.
 			// Standard path.Join is avoided here because object names in GCS are distinct from
 			// directory prefixes; the "/" character is *always* treated as a separate directory
 			// element, not part of the object's base name. This manual approach correctly
-			// handles those GCS naming edge cases (like objects with unsupported characters).
+			// handles those GCS naming edge cases (like objects with unsupported characters
+			// and trailing-slash explicit directory marker objects).
 			newObject := newDir.Name().GcsObjectName() + nameDiff
 			if _, err = oldDir.RenameFile(ctx, o, newObject); err != nil {
 				return fmt.Errorf("renameFile: while renaming file: %w", err)
@@ -2846,8 +2826,6 @@ func (fs *fileSystem) renameNonHierarchicalDir(
 func (fs *fileSystem) Unlink(
 	ctx context.Context,
 	op *fuseops.UnlinkOp) (err error) {
-	ctx = fs.getInterruptlessContext(ctx)
-
 	fs.mu.Lock()
 
 	// Find the parent and file name.
@@ -2870,7 +2848,7 @@ func (fs *fileSystem) Unlink(
 	if in != nil {
 		// Perform the unlink operation on the inode.
 		in.Lock()
-		in.Unlink()
+		in.Unlink(ctx)
 		in.Unlock()
 	}
 
@@ -2943,7 +2921,6 @@ func (fs *fileSystem) OpenDir(
 func (fs *fileSystem) ReadDir(
 	ctx context.Context,
 	op *fuseops.ReadDirOp) (err error) {
-	ctx = fs.getInterruptlessContext(ctx)
 	// Find the handle.
 	fs.mu.Lock()
 	dh := fs.handles[op.Handle].(*handle.DirHandle)
@@ -2965,7 +2942,6 @@ func (fs *fileSystem) ReadDir(
 
 // LOCKS_EXCLUDED(fs.mu)
 func (fs *fileSystem) ReadDirPlus(ctx context.Context, op *fuseops.ReadDirPlusOp) (err error) {
-	ctx = fs.getInterruptlessContext(ctx)
 	// Find the handle.
 	fs.mu.Lock()
 	dh := fs.handles[op.Handle].(*handle.DirHandle)
@@ -3092,8 +3068,6 @@ func (fs *fileSystem) OpenFile(
 func (fs *fileSystem) ReadFile(
 	ctx context.Context,
 	op *fuseops.ReadFileOp) (err error) {
-	ctx = fs.getInterruptlessContext(ctx)
-
 	// Find the handle and lock it.
 	fs.mu.Lock()
 	fh := fs.handles[op.Handle].(*handle.FileHandle)
@@ -3201,8 +3175,6 @@ func (fs *fileSystem) ReadSymlink(
 func (fs *fileSystem) WriteFile(
 	ctx context.Context,
 	op *fuseops.WriteFileOp) (err error) {
-	ctx = fs.getInterruptlessContext(ctx)
-
 	// Find the inode( and file handle in case of appends).
 	fs.mu.Lock()
 	fh := fs.handles[op.Handle].(*handle.FileHandle)
@@ -3244,7 +3216,6 @@ func (fs *fileSystem) WriteFile(
 func (fs *fileSystem) SyncFile(
 	ctx context.Context,
 	op *fuseops.SyncFileOp) (err error) {
-	ctx = fs.getInterruptlessContext(ctx)
 	// Find the inode.
 	fs.mu.Lock()
 	in := fs.inodeOrDie(op.Inode)
@@ -3271,7 +3242,6 @@ func (fs *fileSystem) SyncFile(
 func (fs *fileSystem) FlushFile(
 	ctx context.Context,
 	op *fuseops.FlushFileOp) (err error) {
-	ctx = fs.getInterruptlessContext(ctx)
 	// Find the inode.
 	fs.mu.Lock()
 	in := fs.fileInodeOrDie(op.Inode)
@@ -3303,7 +3273,7 @@ func (fs *fileSystem) ReleaseFileHandle(
 	// Destroy the handle.
 	fileHandle.Lock()
 	defer fileHandle.Unlock()
-	fileHandle.Destroy()
+	fileHandle.Destroy(ctx)
 
 	return
 }

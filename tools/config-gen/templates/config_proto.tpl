@@ -21,12 +21,14 @@ package gcsfuse.cfg.v1;
 
 option go_package = "github.com/googlecloudplatform/gcsfuse/v4/cfg/pb";
 
+// Next available tag ID: 4
 message ConfigPayload {
   Config config = 1;
   string app_name = 2;
   string mount_id = 3;
 }
 
+// Next available tag ID: {{.NextProtoTag}}
 message Config {
 {{- if .ReservedTags}}
   reserved {{.ReservedTags}};

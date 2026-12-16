@@ -8,13 +8,15 @@ on:
       - synchronize
       - reopened
 
-permissions:
-  pull-requests: write
+# Grant no permissions by default; the job below requests only what it needs.
+permissions: {}
 
 jobs:
   main:
     name: Validate PR title
     runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
 
     steps:
     - uses: amannn/action-semantic-pull-request@0723387faaf9b38adef4775cd42cfd5155ed6017 # v5.5.3

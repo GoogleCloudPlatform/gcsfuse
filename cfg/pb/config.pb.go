@@ -39,6 +39,7 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// Next available tag ID: 4
 type ConfigPayload struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Config        *Config                `protobuf:"bytes,1,opt,name=config,proto3" json:"config,omitempty"`
@@ -99,6 +100,7 @@ func (x *ConfigPayload) GetMountId() string {
 	return ""
 }
 
+// Next available tag ID: 166
 type Config struct {
 	state                                                 protoimpl.MessageState `protogen:"open.v1"`
 	IsAppNameSet                                          bool                   `protobuf:"varint,1,opt,name=is_app_name_set,json=isAppNameSet,proto3" json:"is_app_name_set,omitempty"`

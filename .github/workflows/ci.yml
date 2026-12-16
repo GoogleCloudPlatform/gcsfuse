@@ -27,6 +27,8 @@ jobs:
       run_tests: ${{ steps.filter.outputs.run_tests }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
       - uses: dorny/paths-filter@de90cc6fb38fc0963ad72b210f1f284cd68cea36 # v3.0.2
         id: filter
         with:
@@ -42,12 +44,14 @@ jobs:
     timeout-minutes: 5
     steps:
     - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      with:
+        persist-credentials: false
     - name: Set up Go
       uses: actions/setup-go@f111f3307d8850f501ac008e886eec1fd1932a34 # v5.3.0
       with:
         go-version-file: '.go-version'
     - name: Install goimports
-      run: go install golang.org/x/tools/cmd/goimports@latest
+      run: go install golang.org/x/tools/cmd/goimports@v0.53.0
     - name: CodeGen
       run: go generate ./...
     - name: Formatting and Imports check
@@ -56,6 +60,34 @@ jobs:
         gofmt -s -w .
         go mod tidy
         git diff --exit-code --name-only
+    - name: Check grpc-go version alignment with cloud.google.com/go/storage
+      run: |
+        STORAGE_MOD=$(GOWORK=off go list -mod=readonly -m -f '{{.Path}}@{{.Version}}' cloud.google.com/go/storage)
+        GCSFUSE_GRPC=$(GOWORK=off go list -mod=readonly -m -f '{{.Version}}' google.golang.org/grpc)
+        GRPC_REPLACE=$(GOWORK=off go list -mod=readonly -m -f '{{if .Replace}}{{.Replace}}{{end}}' google.golang.org/grpc)
+        if [ -n "$GRPC_REPLACE" ]; then
+          echo "::error::google.golang.org/grpc is replaced (${GRPC_REPLACE}), which bypasses alignment with ${STORAGE_MOD}."
+          exit 1
+        fi
+
+        SDK_GRPC=$(GOWORK=off go mod graph | awk -v sm="$STORAGE_MOD" '$1 == sm && $2 ~ /^google\.golang\.org\/grpc@/ {sub(/^google\.golang\.org\/grpc@/, "", $2); print $2}')
+        if [ -z "$SDK_GRPC" ]; then
+          echo "::error::Could not determine google.golang.org/grpc version required by $STORAGE_MOD"
+          exit 1
+        fi
+
+        echo "GCSFuse grpc-go: ${GCSFUSE_GRPC} | ${STORAGE_MOD} grpc-go: ${SDK_GRPC}"
+        if [ "$GCSFUSE_GRPC" != "$SDK_GRPC" ]; then
+          MAIN_MOD=$(GOWORK=off go list -mod=readonly -m -f '{{.Path}}')
+          OTHER_REQUIRES_CURRENT=$(GOWORK=off go mod graph | awk -v main="$MAIN_MOD" -v target="google.golang.org/grpc@${GCSFUSE_GRPC}" -v sm="$STORAGE_MOD" '$1 != main && $1 != sm && $2 == target { out = (out ? out ", " : "") $1 } END { print out }')
+          if [ -n "$OTHER_REQUIRES_CURRENT" ]; then
+            echo "::warning::google.golang.org/grpc ($GCSFUSE_GRPC) differs from $STORAGE_MOD ($SDK_GRPC) due to transitive MVS requirement from: ${OTHER_REQUIRES_CURRENT}."
+            exit 0
+          fi
+          echo "::error::google.golang.org/grpc ($GCSFUSE_GRPC) does not match $STORAGE_MOD ($SDK_GRPC)."
+          echo "To align with $STORAGE_MOD, run: go mod edit -require=google.golang.org/grpc@$SDK_GRPC && go mod tidy"
+          exit 1
+        fi
 
   linux-tests:
     needs: filter
@@ -64,6 +96,8 @@ jobs:
 
     steps:
     - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      with:
+        persist-credentials: false
     - name: Set up Go
       uses: actions/setup-go@f111f3307d8850f501ac008e886eec1fd1932a34 # v5.3.0
       with:
@@ -99,6 +133,7 @@ jobs:
       uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       with:
         fetch-depth: 2
+        persist-credentials: false
     - name: Setup Go
       uses: actions/setup-go@f111f3307d8850f501ac008e886eec1fd1932a34 # v5.3.0
       with:

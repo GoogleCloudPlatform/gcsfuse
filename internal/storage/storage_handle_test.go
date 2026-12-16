@@ -17,6 +17,7 @@ package storage
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -42,6 +43,9 @@ import (
 	"github.com/stretchr/testify/suite"
 	"go.opentelemetry.io/otel"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	"google.golang.org/api/iterator"
 	"google.golang.org/api/option"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -50,6 +54,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
+	"google.golang.org/protobuf/types/known/emptypb"
 )
 
 const invalidBucketName string = "will-not-be-present-in-fake-server"
@@ -449,7 +454,7 @@ func (testSuite *StorageHandleTest) TestLookupBucketType_MountConfigsMetadata() 
 			mockClient.On("GetStorageLayout", mock.Anything, mock.Anything, mock.Anything).
 				Run(func(args mock.Arguments) {
 					md, _ := metadata.FromOutgoingContext(args.Get(0).(context.Context))
-					got = md.Get("x-goog-storage-go-features")
+					got = md.Get("x-goog-storage-gcsfuse-features")
 				}).
 				Return(&controlpb.StorageLayout{}, nil)
 
@@ -697,46 +702,112 @@ func (testSuite *StorageHandleTest) TestCreateHTTPClientHandleWithHTTPMtls_LibAu
 	assert.Nil(testSuite.T(), storageClient)
 }
 
-func (testSuite *StorageHandleTest) TestCreateGRPCClientWithSocketAddress() {
-	// Start a local server to inspect incoming connections.
+// startFakeControlServer starts a fake gRPC storage control server on the
+// given address. It returns the server, its listener and a function that stops
+// it; the server's remoteAddr is safe to read once stop returns. The server is
+// also stopped when the test ends. The test is skipped if the address isn't
+// available, e.g. "[::1]:0" on a host without IPv6.
+func (testSuite *StorageHandleTest) startFakeControlServer(address string) (*fakeStorageControlServer, net.Listener, func()) {
+	t := testSuite.T()
+	t.Helper()
+	listener, err := net.Listen("tcp", address)
+	if err != nil {
+		t.Skipf("Can't listen on %s: %v", address, err)
+	}
 	server := &fakeStorageControlServer{}
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(testSuite.T(), err)
-	serveErr := make(chan error, 1)
 	grpcServer := grpc.NewServer()
 	controlpb.RegisterStorageControlServer(grpcServer, server)
+	serveErr := make(chan error, 1)
 	go func() {
 		serveErr <- grpcServer.Serve(listener)
 	}()
-
-	defer grpcServer.Stop()
-	// Configure the client to use a specific local IP address.
-	testSuite.clientConfig.CustomEndpoint = listener.Addr().String()
-	testSuite.clientConfig.LocalSocketAddress = "127.0.0.1"
-	testSuite.clientConfig.AnonymousAccess = true
-	ctx := context.Background()
-	clientOpts, err := createClientOptionForGRPCClient(ctx, testSuite.clientConfig, false)
-	require.NoError(testSuite.T(), err)
-	controlClient, err := storageutil.CreateGRPCControlClient(ctx, clientOpts, false)
-	require.NoError(testSuite.T(), err)
-	require.NotNil(testSuite.T(), controlClient)
-
-	// Have the client connect to the test server.
-	// This will not fail, as we have implemented the "CreateFolder" method.
-	_, err = controlClient.CreateFolder(ctx, &controlpb.CreateFolderRequest{})
-	assert.NoError(testSuite.T(), err)
-	// Stop the server and check for any serving errors.
-	grpcServer.Stop()
-	err = <-serveErr
-	if err != nil && err != grpc.ErrServerStopped {
-		testSuite.T().Fatalf("grpcServer.Serve failed: %v", err)
+	var once sync.Once
+	stop := func() {
+		once.Do(func() {
+			grpcServer.Stop()
+			if err := <-serveErr; err != nil && err != grpc.ErrServerStopped {
+				t.Errorf("grpcServer.Serve failed: %v", err)
+			}
+		})
 	}
-	// The defer call will also try to stop, which is fine.
+	t.Cleanup(stop)
+	return server, listener, stop
+}
 
-	// Verify on the server side that the client's connection originates from the specified IP address.
-	host, _, err := net.SplitHostPort(server.remoteAddr.String())
-	require.NoError(testSuite.T(), err)
-	assert.Equal(testSuite.T(), testSuite.clientConfig.LocalSocketAddress, host)
+func (testSuite *StorageHandleTest) TestCreateGRPCClientWithSocketAddress() {
+	for _, tc := range []struct {
+		name               string
+		serverAddress      string
+		localSocketAddress string
+		wantClientIP       string
+	}{
+		{name: "IPv4", serverAddress: "127.0.0.1:0", localSocketAddress: "127.0.0.1", wantClientIP: "127.0.0.1"},
+		{name: "IPv6", serverAddress: "[::1]:0", localSocketAddress: "::1", wantClientIP: "::1"},
+		{name: "BracketedIPv6", serverAddress: "[::1]:0", localSocketAddress: "[::1]", wantClientIP: "::1"},
+	} {
+		testSuite.Run(tc.name, func() {
+			// Start a local server to inspect incoming connections.
+			server, listener, stop := testSuite.startFakeControlServer(tc.serverAddress)
+			// Configure the client to use a specific local IP address.
+			clientConfig := *testSuite.clientConfig
+			clientConfig.CustomEndpoint = listener.Addr().String()
+			clientConfig.LocalSocketAddress = tc.localSocketAddress
+			clientConfig.AnonymousAccess = true
+			ctx := context.Background()
+			clientOpts, err := createClientOptionForGRPCClient(ctx, &clientConfig, false)
+			require.NoError(testSuite.T(), err)
+			controlClient, err := storageutil.CreateGRPCControlClient(ctx, clientOpts, false)
+			require.NoError(testSuite.T(), err)
+			defer func() { _ = controlClient.Close() }()
+
+			// This succeeds because the fake server implements CreateFolder.
+			_, err = controlClient.CreateFolder(ctx, &controlpb.CreateFolderRequest{})
+
+			require.NoError(testSuite.T(), err)
+			stop()
+			// Verify on the server side that the connection originates from the configured address.
+			host, _, err := net.SplitHostPort(server.remoteAddr.String())
+			require.NoError(testSuite.T(), err)
+			assert.Equal(testSuite.T(), tc.wantClientIP, host)
+		})
+	}
+}
+
+// A client bound to an address of one family must fail to reach a server of
+// the other family, instead of dialing without the local address. On a
+// multi-NIC machine, such a fallback would send traffic out of the wrong NIC.
+func (testSuite *StorageHandleTest) TestCreateGRPCClientWithSocketAddressDoesNotFallBackToOtherFamily() {
+	for _, tc := range []struct {
+		name               string
+		serverAddress      string
+		localSocketAddress string
+	}{
+		{name: "IPv6AddressToIPv4Server", serverAddress: "127.0.0.1:0", localSocketAddress: "::1"},
+		{name: "IPv4AddressToIPv6Server", serverAddress: "[::1]:0", localSocketAddress: "127.0.0.1"},
+	} {
+		testSuite.Run(tc.name, func() {
+			server, listener, stop := testSuite.startFakeControlServer(tc.serverAddress)
+			clientConfig := *testSuite.clientConfig
+			clientConfig.CustomEndpoint = listener.Addr().String()
+			clientConfig.LocalSocketAddress = tc.localSocketAddress
+			clientConfig.AnonymousAccess = true
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			clientOpts, err := createClientOptionForGRPCClient(ctx, &clientConfig, false)
+			require.NoError(testSuite.T(), err)
+			// Disable retries, so that the RPC fails as soon as the dial fails.
+			controlClient, err := storageutil.CreateGRPCControlClient(ctx, clientOpts, true)
+			require.NoError(testSuite.T(), err)
+			defer func() { _ = controlClient.Close() }()
+
+			_, err = controlClient.CreateFolder(ctx, &controlpb.CreateFolderRequest{})
+
+			assert.Error(testSuite.T(), err)
+			assert.NotErrorIs(testSuite.T(), ctx.Err(), context.DeadlineExceeded, "The RPC should fail on the dial, not time out.")
+			stop()
+			assert.Nil(testSuite.T(), server.remoteAddr, "The server shouldn't receive any request.")
+		})
+	}
 }
 
 func (testSuite *StorageHandleTest) TestCreateGRPCClientWithInvalidSocketAddress() {
@@ -1107,7 +1178,7 @@ func (testSuite *StorageHandleTest) Test_CreateClientOptionForGRPCClient_WithTra
 	assert.NotNil(testSuite.T(), clientOption)
 }
 
-func (testSuite *StorageHandleTest) Test_CreateClientOptionForGRPCClient_WithTracingAddsOneOption() {
+func (testSuite *StorageHandleTest) Test_CreateClientOptionForGRPCClient_WithTracingDoesNotAddDuplicateStatsHandler() {
 	scWithoutTracing := storageutil.GetDefaultStorageClientConfig(keyFile)
 	scWithoutTracing.TracingEnabled = false
 	optsWithoutTracing, err := createClientOptionForGRPCClient(context.TODO(), &scWithoutTracing, false)
@@ -1119,7 +1190,7 @@ func (testSuite *StorageHandleTest) Test_CreateClientOptionForGRPCClient_WithTra
 
 	assert.Nil(testSuite.T(), err)
 	assert.NotNil(testSuite.T(), optsWithTracing)
-	assert.Len(testSuite.T(), optsWithTracing, len(optsWithoutTracing)+1, "Enabling tracing should add exactly one client option.")
+	assert.Len(testSuite.T(), optsWithTracing, len(optsWithoutTracing), "Enabling tracing must not add a manual otelgrpc stats handler because grpctransport registers one by default.")
 }
 
 func (testSuite *StorageHandleTest) Test_CreateClientOptionForGRPCClient_WithReadStallRetryAddsOneOption() {
@@ -1937,4 +2008,125 @@ func (testSuite *StorageHandleTest) Test_GrpcKeepaliveMidStreamStall() {
 	require.NoError(t, err)
 	assert.True(t, conn1.intercepted.Load(), "expected blackholed first connection to intercept mid-stream reads")
 	assert.Equal(t, payload, buf.Bytes())
+}
+
+// spanLifecycleTracker tracks started vs. ended span IDs to detect un-ended or orphaned spans.
+type spanLifecycleTracker struct {
+	mu      sync.Mutex
+	started map[string]string
+	ended   map[string]int
+}
+
+func newSpanLifecycleTracker() *spanLifecycleTracker {
+	return &spanLifecycleTracker{
+		started: make(map[string]string),
+		ended:   make(map[string]int),
+	}
+}
+
+func (s *spanLifecycleTracker) OnStart(_ context.Context, span sdktrace.ReadWriteSpan) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.started[span.SpanContext().SpanID().String()] = span.Name()
+}
+
+func (s *spanLifecycleTracker) OnEnd(span sdktrace.ReadOnlySpan) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.ended[span.SpanContext().SpanID().String()]++
+}
+
+func (s *spanLifecycleTracker) Shutdown(context.Context) error   { return nil }
+func (s *spanLifecycleTracker) ForceFlush(context.Context) error { return nil }
+
+// TestCreateGRPCAndControlClient_WithTracingEmitsCleanSpansWithoutOrphans verifies that
+// creating gRPC storage and control clients with TracingEnabled=true does not leave un-ended
+// or orphaned spans from duplicate otelgrpc stats handlers.
+func (testSuite *StorageHandleTest) TestCreateGRPCAndControlClient_WithTracingEmitsCleanSpansWithoutOrphans() {
+	t := testSuite.T()
+	prevTP := otel.GetTracerProvider()
+	defer otel.SetTracerProvider(prevTP)
+	t.Setenv("GO_STORAGE_DEV_OTEL_TRACING", "true")
+
+	tracker := newSpanLifecycleTracker()
+	rec := tracetest.NewSpanRecorder()
+	tp := sdktrace.NewTracerProvider(
+		sdktrace.WithSampler(sdktrace.AlwaysSample()),
+		sdktrace.WithSpanProcessor(tracker),
+		sdktrace.WithSpanProcessor(rec),
+	)
+	otel.SetTracerProvider(tp)
+	defer func() { _ = tp.Shutdown(context.Background()) }()
+
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	srv := grpc.NewServer(grpc.UnknownServiceHandler(func(_ any, stream grpc.ServerStream) error {
+		var req emptypb.Empty
+		if err := stream.RecvMsg(&req); err != nil {
+			return err
+		}
+		return stream.SendMsg(&emptypb.Empty{})
+	}))
+	controlpb.RegisterStorageControlServer(srv, &fakeStorageControlServer{})
+	go func() {
+		_ = srv.Serve(lis)
+	}()
+	defer srv.Stop()
+
+	ctx := context.Background()
+	sc := storageutil.GetDefaultStorageClientConfig("")
+	sc.TracingEnabled = true
+	sc.AnonymousAccess = true
+	sc.CustomEndpoint = lis.Addr().String()
+	sc.EnableGrpcMetrics = false
+
+	clientOpts, err := createClientOptionForGRPCClient(ctx, &sc, false)
+	require.NoError(t, err)
+
+	storageOpts := append([]option.ClientOption{}, clientOpts...)
+	grpcStorageClient, err := storage.NewGRPCClient(ctx, storageOpts...)
+	require.NoError(t, err)
+	defer func() { _ = grpcStorageClient.Close() }()
+
+	ctrlOpts := append([]option.ClientOption{}, clientOpts...)
+	ctrlClient, err := storageutil.CreateGRPCControlClient(ctx, ctrlOpts, true)
+	require.NoError(t, err)
+	defer func() { _ = ctrlClient.Close() }()
+
+	rootCtx, rootSpan := tp.Tracer("gcsfuse-test").Start(ctx, "fs.dir.read")
+	it := grpcStorageClient.Bucket("my-bucket").Objects(rootCtx, nil)
+	for {
+		_, err := it.Next()
+		if errors.Is(err, iterator.Done) {
+			break
+		}
+		require.NoError(t, err)
+	}
+	_, err = ctrlClient.CreateFolder(rootCtx, &controlpb.CreateFolderRequest{Parent: "projects/_/buckets/my-bucket"})
+	require.NoError(t, err)
+	rootSpan.End()
+
+	endedSpans := rec.Ended()
+	assert.Equal(t, len(tracker.started), len(endedSpans), "every started span must end exactly once")
+
+	endedIDs := make(map[string]bool, len(endedSpans))
+	spanNames := make(map[string]bool, len(endedSpans))
+	for _, s := range endedSpans {
+		endedIDs[s.SpanContext().SpanID().String()] = true
+		spanNames[s.Name()] = true
+	}
+
+	for id, name := range tracker.started {
+		assert.Equal(t, 1, tracker.ended[id], "span %s (%s) must end exactly once", name, id)
+	}
+	for _, s := range endedSpans {
+		if s.Parent().IsValid() {
+			assert.True(t, endedIDs[s.Parent().SpanID().String()], "span %s has missing parent %s", s.Name(), s.Parent().SpanID())
+		}
+	}
+
+	assert.True(t, spanNames["fs.dir.read"])
+	assert.True(t, spanNames["cloud.google.com/go/storage.grpcStorageClient.ObjectsListCall"])
+	assert.True(t, spanNames["google.storage.v2.Storage/ListObjects"])
+	assert.True(t, spanNames["google.storage.control.v2.StorageControl/CreateFolder"])
 }

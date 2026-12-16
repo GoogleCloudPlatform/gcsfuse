@@ -36,7 +36,8 @@ const (
 	ProfileAIMLTraining                       = "aiml-training"
 	ProfileAIMLServing                        = "aiml-serving"
 	ProfileAIMLCheckpointing                  = "aiml-checkpointing"
-	FuseMaxPagesLimit                         = 65535 // (2^16 - 1) : Maximum page limit allowed by linux kernel
+	FuseMaxPagesLimit                         = 65535          // (2^16 - 1) : Maximum page limit allowed by linux kernel
+	FuseMaxBackgroundLimit                    = math.MaxUint16 // (2^16 - 1) : Maximum max-background / congestion-threshold limit allowed by linux kernel
 )
 
 func isValidLogRotateConfig(config *LogRotateLoggingConfig) error {
@@ -139,6 +140,16 @@ func isValidFuseMaxWriteSizeKb(writeSizeKb int64) error {
 func isValidMaxReadAheadKb(readAheadKb int64) error {
 	if readAheadKb < 0 {
 		return fmt.Errorf("invalid value for max-read-ahead-kb: %d; must be >= 0 (0 for system default)", readAheadKb)
+	}
+	return nil
+}
+
+func isValidBackgroundConfig(maxBackground, congestionThreshold int64) error {
+	if maxBackground < 0 || maxBackground > FuseMaxBackgroundLimit {
+		return fmt.Errorf("invalid value for max-background: %d; must be between 0 and %d", maxBackground, FuseMaxBackgroundLimit)
+	}
+	if congestionThreshold < 0 || congestionThreshold > FuseMaxBackgroundLimit {
+		return fmt.Errorf("invalid value for congestion-threshold: %d; must be between 0 and %d", congestionThreshold, FuseMaxBackgroundLimit)
 	}
 	return nil
 }
@@ -399,6 +410,10 @@ func ValidateConfig(v *viper.Viper, config *Config) error {
 		if err = isValidMaxReadAheadKb(config.FileSystem.MaxReadAheadKb); err != nil {
 			return fmt.Errorf("error parsing max-read-ahead-kb config: %w", err)
 		}
+	}
+
+	if err = isValidBackgroundConfig(config.FileSystem.MaxBackground, config.FileSystem.CongestionThreshold); err != nil {
+		return fmt.Errorf("error parsing file-system background config: %w", err)
 	}
 
 	if err = isValidKernelListCacheTTL(config.FileSystem.KernelListCacheTtlSecs); err != nil {

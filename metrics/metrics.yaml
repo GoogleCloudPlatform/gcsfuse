@@ -213,6 +213,7 @@
   - attribute-name: gcs_method
     attribute-type: string
     values: &gcs_method_list
+    - "AbortUpload"
     - "ComposeObjects"
     - "CopyObject"
     - "CreateAppendableObjectWriter"
@@ -238,6 +239,12 @@
   type: "time_histogram"
   unit: "ms"
   boundaries: &millisecond_boundaries
+  - 1
+  - 2
+  - 4
+  - 10
+  - 20
+  - 50
   - 100
   - 200
   - 400

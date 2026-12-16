@@ -24,7 +24,7 @@ spec:
         mountPath: /sys/kernel/mm
   containers:
   - name: gke-gcsfuse-sidecar
-    image: gcr.io/$project_id/cloudbuild-gcsfuse-csi/gcs-fuse-csi-driver-sidecar-mounter:$staging_version
+    image: us-docker.pkg.dev/$project_id/cloudbuild-gcsfuse-csi/gcs-fuse-csi-driver-sidecar-mounter:$staging_version
   - name: load-test
     resources:
       limits:

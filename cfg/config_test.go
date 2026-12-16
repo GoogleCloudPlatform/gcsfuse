@@ -26,99 +26,6 @@ import (
 )
 
 func TestApplyOptimizations(t *testing.T) {
-	// Tests for file-system.congestion-threshold
-	t.Run("file-system.congestion-threshold", func(t *testing.T) {
-		testCases := []struct {
-			name            string
-			config          Config
-			userSetFlags    map[string]any
-			input           *OptimizationInput
-			expectOptimized bool
-			expectedValue   any
-		}{
-			{
-				name:   "user_set",
-				config: Config{},
-				userSetFlags: map[string]any{
-					"file-system.congestion-threshold": 98765,
-					"machine-type":                     "a2-megagpu-16g",
-				},
-				input:           &OptimizationInput{BucketType: BucketTypeZonal},
-				expectOptimized: false,
-				expectedValue:   int64(98765),
-			},
-			{
-				name:   "no_optimization",
-				config: Config{Profile: "non_existent_profile"},
-				userSetFlags: map[string]any{
-					"machine-type": "low-end-machine",
-				},
-				input:           nil,
-				expectOptimized: false,
-				expectedValue:   0,
-			},
-			{
-				name:            "bucket_type_zonal",
-				config:          Config{Profile: ""},
-				userSetFlags:    map[string]any{},
-				input:           &OptimizationInput{BucketType: BucketTypeZonal},
-				expectOptimized: true,
-				expectedValue:   StorageClassRapid.DefaultCongestionThreshold(),
-			},
-			{
-				name:            "bucket_type_rcu",
-				config:          Config{Profile: ""},
-				userSetFlags:    map[string]any{},
-				input:           &OptimizationInput{BucketType: BucketTypeRCU},
-				expectOptimized: true,
-				expectedValue:   StorageClassRapid.DefaultCongestionThreshold(),
-			},
-			{
-				name:            "bucket_type_flat",
-				config:          Config{Profile: ""},
-				userSetFlags:    map[string]any{},
-				input:           &OptimizationInput{BucketType: BucketTypeFlat},
-				expectOptimized: true,
-				expectedValue:   StorageClassStandard.DefaultCongestionThreshold(),
-			},
-			{
-				name:            "bucket_type_hierarchical",
-				config:          Config{Profile: ""},
-				userSetFlags:    map[string]any{},
-				input:           &OptimizationInput{BucketType: BucketTypeHierarchical},
-				expectOptimized: true,
-				expectedValue:   StorageClassStandard.DefaultCongestionThreshold(),
-			},
-		}
-
-		for _, tc := range testCases {
-			t.Run(tc.name, func(t *testing.T) {
-				// We need a copy of the config for each test case.
-				c := tc.config
-				// Set the default or non-default value on the config object.
-				if tc.name == "user_set" {
-					c.FileSystem.CongestionThreshold = tc.expectedValue.(int64)
-				} else {
-					c.FileSystem.CongestionThreshold = int64(0)
-				}
-
-				v := viper.New()
-				for key, val := range tc.userSetFlags {
-					v.Set(key, val)
-				}
-
-				optimizedFlags := c.ApplyOptimizations(v, tc.input)
-
-				if tc.expectOptimized {
-					assert.Contains(t, optimizedFlags, "file-system.congestion-threshold")
-				} else {
-					assert.NotContains(t, optimizedFlags, "file-system.congestion-threshold")
-				}
-				// Use EqualValues to handle the int vs int64 type mismatch for default values.
-				assert.EqualValues(t, tc.expectedValue, c.FileSystem.CongestionThreshold)
-			})
-		}
-	})
 	// Tests for gcs-connection.enable-grpc-by-default
 	t.Run("gcs-connection.enable-grpc-by-default", func(t *testing.T) {
 		testCases := []struct {
@@ -375,8 +282,10 @@ func TestApplyOptimizations(t *testing.T) {
 			expectedValue   any
 		}{
 			{
-				name:   "user_set",
-				config: Config{},
+				name: "user_set",
+				config: Config{
+					Profile: "aiml-checkpointing",
+				},
 				userSetFlags: map[string]any{
 					"write.finalize-file-for-rapid": true,
 					"machine-type":                  "a2-megagpu-16g",
@@ -396,6 +305,14 @@ func TestApplyOptimizations(t *testing.T) {
 				expectedValue:   false,
 			},
 			{
+				name:            "profile_aiml-checkpointing",
+				config:          Config{Profile: "aiml-checkpointing"},
+				userSetFlags:    map[string]any{},
+				input:           nil,
+				expectOptimized: true,
+				expectedValue:   true,
+			},
+			{
 				name:            "bucket_type_zonal",
 				config:          Config{Profile: ""},
 				userSetFlags:    map[string]any{},
@@ -408,6 +325,14 @@ func TestApplyOptimizations(t *testing.T) {
 				config:          Config{Profile: ""},
 				userSetFlags:    map[string]any{},
 				input:           &OptimizationInput{BucketType: BucketTypeRCU},
+				expectOptimized: true,
+				expectedValue:   true,
+			},
+			{
+				name:            "profile_overrides_bucket_type",
+				config:          Config{Profile: "aiml-checkpointing"},
+				userSetFlags:    map[string]any{},
+				input:           &OptimizationInput{BucketType: BucketTypeZonal},
 				expectOptimized: true,
 				expectedValue:   true,
 			},
@@ -470,7 +395,7 @@ func TestApplyOptimizations(t *testing.T) {
 				},
 				input:           nil,
 				expectOptimized: false,
-				expectedValue:   StorageClassRapid.DefaultFuseMaxRequestSizeKb(),
+				expectedValue:   BucketTypeZonal.DefaultFuseMaxRequestSizeKb(),
 			},
 			{
 				name:            "bucket_type_flat",
@@ -478,7 +403,7 @@ func TestApplyOptimizations(t *testing.T) {
 				userSetFlags:    map[string]any{},
 				input:           &OptimizationInput{BucketType: BucketTypeFlat},
 				expectOptimized: true,
-				expectedValue:   StorageClassStandard.DefaultFuseMaxRequestSizeKb(),
+				expectedValue:   BucketTypeFlat.DefaultFuseMaxRequestSizeKb(),
 			},
 			{
 				name:            "bucket_type_hierarchical",
@@ -486,7 +411,7 @@ func TestApplyOptimizations(t *testing.T) {
 				userSetFlags:    map[string]any{},
 				input:           &OptimizationInput{BucketType: BucketTypeHierarchical},
 				expectOptimized: true,
-				expectedValue:   StorageClassStandard.DefaultFuseMaxRequestSizeKb(),
+				expectedValue:   BucketTypeFlat.DefaultFuseMaxRequestSizeKb(),
 			},
 		}
 
@@ -498,7 +423,7 @@ func TestApplyOptimizations(t *testing.T) {
 				if tc.name == "user_set" {
 					c.FileSystem.FuseMaxRequestSizeKb = tc.expectedValue.(int64)
 				} else {
-					c.FileSystem.FuseMaxRequestSizeKb = int64(StorageClassRapid.DefaultFuseMaxRequestSizeKb())
+					c.FileSystem.FuseMaxRequestSizeKb = int64(BucketTypeZonal.DefaultFuseMaxRequestSizeKb())
 				}
 
 				v := viper.New()
@@ -742,7 +667,7 @@ func TestApplyOptimizations(t *testing.T) {
 				userSetFlags:    map[string]any{},
 				input:           &OptimizationInput{BucketType: BucketTypeZonal},
 				expectOptimized: true,
-				expectedValue:   StorageClassRapid.DefaultMaxBackground(),
+				expectedValue:   BucketTypeZonal.DefaultMaxBackground(),
 			},
 			{
 				name:            "bucket_type_rcu",
@@ -750,7 +675,7 @@ func TestApplyOptimizations(t *testing.T) {
 				userSetFlags:    map[string]any{},
 				input:           &OptimizationInput{BucketType: BucketTypeRCU},
 				expectOptimized: true,
-				expectedValue:   StorageClassRapid.DefaultMaxBackground(),
+				expectedValue:   BucketTypeZonal.DefaultMaxBackground(),
 			},
 			{
 				name:            "bucket_type_flat",
@@ -758,7 +683,7 @@ func TestApplyOptimizations(t *testing.T) {
 				userSetFlags:    map[string]any{},
 				input:           &OptimizationInput{BucketType: BucketTypeFlat},
 				expectOptimized: true,
-				expectedValue:   StorageClassStandard.DefaultMaxBackground(),
+				expectedValue:   BucketTypeFlat.DefaultMaxBackground(),
 			},
 			{
 				name:            "bucket_type_hierarchical",
@@ -766,7 +691,7 @@ func TestApplyOptimizations(t *testing.T) {
 				userSetFlags:    map[string]any{},
 				input:           &OptimizationInput{BucketType: BucketTypeHierarchical},
 				expectOptimized: true,
-				expectedValue:   StorageClassStandard.DefaultMaxBackground(),
+				expectedValue:   BucketTypeFlat.DefaultMaxBackground(),
 			},
 		}
 
@@ -835,7 +760,7 @@ func TestApplyOptimizations(t *testing.T) {
 				userSetFlags:    map[string]any{},
 				input:           &OptimizationInput{BucketType: BucketTypeZonal},
 				expectOptimized: true,
-				expectedValue:   StorageClassRapid.DefaultMaxReadAheadKb(),
+				expectedValue:   BucketTypeZonal.DefaultMaxReadAheadKb(),
 			},
 			{
 				name:            "bucket_type_rcu",
@@ -843,7 +768,7 @@ func TestApplyOptimizations(t *testing.T) {
 				userSetFlags:    map[string]any{},
 				input:           &OptimizationInput{BucketType: BucketTypeRCU},
 				expectOptimized: true,
-				expectedValue:   StorageClassRapid.DefaultMaxReadAheadKb(),
+				expectedValue:   BucketTypeRCU.DefaultMaxReadAheadKb(),
 			},
 			{
 				name:            "bucket_type_flat",
@@ -851,7 +776,7 @@ func TestApplyOptimizations(t *testing.T) {
 				userSetFlags:    map[string]any{},
 				input:           &OptimizationInput{BucketType: BucketTypeFlat},
 				expectOptimized: true,
-				expectedValue:   StorageClassStandard.DefaultMaxReadAheadKb(),
+				expectedValue:   BucketTypeFlat.DefaultMaxReadAheadKb(),
 			},
 			{
 				name:            "bucket_type_hierarchical",
@@ -859,7 +784,7 @@ func TestApplyOptimizations(t *testing.T) {
 				userSetFlags:    map[string]any{},
 				input:           &OptimizationInput{BucketType: BucketTypeHierarchical},
 				expectOptimized: true,
-				expectedValue:   StorageClassStandard.DefaultMaxReadAheadKb(),
+				expectedValue:   BucketTypeFlat.DefaultMaxReadAheadKb(),
 			},
 		}
 
@@ -1120,6 +1045,77 @@ func TestApplyOptimizations(t *testing.T) {
 				}
 				// Use EqualValues to handle the int vs int64 type mismatch for default values.
 				assert.EqualValues(t, tc.expectedValue, c.MetadataCache.TtlSecs)
+			})
+		}
+	})
+	// Tests for write.rapid-write
+	t.Run("write.rapid-write", func(t *testing.T) {
+		testCases := []struct {
+			name            string
+			config          Config
+			userSetFlags    map[string]any
+			input           *OptimizationInput
+			expectOptimized bool
+			expectedValue   any
+		}{
+			{
+				name: "user_set",
+				config: Config{
+					Profile: "aiml-checkpointing",
+				},
+				userSetFlags: map[string]any{
+					"write.rapid-write": RapidWriteStrategyEnabled,
+					"machine-type":      "a2-megagpu-16g",
+				},
+				input:           nil,
+				expectOptimized: false,
+				expectedValue:   RapidWriteStrategyEnabled,
+			},
+			{
+				name:   "no_optimization",
+				config: Config{Profile: "non_existent_profile"},
+				userSetFlags: map[string]any{
+					"machine-type": "low-end-machine",
+				},
+				input:           nil,
+				expectOptimized: false,
+				expectedValue:   "disabled",
+			},
+			{
+				name:            "profile_aiml-checkpointing",
+				config:          Config{Profile: "aiml-checkpointing"},
+				userSetFlags:    map[string]any{},
+				input:           nil,
+				expectOptimized: true,
+				expectedValue:   "enabled",
+			},
+		}
+
+		for _, tc := range testCases {
+			t.Run(tc.name, func(t *testing.T) {
+				// We need a copy of the config for each test case.
+				c := tc.config
+				// Set the default or non-default value on the config object.
+				if tc.name == "user_set" {
+					c.Write.RapidWrite = tc.expectedValue.(RapidWriteStrategy)
+				} else {
+					c.Write.RapidWrite = RapidWriteStrategy("disabled")
+				}
+
+				v := viper.New()
+				for key, val := range tc.userSetFlags {
+					v.Set(key, val)
+				}
+
+				optimizedFlags := c.ApplyOptimizations(v, tc.input)
+
+				if tc.expectOptimized {
+					assert.Contains(t, optimizedFlags, "write.rapid-write")
+				} else {
+					assert.NotContains(t, optimizedFlags, "write.rapid-write")
+				}
+				// Use EqualValues to handle the int vs int64 type mismatch for default values.
+				assert.EqualValues(t, tc.expectedValue, c.Write.RapidWrite)
 			})
 		}
 	})
