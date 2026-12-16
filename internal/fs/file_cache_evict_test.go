@@ -16,7 +16,6 @@ package fs_test
 
 import (
 	"context"
-	"os"
 	"strings"
 	"testing"
 
@@ -119,7 +118,6 @@ func TestFileCacheEvict_EndToEnd(t *testing.T) {
 		bucketName := "test-bucket"
 		bucket := fake.NewFakeBucket(timeutil.RealClock(), bucketName, gcs.BucketType{})
 		cacheDir := t.TempDir()
-		t.Cleanup(func() { os.RemoveAll(cacheDir) })
 
 		server, err := fs.NewFileSystem(ctx, &fs.ServerConfig{
 			NewConfig: &cfg.Config{
