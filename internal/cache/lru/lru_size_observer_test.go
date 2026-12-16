@@ -53,9 +53,10 @@ func newObservedCache(t *testing.T) (*lru.Cache, *sizeLog) {
 
 func TestSizeObserver(t *testing.T) {
 	testCases := []struct {
-		name string
-		ops  func(t *testing.T, c *lru.Cache)
-		want []sizeChange
+		name      string
+		ops       func(t *testing.T, c *lru.Cache)
+		want      []sizeChange
+		unordered bool
 	}{
 		{
 			name: "insert",
@@ -65,12 +66,20 @@ func TestSizeObserver(t *testing.T) {
 			want: []sizeChange{{1, 10, lru.Insert}},
 		},
 		{
-			name: "replace notifies the replaced value with its accounted size",
+			name: "replace notifies the displaced and new values (smaller replacement)",
 			ops: func(t *testing.T, c *lru.Cache) {
 				insertAndAssert(t, c, "a", testData{Value: 1, DataSize: 10}, []int64{}, nil)
 				insertAndAssert(t, c, "a", testData{Value: 2, DataSize: 4}, []int64{}, nil)
 			},
-			want: []sizeChange{{1, 10, lru.Insert}, {1, -10, lru.Replace}, {2, 4, lru.Insert}},
+			want: []sizeChange{{1, 10, lru.Insert}, {1, -10, lru.Replace}, {2, 4, lru.Replace}},
+		},
+		{
+			name: "replace notifies the displaced and new values (larger replacement)",
+			ops: func(t *testing.T, c *lru.Cache) {
+				insertAndAssert(t, c, "a", testData{Value: 1, DataSize: 4}, []int64{}, nil)
+				insertAndAssert(t, c, "a", testData{Value: 2, DataSize: 10}, []int64{}, nil)
+			},
+			want: []sizeChange{{1, 4, lru.Insert}, {1, -4, lru.Replace}, {2, 10, lru.Replace}},
 		},
 		{
 			name: "erase",
@@ -115,6 +124,7 @@ func TestSizeObserver(t *testing.T) {
 				{1, -5, lru.Erase},
 				{2, -6, lru.Erase},
 			},
+			unordered: true,
 		},
 		{
 			name: "update without changing order moves the size to the new value",
@@ -159,8 +169,12 @@ func TestSizeObserver(t *testing.T) {
 
 			tc.ops(t, cache)
 
-			// EraseEntriesWithGivenPrefix erases in map order, so compare as a multiset.
-			assert.ElementsMatch(t, tc.want, log.changes)
+			if tc.unordered {
+				// EraseEntriesWithGivenPrefix erases in map order, so compare as a multiset.
+				assert.ElementsMatch(t, tc.want, log.changes)
+			} else {
+				assert.Equal(t, tc.want, log.changes)
+			}
 		})
 	}
 }
@@ -178,7 +192,8 @@ func presentSize(c *lru.Cache, keys []string) (size int64) {
 // The deltas notified always add up to the size of the cached values, and the
 // conservation invariant holds across ChangeKinds.
 func TestSizeObserver_DeltasAddUpToCachedSize(t *testing.T) {
-	var total, ingest, evictCap, evictInv, replaced, swapNet int64
+	var total, ingest, evictCap, evictInv, replaceNet, swapNet int64
+	var replaceIn, replaceOut int64
 	cache := lru.NewCacheWithOptions(MaxSize, locker.Options{EnableInvariantsCheck: true},
 		lru.WithSizeObserver(func(_ lru.ValueType, delta int64, kind lru.ChangeKind) {
 			total += delta
@@ -190,7 +205,12 @@ func TestSizeObserver_DeltasAddUpToCachedSize(t *testing.T) {
 			case lru.Erase:
 				evictInv += -delta
 			case lru.Replace:
-				replaced += -delta
+				replaceNet += delta
+				if delta > 0 {
+					replaceIn += delta
+				} else {
+					replaceOut += -delta
+				}
 			case lru.Swap:
 				swapNet += delta
 			default:
@@ -223,8 +243,10 @@ func TestSizeObserver_DeltasAddUpToCachedSize(t *testing.T) {
 
 		require.Equal(t, presentSize(cache, keys), total)
 		require.Zero(t, swapNet)
-		require.Equal(t, total, ingest-evictCap-evictInv-replaced)
+		require.Equal(t, total, ingest-evictCap-evictInv+replaceNet)
 	}
+	require.Positive(t, replaceIn)
+	require.Positive(t, replaceOut)
 }
 
 type growableData struct {
@@ -234,7 +256,7 @@ type growableData struct {
 func (g *growableData) Size() uint64 { return g.size }
 
 func TestSizeObserver_UpdateSizeConservation(t *testing.T) {
-	var total, ingest, evictCap, evictInv, replaced int64
+	var total, ingest, evictCap, evictInv, replaceNet int64
 	cache := lru.NewCacheWithOptions(MaxSize, locker.Options{EnableInvariantsCheck: true},
 		lru.WithSizeObserver(func(_ lru.ValueType, delta int64, kind lru.ChangeKind) {
 			total += delta
@@ -246,7 +268,9 @@ func TestSizeObserver_UpdateSizeConservation(t *testing.T) {
 			case lru.Erase:
 				evictInv += -delta
 			case lru.Replace:
-				replaced += -delta
+				replaceNet += delta
+			default:
+				t.Fatalf("unexpected ChangeKind: %v", kind)
 			}
 		}))
 
@@ -267,7 +291,7 @@ func TestSizeObserver_UpdateSizeConservation(t *testing.T) {
 	cache.Erase("k2")
 	assert.Equal(t, int64(30), evictInv)
 	assert.Zero(t, total)
-	assert.Equal(t, total, ingest-evictCap-evictInv-replaced)
+	assert.Equal(t, total, ingest-evictCap-evictInv+replaceNet)
 }
 
 // Concurrent changes are notified exactly once each.
