@@ -199,7 +199,7 @@ type MetricHandle interface {
 	// BufferedReadReadLatency - The cumulative distribution of latencies for ReadAt calls served by the buffered reader.
 	BufferedReadReadLatency(ctx context.Context, latency time.Duration)
 
-	// FileCacheEvictBytesCount - The cumulative number of bytes removed from the file cache, by evict_reason: capacity (evicted by the LRU to make room for new entries) or invalidation (removed because the object changed or was deleted, or its cache entry was invalidated). Overwriting an existing entry is not counted. Compare the capacity rate with file_cache/ingest_bytes_count to detect cache thrashing.
+	// FileCacheEvictBytesCount - The cumulative number of bytes removed from the file cache, by evict_reason: capacity (evicted by the LRU to make room for new entries) or invalidation (removed because the object changed or was deleted, or its cache entry was invalidated). Overwriting an existing entry is not counted.
 	FileCacheEvictBytesCount(inc int64, evictReason EvictReason)
 
 	// FileCacheReadBytesCount - The cumulative number of bytes read from file cache along with read type - Sequential/Random

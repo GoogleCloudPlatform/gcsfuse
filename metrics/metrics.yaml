@@ -39,7 +39,7 @@
 
 
 - metric-name: "file_cache/evict_bytes_count"
-  description: "The cumulative number of bytes removed from the file cache, by evict_reason: capacity (evicted by the LRU to make room for new entries) or invalidation (removed because the object changed or was deleted, or its cache entry was invalidated). Overwriting an existing entry is not counted. Compare the capacity rate with file_cache/ingest_bytes_count to detect cache thrashing."
+  description: "The cumulative number of bytes removed from the file cache, by evict_reason: capacity (evicted by the LRU to make room for new entries) or invalidation (removed because the object changed or was deleted, or its cache entry was invalidated). Overwriting an existing entry is not counted."
   unit: "By"
   type: "int_counter"
   attributes:
