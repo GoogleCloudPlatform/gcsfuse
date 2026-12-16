@@ -16,6 +16,8 @@ package monitor
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
@@ -81,12 +83,13 @@ func TestGCSErrorType(t *testing.T) {
 		{name: "wrapped context Canceled", err: fmt.Errorf("read: %w", context.Canceled), want: metrics.ErrorTypeCANCELLEDAttr},
 		{name: "context DeadlineExceeded", err: context.DeadlineExceeded, want: metrics.ErrorTypeTIMEOUTAttr},
 		{name: "HTTP 400", err: &googleapi.Error{Code: http.StatusBadRequest}, want: metrics.ErrorTypeINVALIDARGUMENTAttr},
+		{name: "HTTP 400 checksum mismatch", err: &googleapi.Error{Code: http.StatusBadRequest, Message: "Provided CRC32C doesn't match calculated CRC32C"}, want: metrics.ErrorTypeCHECKSUMMISMATCHAttr},
 		{name: "HTTP 401", err: &googleapi.Error{Code: http.StatusUnauthorized}, want: metrics.ErrorTypeUNAUTHENTICATEDAttr},
 		{name: "HTTP 403", err: &googleapi.Error{Code: http.StatusForbidden}, want: metrics.ErrorTypePERMISSIONDENIEDAttr},
 		{name: "HTTP 404", err: &googleapi.Error{Code: http.StatusNotFound}, want: metrics.ErrorTypeNOTFOUNDAttr},
 		{name: "HTTP 408", err: &googleapi.Error{Code: http.StatusRequestTimeout}, want: metrics.ErrorTypeDEADLINEEXCEEDEDAttr},
 		{name: "HTTP 504", err: &googleapi.Error{Code: http.StatusGatewayTimeout}, want: metrics.ErrorTypeDEADLINEEXCEEDEDAttr},
-		{name: "HTTP 409", err: &googleapi.Error{Code: http.StatusConflict}, want: metrics.ErrorTypeALREADYEXISTSAttr},
+		{name: "HTTP 409", err: &googleapi.Error{Code: http.StatusConflict}, want: metrics.ErrorTypeABORTEDAttr},
 		{name: "HTTP 412", err: &googleapi.Error{Code: http.StatusPreconditionFailed}, want: metrics.ErrorTypeFAILEDPRECONDITIONAttr},
 		{name: "HTTP 416", err: &googleapi.Error{Code: http.StatusRequestedRangeNotSatisfiable}, want: metrics.ErrorTypeOUTOFRANGEAttr},
 		{name: "HTTP 429", err: &googleapi.Error{Code: http.StatusTooManyRequests}, want: metrics.ErrorTypeRESOURCEEXHAUSTEDAttr},
@@ -102,6 +105,8 @@ func TestGCSErrorType(t *testing.T) {
 		{name: "gRPC Canceled", err: status.Error(codes.Canceled, "c"), want: metrics.ErrorTypeCANCELLEDAttr},
 		{name: "gRPC Unknown", err: status.Error(codes.Unknown, "u"), want: metrics.ErrorTypeUNKNOWNAttr},
 		{name: "gRPC InvalidArgument", err: status.Error(codes.InvalidArgument, "ia"), want: metrics.ErrorTypeINVALIDARGUMENTAttr},
+		{name: "gRPC InvalidArgument checksum mismatch", err: status.Error(codes.InvalidArgument, "Object crc32c mismatch"), want: metrics.ErrorTypeCHECKSUMMISMATCHAttr},
+		{name: "gRPC DataLoss checksum mismatch", err: status.Error(codes.DataLoss, "Uploaded MD5 doesn't match"), want: metrics.ErrorTypeCHECKSUMMISMATCHAttr},
 		{name: "gRPC DeadlineExceeded", err: status.Error(codes.DeadlineExceeded, "de"), want: metrics.ErrorTypeDEADLINEEXCEEDEDAttr},
 		{name: "gRPC NotFound", err: status.Error(codes.NotFound, "nf"), want: metrics.ErrorTypeNOTFOUNDAttr},
 		{name: "gRPC AlreadyExists", err: status.Error(codes.AlreadyExists, "ae"), want: metrics.ErrorTypeALREADYEXISTSAttr},
@@ -116,16 +121,24 @@ func TestGCSErrorType(t *testing.T) {
 		{name: "gRPC DataLoss", err: status.Error(codes.DataLoss, "dl"), want: metrics.ErrorTypeDATALOSSAttr},
 		{name: "gRPC Unauthenticated", err: status.Error(codes.Unauthenticated, "ua"), want: metrics.ErrorTypeUNAUTHENTICATEDAttr},
 		{name: "wrapped gRPC Unavailable", err: fmt.Errorf("rpc: %w", status.Error(codes.Unavailable, "down")), want: metrics.ErrorTypeUNAVAILABLEAttr},
+		{name: "gRPC Unavailable connection refused message", err: status.Error(codes.Unavailable, "dial tcp 10.0.0.1:443: connection refused"), want: metrics.ErrorTypeCONNECTIONERRORAttr},
+		{name: "gRPC Unavailable DNS message", err: status.Error(codes.Unavailable, "dns: no such host"), want: metrics.ErrorTypeDNSFAILUREAttr},
+		{name: "gRPC Unavailable TLS message", err: status.Error(codes.Unavailable, "x509: certificate signed by unknown authority"), want: metrics.ErrorTypeTLSFAILUREAttr},
 		{name: "gRPC out of range code", err: status.Error(codes.Code(999), "weird"), want: metrics.ErrorTypeUNKNOWNAttr},
 		{name: "gRPC nil status", err: customGRPCStatusError{st: nil}, want: metrics.ErrorTypeUNKNOWNAttr},
 		{name: "gRPC OK status on non-nil error", err: customGRPCStatusError{st: status.New(codes.OK, "ok")}, want: metrics.ErrorTypeUNKNOWNAttr},
 		{name: "net timeout error", err: timeoutNetError{timeout: true}, want: metrics.ErrorTypeTIMEOUTAttr},
 		{name: "net non-timeout error", err: timeoutNetError{timeout: false}, want: metrics.ErrorTypeUNKNOWNAttr},
-		{name: "DNS error", err: &net.DNSError{Err: "no such host", Name: "storage.googleapis.com"}, want: metrics.ErrorTypeCONNECTIVITYAttr},
-		{name: "net OpError", err: &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("broken")}, want: metrics.ErrorTypeCONNECTIVITYAttr},
-		{name: "ECONNREFUSED", err: syscall.ECONNREFUSED, want: metrics.ErrorTypeCONNECTIVITYAttr},
-		{name: "ECONNRESET", err: syscall.ECONNRESET, want: metrics.ErrorTypeCONNECTIVITYAttr},
-		{name: "ErrUnexpectedEOF", err: io.ErrUnexpectedEOF, want: metrics.ErrorTypeCONNECTIVITYAttr},
+		{name: "DNS error", err: &net.DNSError{Err: "no such host", Name: "storage.googleapis.com"}, want: metrics.ErrorTypeDNSFAILUREAttr},
+		{name: "TLS UnknownAuthorityError", err: x509.UnknownAuthorityError{}, want: metrics.ErrorTypeTLSFAILUREAttr},
+		{name: "TLS RecordHeaderError", err: tls.RecordHeaderError{Msg: "bad record"}, want: metrics.ErrorTypeTLSFAILUREAttr},
+		{name: "TLS CertificateVerificationError wrapped in OpError", err: &net.OpError{Op: "dial", Net: "tcp", Err: &tls.CertificateVerificationError{Err: errors.New("bad cert")}}, want: metrics.ErrorTypeTLSFAILUREAttr},
+		{name: "net OpError", err: &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("broken")}, want: metrics.ErrorTypeCONNECTIONERRORAttr},
+		{name: "ECONNREFUSED", err: syscall.ECONNREFUSED, want: metrics.ErrorTypeCONNECTIONERRORAttr},
+		{name: "ECONNRESET", err: syscall.ECONNRESET, want: metrics.ErrorTypeCONNECTIONERRORAttr},
+		{name: "EPIPE", err: syscall.EPIPE, want: metrics.ErrorTypeCONNECTIONERRORAttr},
+		{name: "ErrUnexpectedEOF", err: io.ErrUnexpectedEOF, want: metrics.ErrorTypeCONNECTIONERRORAttr},
+		{name: "auth message error", err: errors.New("failed to refresh oauth token"), want: metrics.ErrorTypeAUTHENTICATIONERRORAttr},
 		{name: "generic error", err: errors.New("boom"), want: metrics.ErrorTypeUNKNOWNAttr},
 	}
 

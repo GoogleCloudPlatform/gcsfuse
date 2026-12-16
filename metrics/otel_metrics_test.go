@@ -5821,183 +5821,363 @@ func TestGcsRequestCount(t *testing.T) {
 			},
 		},
 		{
-			name: "error_type_CONNECTIVITY_gcs_method_AbortUpload",
+			name: "error_type_CHECKSUM_MISMATCH_gcs_method_AbortUpload",
 			f: func(m *otelMetrics) {
-				m.GcsRequestCount(5, "CONNECTIVITY", "AbortUpload")
+				m.GcsRequestCount(5, "CHECKSUM_MISMATCH", "AbortUpload")
 			},
 			expected: map[attribute.Set]int64{
-				attribute.NewSet(attribute.String("error_type", "CONNECTIVITY"), attribute.String("gcs_method", "AbortUpload")): 5,
+				attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "AbortUpload")): 5,
 			},
 		},
 		{
-			name: "error_type_CONNECTIVITY_gcs_method_ComposeObjects",
+			name: "error_type_CHECKSUM_MISMATCH_gcs_method_ComposeObjects",
 			f: func(m *otelMetrics) {
-				m.GcsRequestCount(5, "CONNECTIVITY", "ComposeObjects")
+				m.GcsRequestCount(5, "CHECKSUM_MISMATCH", "ComposeObjects")
 			},
 			expected: map[attribute.Set]int64{
-				attribute.NewSet(attribute.String("error_type", "CONNECTIVITY"), attribute.String("gcs_method", "ComposeObjects")): 5,
+				attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "ComposeObjects")): 5,
 			},
 		},
 		{
-			name: "error_type_CONNECTIVITY_gcs_method_CopyObject",
+			name: "error_type_CHECKSUM_MISMATCH_gcs_method_CopyObject",
 			f: func(m *otelMetrics) {
-				m.GcsRequestCount(5, "CONNECTIVITY", "CopyObject")
+				m.GcsRequestCount(5, "CHECKSUM_MISMATCH", "CopyObject")
 			},
 			expected: map[attribute.Set]int64{
-				attribute.NewSet(attribute.String("error_type", "CONNECTIVITY"), attribute.String("gcs_method", "CopyObject")): 5,
+				attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "CopyObject")): 5,
 			},
 		},
 		{
-			name: "error_type_CONNECTIVITY_gcs_method_CreateAppendableObjectWriter",
+			name: "error_type_CHECKSUM_MISMATCH_gcs_method_CreateAppendableObjectWriter",
 			f: func(m *otelMetrics) {
-				m.GcsRequestCount(5, "CONNECTIVITY", "CreateAppendableObjectWriter")
+				m.GcsRequestCount(5, "CHECKSUM_MISMATCH", "CreateAppendableObjectWriter")
 			},
 			expected: map[attribute.Set]int64{
-				attribute.NewSet(attribute.String("error_type", "CONNECTIVITY"), attribute.String("gcs_method", "CreateAppendableObjectWriter")): 5,
+				attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "CreateAppendableObjectWriter")): 5,
 			},
 		},
 		{
-			name: "error_type_CONNECTIVITY_gcs_method_CreateFolder",
+			name: "error_type_CHECKSUM_MISMATCH_gcs_method_CreateFolder",
 			f: func(m *otelMetrics) {
-				m.GcsRequestCount(5, "CONNECTIVITY", "CreateFolder")
+				m.GcsRequestCount(5, "CHECKSUM_MISMATCH", "CreateFolder")
 			},
 			expected: map[attribute.Set]int64{
-				attribute.NewSet(attribute.String("error_type", "CONNECTIVITY"), attribute.String("gcs_method", "CreateFolder")): 5,
+				attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "CreateFolder")): 5,
 			},
 		},
 		{
-			name: "error_type_CONNECTIVITY_gcs_method_CreateObject",
+			name: "error_type_CHECKSUM_MISMATCH_gcs_method_CreateObject",
 			f: func(m *otelMetrics) {
-				m.GcsRequestCount(5, "CONNECTIVITY", "CreateObject")
+				m.GcsRequestCount(5, "CHECKSUM_MISMATCH", "CreateObject")
 			},
 			expected: map[attribute.Set]int64{
-				attribute.NewSet(attribute.String("error_type", "CONNECTIVITY"), attribute.String("gcs_method", "CreateObject")): 5,
+				attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "CreateObject")): 5,
 			},
 		},
 		{
-			name: "error_type_CONNECTIVITY_gcs_method_CreateObjectChunkWriter",
+			name: "error_type_CHECKSUM_MISMATCH_gcs_method_CreateObjectChunkWriter",
 			f: func(m *otelMetrics) {
-				m.GcsRequestCount(5, "CONNECTIVITY", "CreateObjectChunkWriter")
+				m.GcsRequestCount(5, "CHECKSUM_MISMATCH", "CreateObjectChunkWriter")
 			},
 			expected: map[attribute.Set]int64{
-				attribute.NewSet(attribute.String("error_type", "CONNECTIVITY"), attribute.String("gcs_method", "CreateObjectChunkWriter")): 5,
+				attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "CreateObjectChunkWriter")): 5,
 			},
 		},
 		{
-			name: "error_type_CONNECTIVITY_gcs_method_DeleteFolder",
+			name: "error_type_CHECKSUM_MISMATCH_gcs_method_DeleteFolder",
 			f: func(m *otelMetrics) {
-				m.GcsRequestCount(5, "CONNECTIVITY", "DeleteFolder")
+				m.GcsRequestCount(5, "CHECKSUM_MISMATCH", "DeleteFolder")
 			},
 			expected: map[attribute.Set]int64{
-				attribute.NewSet(attribute.String("error_type", "CONNECTIVITY"), attribute.String("gcs_method", "DeleteFolder")): 5,
+				attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "DeleteFolder")): 5,
 			},
 		},
 		{
-			name: "error_type_CONNECTIVITY_gcs_method_DeleteObject",
+			name: "error_type_CHECKSUM_MISMATCH_gcs_method_DeleteObject",
 			f: func(m *otelMetrics) {
-				m.GcsRequestCount(5, "CONNECTIVITY", "DeleteObject")
+				m.GcsRequestCount(5, "CHECKSUM_MISMATCH", "DeleteObject")
 			},
 			expected: map[attribute.Set]int64{
-				attribute.NewSet(attribute.String("error_type", "CONNECTIVITY"), attribute.String("gcs_method", "DeleteObject")): 5,
+				attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "DeleteObject")): 5,
 			},
 		},
 		{
-			name: "error_type_CONNECTIVITY_gcs_method_FinalizeUpload",
+			name: "error_type_CHECKSUM_MISMATCH_gcs_method_FinalizeUpload",
 			f: func(m *otelMetrics) {
-				m.GcsRequestCount(5, "CONNECTIVITY", "FinalizeUpload")
+				m.GcsRequestCount(5, "CHECKSUM_MISMATCH", "FinalizeUpload")
 			},
 			expected: map[attribute.Set]int64{
-				attribute.NewSet(attribute.String("error_type", "CONNECTIVITY"), attribute.String("gcs_method", "FinalizeUpload")): 5,
+				attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "FinalizeUpload")): 5,
 			},
 		},
 		{
-			name: "error_type_CONNECTIVITY_gcs_method_FlushPendingWrites",
+			name: "error_type_CHECKSUM_MISMATCH_gcs_method_FlushPendingWrites",
 			f: func(m *otelMetrics) {
-				m.GcsRequestCount(5, "CONNECTIVITY", "FlushPendingWrites")
+				m.GcsRequestCount(5, "CHECKSUM_MISMATCH", "FlushPendingWrites")
 			},
 			expected: map[attribute.Set]int64{
-				attribute.NewSet(attribute.String("error_type", "CONNECTIVITY"), attribute.String("gcs_method", "FlushPendingWrites")): 5,
+				attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "FlushPendingWrites")): 5,
 			},
 		},
 		{
-			name: "error_type_CONNECTIVITY_gcs_method_GetFolder",
+			name: "error_type_CHECKSUM_MISMATCH_gcs_method_GetFolder",
 			f: func(m *otelMetrics) {
-				m.GcsRequestCount(5, "CONNECTIVITY", "GetFolder")
+				m.GcsRequestCount(5, "CHECKSUM_MISMATCH", "GetFolder")
 			},
 			expected: map[attribute.Set]int64{
-				attribute.NewSet(attribute.String("error_type", "CONNECTIVITY"), attribute.String("gcs_method", "GetFolder")): 5,
+				attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "GetFolder")): 5,
 			},
 		},
 		{
-			name: "error_type_CONNECTIVITY_gcs_method_ListObjects",
+			name: "error_type_CHECKSUM_MISMATCH_gcs_method_ListObjects",
 			f: func(m *otelMetrics) {
-				m.GcsRequestCount(5, "CONNECTIVITY", "ListObjects")
+				m.GcsRequestCount(5, "CHECKSUM_MISMATCH", "ListObjects")
 			},
 			expected: map[attribute.Set]int64{
-				attribute.NewSet(attribute.String("error_type", "CONNECTIVITY"), attribute.String("gcs_method", "ListObjects")): 5,
+				attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "ListObjects")): 5,
 			},
 		},
 		{
-			name: "error_type_CONNECTIVITY_gcs_method_MoveObject",
+			name: "error_type_CHECKSUM_MISMATCH_gcs_method_MoveObject",
 			f: func(m *otelMetrics) {
-				m.GcsRequestCount(5, "CONNECTIVITY", "MoveObject")
+				m.GcsRequestCount(5, "CHECKSUM_MISMATCH", "MoveObject")
 			},
 			expected: map[attribute.Set]int64{
-				attribute.NewSet(attribute.String("error_type", "CONNECTIVITY"), attribute.String("gcs_method", "MoveObject")): 5,
+				attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "MoveObject")): 5,
 			},
 		},
 		{
-			name: "error_type_CONNECTIVITY_gcs_method_MultiRangeDownloader::Add",
+			name: "error_type_CHECKSUM_MISMATCH_gcs_method_MultiRangeDownloader::Add",
 			f: func(m *otelMetrics) {
-				m.GcsRequestCount(5, "CONNECTIVITY", "MultiRangeDownloader::Add")
+				m.GcsRequestCount(5, "CHECKSUM_MISMATCH", "MultiRangeDownloader::Add")
 			},
 			expected: map[attribute.Set]int64{
-				attribute.NewSet(attribute.String("error_type", "CONNECTIVITY"), attribute.String("gcs_method", "MultiRangeDownloader::Add")): 5,
+				attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "MultiRangeDownloader::Add")): 5,
 			},
 		},
 		{
-			name: "error_type_CONNECTIVITY_gcs_method_NewMultiRangeDownloader",
+			name: "error_type_CHECKSUM_MISMATCH_gcs_method_NewMultiRangeDownloader",
 			f: func(m *otelMetrics) {
-				m.GcsRequestCount(5, "CONNECTIVITY", "NewMultiRangeDownloader")
+				m.GcsRequestCount(5, "CHECKSUM_MISMATCH", "NewMultiRangeDownloader")
 			},
 			expected: map[attribute.Set]int64{
-				attribute.NewSet(attribute.String("error_type", "CONNECTIVITY"), attribute.String("gcs_method", "NewMultiRangeDownloader")): 5,
+				attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "NewMultiRangeDownloader")): 5,
 			},
 		},
 		{
-			name: "error_type_CONNECTIVITY_gcs_method_NewReader",
+			name: "error_type_CHECKSUM_MISMATCH_gcs_method_NewReader",
 			f: func(m *otelMetrics) {
-				m.GcsRequestCount(5, "CONNECTIVITY", "NewReader")
+				m.GcsRequestCount(5, "CHECKSUM_MISMATCH", "NewReader")
 			},
 			expected: map[attribute.Set]int64{
-				attribute.NewSet(attribute.String("error_type", "CONNECTIVITY"), attribute.String("gcs_method", "NewReader")): 5,
+				attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "NewReader")): 5,
 			},
 		},
 		{
-			name: "error_type_CONNECTIVITY_gcs_method_RenameFolder",
+			name: "error_type_CHECKSUM_MISMATCH_gcs_method_RenameFolder",
 			f: func(m *otelMetrics) {
-				m.GcsRequestCount(5, "CONNECTIVITY", "RenameFolder")
+				m.GcsRequestCount(5, "CHECKSUM_MISMATCH", "RenameFolder")
 			},
 			expected: map[attribute.Set]int64{
-				attribute.NewSet(attribute.String("error_type", "CONNECTIVITY"), attribute.String("gcs_method", "RenameFolder")): 5,
+				attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "RenameFolder")): 5,
 			},
 		},
 		{
-			name: "error_type_CONNECTIVITY_gcs_method_StatObject",
+			name: "error_type_CHECKSUM_MISMATCH_gcs_method_StatObject",
 			f: func(m *otelMetrics) {
-				m.GcsRequestCount(5, "CONNECTIVITY", "StatObject")
+				m.GcsRequestCount(5, "CHECKSUM_MISMATCH", "StatObject")
 			},
 			expected: map[attribute.Set]int64{
-				attribute.NewSet(attribute.String("error_type", "CONNECTIVITY"), attribute.String("gcs_method", "StatObject")): 5,
+				attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "StatObject")): 5,
 			},
 		},
 		{
-			name: "error_type_CONNECTIVITY_gcs_method_UpdateObject",
+			name: "error_type_CHECKSUM_MISMATCH_gcs_method_UpdateObject",
 			f: func(m *otelMetrics) {
-				m.GcsRequestCount(5, "CONNECTIVITY", "UpdateObject")
+				m.GcsRequestCount(5, "CHECKSUM_MISMATCH", "UpdateObject")
 			},
 			expected: map[attribute.Set]int64{
-				attribute.NewSet(attribute.String("error_type", "CONNECTIVITY"), attribute.String("gcs_method", "UpdateObject")): 5,
+				attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "UpdateObject")): 5,
+			},
+		},
+		{
+			name: "error_type_CONNECTION_ERROR_gcs_method_AbortUpload",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "CONNECTION_ERROR", "AbortUpload")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "AbortUpload")): 5,
+			},
+		},
+		{
+			name: "error_type_CONNECTION_ERROR_gcs_method_ComposeObjects",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "CONNECTION_ERROR", "ComposeObjects")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "ComposeObjects")): 5,
+			},
+		},
+		{
+			name: "error_type_CONNECTION_ERROR_gcs_method_CopyObject",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "CONNECTION_ERROR", "CopyObject")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "CopyObject")): 5,
+			},
+		},
+		{
+			name: "error_type_CONNECTION_ERROR_gcs_method_CreateAppendableObjectWriter",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "CONNECTION_ERROR", "CreateAppendableObjectWriter")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "CreateAppendableObjectWriter")): 5,
+			},
+		},
+		{
+			name: "error_type_CONNECTION_ERROR_gcs_method_CreateFolder",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "CONNECTION_ERROR", "CreateFolder")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "CreateFolder")): 5,
+			},
+		},
+		{
+			name: "error_type_CONNECTION_ERROR_gcs_method_CreateObject",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "CONNECTION_ERROR", "CreateObject")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "CreateObject")): 5,
+			},
+		},
+		{
+			name: "error_type_CONNECTION_ERROR_gcs_method_CreateObjectChunkWriter",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "CONNECTION_ERROR", "CreateObjectChunkWriter")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "CreateObjectChunkWriter")): 5,
+			},
+		},
+		{
+			name: "error_type_CONNECTION_ERROR_gcs_method_DeleteFolder",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "CONNECTION_ERROR", "DeleteFolder")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "DeleteFolder")): 5,
+			},
+		},
+		{
+			name: "error_type_CONNECTION_ERROR_gcs_method_DeleteObject",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "CONNECTION_ERROR", "DeleteObject")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "DeleteObject")): 5,
+			},
+		},
+		{
+			name: "error_type_CONNECTION_ERROR_gcs_method_FinalizeUpload",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "CONNECTION_ERROR", "FinalizeUpload")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "FinalizeUpload")): 5,
+			},
+		},
+		{
+			name: "error_type_CONNECTION_ERROR_gcs_method_FlushPendingWrites",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "CONNECTION_ERROR", "FlushPendingWrites")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "FlushPendingWrites")): 5,
+			},
+		},
+		{
+			name: "error_type_CONNECTION_ERROR_gcs_method_GetFolder",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "CONNECTION_ERROR", "GetFolder")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "GetFolder")): 5,
+			},
+		},
+		{
+			name: "error_type_CONNECTION_ERROR_gcs_method_ListObjects",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "CONNECTION_ERROR", "ListObjects")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "ListObjects")): 5,
+			},
+		},
+		{
+			name: "error_type_CONNECTION_ERROR_gcs_method_MoveObject",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "CONNECTION_ERROR", "MoveObject")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "MoveObject")): 5,
+			},
+		},
+		{
+			name: "error_type_CONNECTION_ERROR_gcs_method_MultiRangeDownloader::Add",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "CONNECTION_ERROR", "MultiRangeDownloader::Add")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "MultiRangeDownloader::Add")): 5,
+			},
+		},
+		{
+			name: "error_type_CONNECTION_ERROR_gcs_method_NewMultiRangeDownloader",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "CONNECTION_ERROR", "NewMultiRangeDownloader")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "NewMultiRangeDownloader")): 5,
+			},
+		},
+		{
+			name: "error_type_CONNECTION_ERROR_gcs_method_NewReader",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "CONNECTION_ERROR", "NewReader")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "NewReader")): 5,
+			},
+		},
+		{
+			name: "error_type_CONNECTION_ERROR_gcs_method_RenameFolder",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "CONNECTION_ERROR", "RenameFolder")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "RenameFolder")): 5,
+			},
+		},
+		{
+			name: "error_type_CONNECTION_ERROR_gcs_method_StatObject",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "CONNECTION_ERROR", "StatObject")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "StatObject")): 5,
+			},
+		},
+		{
+			name: "error_type_CONNECTION_ERROR_gcs_method_UpdateObject",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "CONNECTION_ERROR", "UpdateObject")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "UpdateObject")): 5,
 			},
 		},
 		{
@@ -6358,6 +6538,186 @@ func TestGcsRequestCount(t *testing.T) {
 			},
 			expected: map[attribute.Set]int64{
 				attribute.NewSet(attribute.String("error_type", "DEADLINE_EXCEEDED"), attribute.String("gcs_method", "UpdateObject")): 5,
+			},
+		},
+		{
+			name: "error_type_DNS_FAILURE_gcs_method_AbortUpload",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "DNS_FAILURE", "AbortUpload")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "AbortUpload")): 5,
+			},
+		},
+		{
+			name: "error_type_DNS_FAILURE_gcs_method_ComposeObjects",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "DNS_FAILURE", "ComposeObjects")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "ComposeObjects")): 5,
+			},
+		},
+		{
+			name: "error_type_DNS_FAILURE_gcs_method_CopyObject",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "DNS_FAILURE", "CopyObject")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "CopyObject")): 5,
+			},
+		},
+		{
+			name: "error_type_DNS_FAILURE_gcs_method_CreateAppendableObjectWriter",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "DNS_FAILURE", "CreateAppendableObjectWriter")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "CreateAppendableObjectWriter")): 5,
+			},
+		},
+		{
+			name: "error_type_DNS_FAILURE_gcs_method_CreateFolder",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "DNS_FAILURE", "CreateFolder")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "CreateFolder")): 5,
+			},
+		},
+		{
+			name: "error_type_DNS_FAILURE_gcs_method_CreateObject",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "DNS_FAILURE", "CreateObject")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "CreateObject")): 5,
+			},
+		},
+		{
+			name: "error_type_DNS_FAILURE_gcs_method_CreateObjectChunkWriter",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "DNS_FAILURE", "CreateObjectChunkWriter")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "CreateObjectChunkWriter")): 5,
+			},
+		},
+		{
+			name: "error_type_DNS_FAILURE_gcs_method_DeleteFolder",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "DNS_FAILURE", "DeleteFolder")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "DeleteFolder")): 5,
+			},
+		},
+		{
+			name: "error_type_DNS_FAILURE_gcs_method_DeleteObject",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "DNS_FAILURE", "DeleteObject")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "DeleteObject")): 5,
+			},
+		},
+		{
+			name: "error_type_DNS_FAILURE_gcs_method_FinalizeUpload",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "DNS_FAILURE", "FinalizeUpload")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "FinalizeUpload")): 5,
+			},
+		},
+		{
+			name: "error_type_DNS_FAILURE_gcs_method_FlushPendingWrites",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "DNS_FAILURE", "FlushPendingWrites")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "FlushPendingWrites")): 5,
+			},
+		},
+		{
+			name: "error_type_DNS_FAILURE_gcs_method_GetFolder",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "DNS_FAILURE", "GetFolder")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "GetFolder")): 5,
+			},
+		},
+		{
+			name: "error_type_DNS_FAILURE_gcs_method_ListObjects",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "DNS_FAILURE", "ListObjects")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "ListObjects")): 5,
+			},
+		},
+		{
+			name: "error_type_DNS_FAILURE_gcs_method_MoveObject",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "DNS_FAILURE", "MoveObject")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "MoveObject")): 5,
+			},
+		},
+		{
+			name: "error_type_DNS_FAILURE_gcs_method_MultiRangeDownloader::Add",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "DNS_FAILURE", "MultiRangeDownloader::Add")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "MultiRangeDownloader::Add")): 5,
+			},
+		},
+		{
+			name: "error_type_DNS_FAILURE_gcs_method_NewMultiRangeDownloader",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "DNS_FAILURE", "NewMultiRangeDownloader")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "NewMultiRangeDownloader")): 5,
+			},
+		},
+		{
+			name: "error_type_DNS_FAILURE_gcs_method_NewReader",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "DNS_FAILURE", "NewReader")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "NewReader")): 5,
+			},
+		},
+		{
+			name: "error_type_DNS_FAILURE_gcs_method_RenameFolder",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "DNS_FAILURE", "RenameFolder")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "RenameFolder")): 5,
+			},
+		},
+		{
+			name: "error_type_DNS_FAILURE_gcs_method_StatObject",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "DNS_FAILURE", "StatObject")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "StatObject")): 5,
+			},
+		},
+		{
+			name: "error_type_DNS_FAILURE_gcs_method_UpdateObject",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "DNS_FAILURE", "UpdateObject")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "UpdateObject")): 5,
 			},
 		},
 		{
@@ -7978,6 +8338,186 @@ func TestGcsRequestCount(t *testing.T) {
 			},
 			expected: map[attribute.Set]int64{
 				attribute.NewSet(attribute.String("error_type", "TIMEOUT"), attribute.String("gcs_method", "UpdateObject")): 5,
+			},
+		},
+		{
+			name: "error_type_TLS_FAILURE_gcs_method_AbortUpload",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "TLS_FAILURE", "AbortUpload")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "AbortUpload")): 5,
+			},
+		},
+		{
+			name: "error_type_TLS_FAILURE_gcs_method_ComposeObjects",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "TLS_FAILURE", "ComposeObjects")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "ComposeObjects")): 5,
+			},
+		},
+		{
+			name: "error_type_TLS_FAILURE_gcs_method_CopyObject",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "TLS_FAILURE", "CopyObject")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "CopyObject")): 5,
+			},
+		},
+		{
+			name: "error_type_TLS_FAILURE_gcs_method_CreateAppendableObjectWriter",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "TLS_FAILURE", "CreateAppendableObjectWriter")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "CreateAppendableObjectWriter")): 5,
+			},
+		},
+		{
+			name: "error_type_TLS_FAILURE_gcs_method_CreateFolder",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "TLS_FAILURE", "CreateFolder")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "CreateFolder")): 5,
+			},
+		},
+		{
+			name: "error_type_TLS_FAILURE_gcs_method_CreateObject",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "TLS_FAILURE", "CreateObject")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "CreateObject")): 5,
+			},
+		},
+		{
+			name: "error_type_TLS_FAILURE_gcs_method_CreateObjectChunkWriter",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "TLS_FAILURE", "CreateObjectChunkWriter")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "CreateObjectChunkWriter")): 5,
+			},
+		},
+		{
+			name: "error_type_TLS_FAILURE_gcs_method_DeleteFolder",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "TLS_FAILURE", "DeleteFolder")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "DeleteFolder")): 5,
+			},
+		},
+		{
+			name: "error_type_TLS_FAILURE_gcs_method_DeleteObject",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "TLS_FAILURE", "DeleteObject")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "DeleteObject")): 5,
+			},
+		},
+		{
+			name: "error_type_TLS_FAILURE_gcs_method_FinalizeUpload",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "TLS_FAILURE", "FinalizeUpload")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "FinalizeUpload")): 5,
+			},
+		},
+		{
+			name: "error_type_TLS_FAILURE_gcs_method_FlushPendingWrites",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "TLS_FAILURE", "FlushPendingWrites")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "FlushPendingWrites")): 5,
+			},
+		},
+		{
+			name: "error_type_TLS_FAILURE_gcs_method_GetFolder",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "TLS_FAILURE", "GetFolder")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "GetFolder")): 5,
+			},
+		},
+		{
+			name: "error_type_TLS_FAILURE_gcs_method_ListObjects",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "TLS_FAILURE", "ListObjects")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "ListObjects")): 5,
+			},
+		},
+		{
+			name: "error_type_TLS_FAILURE_gcs_method_MoveObject",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "TLS_FAILURE", "MoveObject")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "MoveObject")): 5,
+			},
+		},
+		{
+			name: "error_type_TLS_FAILURE_gcs_method_MultiRangeDownloader::Add",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "TLS_FAILURE", "MultiRangeDownloader::Add")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "MultiRangeDownloader::Add")): 5,
+			},
+		},
+		{
+			name: "error_type_TLS_FAILURE_gcs_method_NewMultiRangeDownloader",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "TLS_FAILURE", "NewMultiRangeDownloader")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "NewMultiRangeDownloader")): 5,
+			},
+		},
+		{
+			name: "error_type_TLS_FAILURE_gcs_method_NewReader",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "TLS_FAILURE", "NewReader")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "NewReader")): 5,
+			},
+		},
+		{
+			name: "error_type_TLS_FAILURE_gcs_method_RenameFolder",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "TLS_FAILURE", "RenameFolder")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "RenameFolder")): 5,
+			},
+		},
+		{
+			name: "error_type_TLS_FAILURE_gcs_method_StatObject",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "TLS_FAILURE", "StatObject")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "StatObject")): 5,
+			},
+		},
+		{
+			name: "error_type_TLS_FAILURE_gcs_method_UpdateObject",
+			f: func(m *otelMetrics) {
+				m.GcsRequestCount(5, "TLS_FAILURE", "UpdateObject")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "UpdateObject")): 5,
 			},
 		},
 		{

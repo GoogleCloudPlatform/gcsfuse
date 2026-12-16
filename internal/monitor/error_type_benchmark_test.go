@@ -45,7 +45,8 @@ func BenchmarkGCSErrorType(b *testing.B) {
 		{name: "http_429", err: &googleapi.Error{Code: http.StatusTooManyRequests}},
 		{name: "grpc_unavailable", err: status.Error(codes.Unavailable, "down")},
 		{name: "wrapped_grpc", err: fmt.Errorf("op: %w", status.Error(codes.ResourceExhausted, "quota"))},
-		{name: "connectivity", err: syscall.ECONNRESET},
+		{name: "connection_error", err: syscall.ECONNRESET},
+		{name: "checksum_mismatch", err: status.Error(codes.InvalidArgument, "Object crc32c mismatch")},
 		{name: "unknown", err: errors.New("other")},
 	}
 

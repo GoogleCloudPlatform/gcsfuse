@@ -202,7 +202,7 @@
     - "opened"
 
 - metric-name: "gcs/request_count"
-  description: "The cumulative number of GCS requests processed along with the GCS method and the outcome (error_type). error_type is OK for success, the canonical status for errors reported by GCS (e.g. NOT_FOUND, RESOURCE_EXHAUSTED), or a client-side class (TIMEOUT, CONNECTIVITY, AUTHENTICATION_ERROR). Values match the GCS Go SDK error.type attribute."
+  description: "The cumulative number of GCS requests processed along with the GCS method and the outcome (error_type). error_type is OK for success, the canonical status for errors reported by GCS (e.g. NOT_FOUND, RESOURCE_EXHAUSTED), or a client-side class (TIMEOUT, DNS_FAILURE, CONNECTION_ERROR, TLS_FAILURE, AUTHENTICATION_ERROR, CHECKSUM_MISMATCH). Values match the GCS Go SDK v1.71.0 error.type attribute."
   type: "int_counter"
   attributes:
   - attribute-name: error_type
@@ -213,9 +213,11 @@
     - "ALREADY_EXISTS"
     - "AUTHENTICATION_ERROR"
     - "CANCELLED"
-    - "CONNECTIVITY"
+    - "CHECKSUM_MISMATCH"
+    - "CONNECTION_ERROR"
     - "DATA_LOSS"
     - "DEADLINE_EXCEEDED"
+    - "DNS_FAILURE"
     - "FAILED_PRECONDITION"
     - "INTERNAL"
     - "INVALID_ARGUMENT"
@@ -224,6 +226,7 @@
     - "PERMISSION_DENIED"
     - "RESOURCE_EXHAUSTED"
     - "TIMEOUT"
+    - "TLS_FAILURE"
     - "UNAUTHENTICATED"
     - "UNAVAILABLE"
     - "UNIMPLEMENTED"
