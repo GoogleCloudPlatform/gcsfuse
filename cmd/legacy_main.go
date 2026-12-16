@@ -28,6 +28,7 @@ import (
 	"os/signal"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -423,6 +424,21 @@ func logGCSFuseMountInformation(mountInfo *mountInfo) {
 	logger.Info("GCSFuse Config", "Full Config", mountInfo.config)
 }
 
+// daemonArgs prepares the CLI arguments for the daemonized child process by
+// canonicalizing the mount point and appending "--foreground" after user flags
+// (or immediately before "--" if present) so it overrides any user-supplied
+// --foreground=false.
+func daemonArgs(origArgs []string, mountPoint string) []string {
+	args := slices.Clone(origArgs)
+	if len(args) > 0 {
+		args[len(args)-1] = mountPoint
+	}
+	if dashIdx := slices.Index(args, "--"); dashIdx != -1 {
+		return slices.Insert(args, dashIdx, "--foreground")
+	}
+	return append(args, "--foreground")
+}
+
 func Mount(mountInfo *mountInfo, bucketName, mountPoint string) (err error) {
 	newConfig := mountInfo.config
 
@@ -486,8 +502,7 @@ func Mount(mountInfo *mountInfo, bucketName, mountPoint string) (err error) {
 
 		// Set up arguments. Be sure to use foreground mode, and to send along the
 		// potentially-modified mount point.
-		args := append([]string{"--foreground"}, os.Args[1:]...)
-		args[len(args)-1] = mountPoint
+		args := daemonArgs(os.Args[1:], mountPoint)
 
 		env := forwardedEnvVars()
 
