@@ -124,11 +124,14 @@ func (p *MmapBufferPool) TryGet(size int) ([]byte, bool, error) {
 
 // Put restores buf to its full capacity and caches it in freeBlocksCh via a
 // non-blocking send for reuse until Destroy is called (avoiding per-segment
-// mmap/munmap thrashing under memory pressure). If freeBlocksCh is full, Put
-// unmaps the block and releases its budget.
+// mmap/munmap thrashing under memory pressure). Buffers with unexpected
+// capacity are logged, unmapped, and released without caching. If freeBlocksCh
+// is full, Put unmaps the block and releases its budget.
 func (p *MmapBufferPool) Put(buf []byte) {
 	if int64(cap(buf)) != p.blockSizeBytes {
 		logger.Warnf("MmapBufferPool.Put: unexpected buffer capacity %d (expected %d)", cap(buf), p.blockSizeBytes)
+		p.unmapAndRelease(buf)
+		return
 	}
 	buf = buf[:cap(buf)]
 	select {

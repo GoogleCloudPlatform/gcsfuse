@@ -407,6 +407,30 @@ func TestMmapBufferPool_Put_RestoresSliceLength(t *testing.T) {
 	assert.Same(t, bufPtr, &reused[0])
 }
 
+func TestMmapBufferPool_Put_DoesNotCacheUnexpectedCapacity(t *testing.T) {
+	testCases := []struct {
+		name string
+		buf  []byte
+	}{
+		{name: "nil_slice", buf: nil},
+		{name: "mismatched_capacity", buf: make([]byte, 2*testPoolBlockSizeBytes)},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			const initialBudget = int64(2 * testPoolBlockSizeBytes)
+			budget := newTestBudget(initialBudget)
+			pool := newTestMmapBufferPool(t, testPoolBlockSizeBytes, 2, budget)
+
+			pool.Put(tc.buf)
+
+			assert.Equal(t, 0, len(pool.freeBlocksCh))
+			assert.Equal(t, int64(0), pool.allocatedBlocks.Load())
+			assert.Equal(t, initialBudget, budget.Load())
+		})
+	}
+}
+
 func TestMmapBufferPool_Destroy_DrainsCachedBlocksAndIsIdempotent(t *testing.T) {
 	const initialBudget = int64(4 * testPoolBlockSizeBytes)
 	budget := newTestBudget(initialBudget)
