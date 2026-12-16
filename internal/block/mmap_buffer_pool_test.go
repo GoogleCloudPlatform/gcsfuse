@@ -433,3 +433,53 @@ func TestMmapBufferPool_ConcurrentAccessConservesGlobalBudget(t *testing.T) {
 	assert.Equal(t, int64(0), pool.allocatedBlocks.Load())
 	assert.Equal(t, initialBudget, budget.Load())
 }
+
+func TestMmapBufferPool_MultiplePools_TryGetThrottledWhenBudgetExhausted(t *testing.T) {
+	budget := newTestBudget(testPoolBlockSizeBytes)
+	pool1 := newTestMmapBufferPool(t, testPoolBlockSizeBytes, 2, budget)
+	pool2 := newTestMmapBufferPool(t, testPoolBlockSizeBytes, 2, budget)
+	p1Buf, err := pool1.Get(testPoolBlockSizeBytes)
+	require.NoError(t, err)
+	defer pool1.Put(p1Buf)
+
+	p2Buf, ok, err := pool2.TryGet(testPoolBlockSizeBytes)
+
+	require.NoError(t, err)
+	assert.False(t, ok)
+	assert.Nil(t, p2Buf)
+	assert.Equal(t, int64(0), budget.Load())
+}
+
+func TestMmapBufferPool_MultiplePools_GetOvercommitsWhenBudgetExhausted(t *testing.T) {
+	budget := newTestBudget(0)
+	pool1 := newTestMmapBufferPool(t, testPoolBlockSizeBytes, 2, budget)
+	pool2 := newTestMmapBufferPool(t, testPoolBlockSizeBytes, 2, budget)
+
+	p1Buf, err1 := pool1.Get(testPoolBlockSizeBytes)
+	p2Buf, err2 := pool2.Get(testPoolBlockSizeBytes)
+
+	require.NoError(t, err1)
+	require.NoError(t, err2)
+	defer pool1.Put(p1Buf)
+	defer pool2.Put(p2Buf)
+	require.Len(t, p1Buf, testPoolBlockSizeBytes)
+	require.Len(t, p2Buf, testPoolBlockSizeBytes)
+	assert.Equal(t, int64(-2*testPoolBlockSizeBytes), budget.Load())
+}
+
+func TestMmapBufferPool_MultiplePools_DestroyReleasesBudgetForOtherPool(t *testing.T) {
+	budget := newTestBudget(testPoolBlockSizeBytes)
+	pool1 := newTestMmapBufferPool(t, testPoolBlockSizeBytes, 2, budget)
+	pool2 := newTestMmapBufferPool(t, testPoolBlockSizeBytes, 2, budget)
+	p1Buf, err := pool1.Get(testPoolBlockSizeBytes)
+	require.NoError(t, err)
+	pool1.Put(p1Buf)
+
+	pool1.Destroy()
+	p2Buf, ok, err := pool2.TryGet(testPoolBlockSizeBytes)
+
+	require.NoError(t, err)
+	require.True(t, ok)
+	defer pool2.Put(p2Buf)
+	assert.Equal(t, int64(0), budget.Load())
+}
