@@ -3767,7 +3767,7 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 		}))
 
 	_, err10 := meter.Int64ObservableCounter("fs/write_bytes_count",
-		metric.WithDescription("The cumulative number of bytes GCSFuse accepted from file write requests, regardless of the write path used (streaming upload or the local staging file). Its rate gives the write throughput into GCSFuse. It is not the instantaneous upload throughput to GCS, because streaming writes are buffered before upload and staged writes are uploaded only on flush or close, although over longer windows the two converge. Bytes are counted when a write request succeeds, even if a later upload fails; failed write requests are not counted. The kernel writeback cache (used for non-streaming writes) may coalesce write() calls into fewer, larger requests without changing the byte total."),
+		metric.WithDescription("The cumulative number of bytes GCSFuse accepted from file write requests, regardless of the write path used (streaming upload or the local staging file). Because streaming writes are buffered before upload and staged writes are uploaded on flush or close, this counter tracks application write volume rather than real-time GCS upload throughput (see gcs/upload_bytes_count). Bytes are counted when a write request succeeds, even if a later upload fails; failed write requests are not counted. The kernel writeback cache (used for non-streaming writes) may coalesce write() calls into fewer, larger requests without changing the byte total."),
 		metric.WithUnit("By"),
 		metric.WithInt64Callback(func(_ context.Context, obsrv metric.Int64Observer) error {
 			conditionallyObserve(obsrv, &fsWriteBytesCountAtomic)
