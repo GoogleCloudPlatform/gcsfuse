@@ -156,8 +156,11 @@ func TestGCSMetrics_RequestCount_StatObject(t *testing.T) {
 	waitForMetricsProcessing()
 
 	metrics.VerifyCounterMetric(t, ctx, reader, "gcs/request_count",
-		attribute.NewSet(attribute.String("gcs_method", "StatObject")),
-		2)
+		attribute.NewSet(attribute.String("gcs_method", "StatObject"), attribute.String("error_type", "OK")),
+		1)
+	metrics.VerifyCounterMetric(t, ctx, reader, "gcs/request_count",
+		attribute.NewSet(attribute.String("gcs_method", "StatObject"), attribute.String("error_type", "NOT_FOUND")),
+		1)
 
 	// Trigger another StatObject via GetInodeAttributes to verify stat count increments.
 	err = server.GetInodeAttributes(ctx, &fuseops.GetInodeAttributesOp{Inode: lookupOp.Entry.Child})
@@ -165,8 +168,11 @@ func TestGCSMetrics_RequestCount_StatObject(t *testing.T) {
 	waitForMetricsProcessing()
 
 	metrics.VerifyCounterMetric(t, ctx, reader, "gcs/request_count",
-		attribute.NewSet(attribute.String("gcs_method", "StatObject")),
-		3) // Previously 2, now incremented by 1
+		attribute.NewSet(attribute.String("gcs_method", "StatObject"), attribute.String("error_type", "OK")),
+		2) // Previously 1, now incremented by 1
+	metrics.VerifyCounterMetric(t, ctx, reader, "gcs/request_count",
+		attribute.NewSet(attribute.String("gcs_method", "StatObject"), attribute.String("error_type", "NOT_FOUND")),
+		1)
 }
 
 // TestGCSMetrics_RequestCount_CreateObject validates the "gcs/request_count" metric for CreateObject calls.
@@ -199,7 +205,7 @@ func TestGCSMetrics_RequestCount_CreateObject(t *testing.T) {
 	waitForMetricsProcessing()
 
 	metrics.VerifyCounterMetric(t, ctx, reader, "gcs/request_count",
-		attribute.NewSet(attribute.String("gcs_method", "CreateObject")),
+		attribute.NewSet(attribute.String("gcs_method", "CreateObject"), attribute.String("error_type", "OK")),
 		1)
 }
 
@@ -231,10 +237,10 @@ func TestGCSMetrics_RequestCount_CreateFile_ZonalBucket(t *testing.T) {
 	metrics.VerifyCounterMetric(t, ctx, reader, "gcs/request_count",
 		attribute.NewSet(), 2, metrics.Subset())
 	metrics.VerifyCounterMetric(t, ctx, reader, "gcs/request_count",
-		attribute.NewSet(attribute.String("gcs_method", "CreateObjectChunkWriter")),
+		attribute.NewSet(attribute.String("gcs_method", "CreateObjectChunkWriter"), attribute.String("error_type", "OK")),
 		1)
 	metrics.VerifyCounterMetric(t, ctx, reader, "gcs/request_count",
-		attribute.NewSet(attribute.String("gcs_method", "FlushPendingWrites")),
+		attribute.NewSet(attribute.String("gcs_method", "FlushPendingWrites"), attribute.String("error_type", "OK")),
 		1)
 }
 
@@ -497,7 +503,7 @@ func TestGCSMetrics_ParallelDownloads(t *testing.T) {
 	// Verify request count for NewReader (which corresponds to GetObject requests).
 	// Parallel downloads trigger multiple NewReader calls (one per chunk).
 	metrics.VerifyCounterMetric(t, ctx, reader, "gcs/request_count",
-		attribute.NewSet(attribute.String("gcs_method", "NewReader")),
+		attribute.NewSet(attribute.String("gcs_method", "NewReader"), attribute.String("error_type", "OK")),
 		5)
 	// Verify read bytes count
 	metrics.VerifyCounterMetric(t, ctx, reader, "gcs/read_bytes_count",
@@ -602,10 +608,10 @@ func TestGCSMetrics_RequestCount_NegativeCachingShortCircuit(t *testing.T) {
 
 	// Probing a missing file checks file (StatObject) and then implicit dir (ListObjects)
 	metrics.VerifyCounterMetric(t, ctx, reader, "gcs/request_count",
-		attribute.NewSet(attribute.String("gcs_method", "StatObject")),
+		attribute.NewSet(attribute.String("gcs_method", "StatObject"), attribute.String("error_type", "NOT_FOUND")),
 		1)
 	metrics.VerifyCounterMetric(t, ctx, reader, "gcs/request_count",
-		attribute.NewSet(attribute.String("gcs_method", "ListObjects")),
+		attribute.NewSet(attribute.String("gcs_method", "ListObjects"), attribute.String("error_type", "OK")),
 		1)
 
 	// Second Lookup - Negative Cache Hit
@@ -614,9 +620,9 @@ func TestGCSMetrics_RequestCount_NegativeCachingShortCircuit(t *testing.T) {
 
 	// StatObject is short-circuited (remains 1), and ListObjects is also short-circuited (remains 1)
 	metrics.VerifyCounterMetric(t, ctx, reader, "gcs/request_count",
-		attribute.NewSet(attribute.String("gcs_method", "StatObject")),
+		attribute.NewSet(attribute.String("gcs_method", "StatObject"), attribute.String("error_type", "NOT_FOUND")),
 		1)
 	metrics.VerifyCounterMetric(t, ctx, reader, "gcs/request_count",
-		attribute.NewSet(attribute.String("gcs_method", "ListObjects")),
+		attribute.NewSet(attribute.String("gcs_method", "ListObjects"), attribute.String("error_type", "OK")),
 		1)
 }

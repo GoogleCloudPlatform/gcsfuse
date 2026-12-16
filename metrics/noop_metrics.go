@@ -52,7 +52,7 @@ func (*noopMetrics) GcsReadCount(inc int64, readType ReadType) {}
 
 func (*noopMetrics) GcsReaderCount(inc int64, ioMethod IoMethod) {}
 
-func (*noopMetrics) GcsRequestCount(inc int64, gcsMethod GcsMethod) {}
+func (*noopMetrics) GcsRequestCount(inc int64, errorType ErrorType, gcsMethod GcsMethod) {}
 
 func (*noopMetrics) GcsRequestLatencies(ctx context.Context, latency time.Duration, gcsMethod GcsMethod) {
 }

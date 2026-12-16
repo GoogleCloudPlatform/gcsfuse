@@ -16,7 +16,9 @@ package monitor
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"time"
 
 	storagev2 "cloud.google.com/go/storage"
@@ -25,14 +27,17 @@ import (
 )
 
 // recordRequest records a request and its latency.
-func recordRequest(ctx context.Context, metricHandle metrics.MetricHandle, method metrics.GcsMethod, start time.Time) {
-	metricHandle.GcsRequestCount(1, method)
+func recordRequest(ctx context.Context, metricHandle metrics.MetricHandle, method metrics.GcsMethod, start time.Time, err error) {
+	metricHandle.GcsRequestCount(1, gcsErrorType(err), method)
 
 	metricHandle.GcsRequestLatencies(ctx, time.Since(start), method)
 }
 
-func CaptureMultiRangeDownloaderMetrics(ctx context.Context, metricHandle metrics.MetricHandle, method metrics.GcsMethod, start time.Time) {
-	recordRequest(ctx, metricHandle, method, start)
+func CaptureMultiRangeDownloaderMetrics(ctx context.Context, metricHandle metrics.MetricHandle, method metrics.GcsMethod, start time.Time, err error) {
+	if errors.Is(err, io.EOF) {
+		err = nil
+	}
+	recordRequest(ctx, metricHandle, method, start, err)
 }
 
 // NewMonitoringBucket returns a gcs.Bucket that exports metrics for monitoring
@@ -65,7 +70,7 @@ func setupReader(ctx context.Context, mb *monitoringBucket, req *gcs.ReadObjectR
 		rc = newMonitoringReadCloser(ctx, req.Name, rc, mb.metricHandle)
 	}
 
-	recordRequest(ctx, mb.metricHandle, method, startTime)
+	recordRequest(ctx, mb.metricHandle, method, startTime, err)
 	return rc, err
 }
 
@@ -82,42 +87,42 @@ func (mb *monitoringBucket) CreateObject(
 	req *gcs.CreateObjectRequest) (*gcs.Object, error) {
 	startTime := time.Now()
 	o, err := mb.wrapped.CreateObject(ctx, req)
-	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodCreateObjectAttr, startTime)
+	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodCreateObjectAttr, startTime, err)
 	return o, err
 }
 
 func (mb *monitoringBucket) CreateObjectChunkWriter(ctx context.Context, req *gcs.CreateObjectRequest, chunkSize int, callBack func(bytesUploadedSoFar int64)) (gcs.Writer, error) {
 	startTime := time.Now()
 	wc, err := mb.wrapped.CreateObjectChunkWriter(ctx, req, chunkSize, callBack)
-	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodCreateObjectChunkWriterAttr, startTime)
+	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodCreateObjectChunkWriterAttr, startTime, err)
 	return wc, err
 }
 
 func (mb *monitoringBucket) CreateAppendableObjectWriter(ctx context.Context, req *gcs.CreateObjectChunkWriterRequest) (gcs.Writer, error) {
 	startTime := time.Now()
 	wc, err := mb.wrapped.CreateAppendableObjectWriter(ctx, req)
-	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodCreateAppendableObjectWriterAttr, startTime)
+	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodCreateAppendableObjectWriterAttr, startTime, err)
 	return wc, err
 }
 
 func (mb *monitoringBucket) FinalizeUpload(ctx context.Context, w gcs.Writer) (*gcs.MinObject, error) {
 	startTime := time.Now()
 	o, err := mb.wrapped.FinalizeUpload(ctx, w)
-	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodFinalizeUploadAttr, startTime)
+	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodFinalizeUploadAttr, startTime, err)
 	return o, err
 }
 
 func (mb *monitoringBucket) AbortUpload(ctx context.Context, w gcs.Writer) error {
 	startTime := time.Now()
 	err := mb.wrapped.AbortUpload(ctx, w)
-	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodAbortUploadAttr, startTime)
+	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodAbortUploadAttr, startTime, err)
 	return err
 }
 
 func (mb *monitoringBucket) FlushPendingWrites(ctx context.Context, w gcs.Writer) (*gcs.MinObject, error) {
 	startTime := time.Now()
 	o, err := mb.wrapped.FlushPendingWrites(ctx, w)
-	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodFlushPendingWritesAttr, startTime)
+	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodFlushPendingWritesAttr, startTime, err)
 	return o, err
 }
 
@@ -126,7 +131,7 @@ func (mb *monitoringBucket) CopyObject(
 	req *gcs.CopyObjectRequest) (*gcs.Object, error) {
 	startTime := time.Now()
 	o, err := mb.wrapped.CopyObject(ctx, req)
-	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodCopyObjectAttr, startTime)
+	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodCopyObjectAttr, startTime, err)
 	return o, err
 }
 
@@ -135,7 +140,7 @@ func (mb *monitoringBucket) ComposeObjects(
 	req *gcs.ComposeObjectsRequest) (*gcs.Object, error) {
 	startTime := time.Now()
 	o, err := mb.wrapped.ComposeObjects(ctx, req)
-	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodComposeObjectsAttr, startTime)
+	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodComposeObjectsAttr, startTime, err)
 	return o, err
 }
 
@@ -144,7 +149,7 @@ func (mb *monitoringBucket) StatObject(
 	req *gcs.StatObjectRequest) (*gcs.MinObject, *gcs.ExtendedObjectAttributes, error) {
 	startTime := time.Now()
 	m, e, err := mb.wrapped.StatObject(ctx, req)
-	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodStatObjectAttr, startTime)
+	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodStatObjectAttr, startTime, err)
 	return m, e, err
 }
 
@@ -153,7 +158,7 @@ func (mb *monitoringBucket) ListObjects(
 	req *gcs.ListObjectsRequest) (*gcs.Listing, error) {
 	startTime := time.Now()
 	listing, err := mb.wrapped.ListObjects(ctx, req)
-	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodListObjectsAttr, startTime)
+	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodListObjectsAttr, startTime, err)
 	return listing, err
 }
 
@@ -162,7 +167,7 @@ func (mb *monitoringBucket) UpdateObject(
 	req *gcs.UpdateObjectRequest) (*gcs.Object, error) {
 	startTime := time.Now()
 	o, err := mb.wrapped.UpdateObject(ctx, req)
-	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodUpdateObjectAttr, startTime)
+	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodUpdateObjectAttr, startTime, err)
 	return o, err
 }
 
@@ -171,42 +176,42 @@ func (mb *monitoringBucket) DeleteObject(
 	req *gcs.DeleteObjectRequest) error {
 	startTime := time.Now()
 	err := mb.wrapped.DeleteObject(ctx, req)
-	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodDeleteObjectAttr, startTime)
+	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodDeleteObjectAttr, startTime, err)
 	return err
 }
 
 func (mb *monitoringBucket) MoveObject(ctx context.Context, req *gcs.MoveObjectRequest) (*gcs.Object, error) {
 	startTime := time.Now()
 	o, err := mb.wrapped.MoveObject(ctx, req)
-	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodMoveObjectAttr, startTime)
+	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodMoveObjectAttr, startTime, err)
 	return o, err
 }
 
 func (mb *monitoringBucket) DeleteFolder(ctx context.Context, folderName string) error {
 	startTime := time.Now()
 	err := mb.wrapped.DeleteFolder(ctx, folderName)
-	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodDeleteFolderAttr, startTime)
+	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodDeleteFolderAttr, startTime, err)
 	return err
 }
 
 func (mb *monitoringBucket) GetFolder(ctx context.Context, req *gcs.GetFolderRequest) (*gcs.Folder, error) {
 	startTime := time.Now()
 	folder, err := mb.wrapped.GetFolder(ctx, req)
-	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodGetFolderAttr, startTime)
+	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodGetFolderAttr, startTime, err)
 	return folder, err
 }
 
 func (mb *monitoringBucket) CreateFolder(ctx context.Context, folderName string) (*gcs.Folder, error) {
 	startTime := time.Now()
 	folder, err := mb.wrapped.CreateFolder(ctx, folderName)
-	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodCreateFolderAttr, startTime)
+	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodCreateFolderAttr, startTime, err)
 	return folder, err
 }
 
 func (mb *monitoringBucket) RenameFolder(ctx context.Context, folderName string, destinationFolderId string) (o *gcs.Folder, err error) {
 	startTime := time.Now()
 	o, err = mb.wrapped.RenameFolder(ctx, folderName, destinationFolderId)
-	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodRenameFolderAttr, startTime)
+	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodRenameFolderAttr, startTime, err)
 	return
 }
 
@@ -214,7 +219,7 @@ func (mb *monitoringBucket) NewMultiRangeDownloader(
 	ctx context.Context, req *gcs.MultiRangeDownloaderRequest) (mrd gcs.MultiRangeDownloader, err error) {
 	startTime := time.Now()
 	mrd, err = mb.wrapped.NewMultiRangeDownloader(ctx, req)
-	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodNewMultiRangeDownloaderAttr, startTime)
+	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodNewMultiRangeDownloaderAttr, startTime, err)
 	return
 }
 
