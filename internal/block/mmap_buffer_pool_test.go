@@ -25,7 +25,7 @@ import (
 
 const (
 	testPoolBlockSizeBytes = 4096
-	hugeBlockSizeBytes     = 1 << 50 // Exceeds user virtual address space so mmap fails deterministically.
+	hugeBlockSizeBytes     = 1 << 60 // Exceeds user virtual address space (including LA57) so mmap fails deterministically.
 )
 
 func newTestBudget(initialBytes int64) *atomic.Int64 {
@@ -57,9 +57,21 @@ func TestNewMmapBufferPool_InvalidConfig(t *testing.T) {
 			budget:           validBudget,
 		},
 		{
+			name:             "negative_block_size",
+			blockSizeBytes:   -1,
+			maxBlocksPerFile: 4,
+			budget:           validBudget,
+		},
+		{
 			name:             "zero_max_blocks_per_file",
 			blockSizeBytes:   testPoolBlockSizeBytes,
 			maxBlocksPerFile: 0,
+			budget:           validBudget,
+		},
+		{
+			name:             "negative_max_blocks_per_file",
+			blockSizeBytes:   testPoolBlockSizeBytes,
+			maxBlocksPerFile: -1,
 			budget:           validBudget,
 		},
 		{
@@ -165,18 +177,30 @@ func TestMmapBufferPool_Get_AnyPositiveSizeReturnsBlock(t *testing.T) {
 }
 
 func TestMmapBufferPool_Get_InvalidSizeReturnsError(t *testing.T) {
-	budget := newTestBudget(2 * testPoolBlockSizeBytes)
-	pool := newTestMmapBufferPool(t, testPoolBlockSizeBytes, 2, budget)
-	cached, err := pool.Get(testPoolBlockSizeBytes)
-	require.NoError(t, err)
-	pool.Put(cached)
+	testCases := []struct {
+		name string
+		size int
+	}{
+		{name: "zero", size: 0},
+		{name: "negative", size: -1},
+	}
 
-	buf, err := pool.Get(-1)
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			budget := newTestBudget(2 * testPoolBlockSizeBytes)
+			pool := newTestMmapBufferPool(t, testPoolBlockSizeBytes, 2, budget)
+			cached, err := pool.Get(testPoolBlockSizeBytes)
+			require.NoError(t, err)
+			pool.Put(cached)
 
-	require.Error(t, err)
-	assert.Nil(t, buf)
-	assert.Equal(t, 1, len(pool.freeBlocksCh))
-	assert.Equal(t, int64(testPoolBlockSizeBytes), budget.Load())
+			buf, err := pool.Get(tc.size)
+
+			require.Error(t, err)
+			assert.Nil(t, buf)
+			assert.Equal(t, 1, len(pool.freeBlocksCh))
+			assert.Equal(t, int64(testPoolBlockSizeBytes), budget.Load())
+		})
+	}
 }
 
 func TestMmapBufferPool_Get_MmapFailureRestoresBudget(t *testing.T) {
@@ -296,19 +320,31 @@ func TestMmapBufferPool_TryGet_AnyPositiveSizeReturnsBlock(t *testing.T) {
 }
 
 func TestMmapBufferPool_TryGet_InvalidSizeReturnsError(t *testing.T) {
-	budget := newTestBudget(2 * testPoolBlockSizeBytes)
-	pool := newTestMmapBufferPool(t, testPoolBlockSizeBytes, 2, budget)
-	cached, err := pool.Get(testPoolBlockSizeBytes)
-	require.NoError(t, err)
-	pool.Put(cached)
+	testCases := []struct {
+		name string
+		size int
+	}{
+		{name: "zero", size: 0},
+		{name: "negative", size: -1},
+	}
 
-	buf, ok, err := pool.TryGet(-1)
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			budget := newTestBudget(2 * testPoolBlockSizeBytes)
+			pool := newTestMmapBufferPool(t, testPoolBlockSizeBytes, 2, budget)
+			cached, err := pool.Get(testPoolBlockSizeBytes)
+			require.NoError(t, err)
+			pool.Put(cached)
 
-	require.Error(t, err)
-	assert.False(t, ok)
-	assert.Nil(t, buf)
-	assert.Equal(t, 1, len(pool.freeBlocksCh))
-	assert.Equal(t, int64(testPoolBlockSizeBytes), budget.Load())
+			buf, ok, err := pool.TryGet(tc.size)
+
+			require.Error(t, err)
+			assert.False(t, ok)
+			assert.Nil(t, buf)
+			assert.Equal(t, 1, len(pool.freeBlocksCh))
+			assert.Equal(t, int64(testPoolBlockSizeBytes), budget.Load())
+		})
+	}
 }
 
 func TestMmapBufferPool_TryGet_MmapFailureRestoresBudget(t *testing.T) {
@@ -482,4 +518,45 @@ func TestMmapBufferPool_MultiplePools_DestroyReleasesBudgetForOtherPool(t *testi
 	require.True(t, ok)
 	defer pool2.Put(p2Buf)
 	assert.Equal(t, int64(0), budget.Load())
+}
+
+func TestMmapBufferPool_MultiplePools_ConcurrentTryGetConservesGlobalBudget(t *testing.T) {
+	const (
+		initialBudget    = int64(2 * testPoolBlockSizeBytes)
+		numPools         = 4
+		maxBlocksPerFile = 2
+		iterations       = 20
+	)
+	budget := newTestBudget(initialBudget)
+	pools := make([]*MmapBufferPool, numPools)
+	for i := range numPools {
+		pools[i] = newTestMmapBufferPool(t, testPoolBlockSizeBytes, maxBlocksPerFile, budget)
+	}
+
+	var wg sync.WaitGroup
+	for _, pool := range pools {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range iterations {
+				buf, ok, err := pool.TryGet(testPoolBlockSizeBytes)
+				if !assert.NoError(t, err) {
+					return
+				}
+				assert.GreaterOrEqual(t, budget.Load(), int64(0))
+				assert.LessOrEqual(t, pool.allocatedBlocks.Load(), int64(maxBlocksPerFile))
+				if ok {
+					pool.Put(buf)
+					pool.Destroy()
+				}
+			}
+		}()
+	}
+	wg.Wait()
+
+	for _, pool := range pools {
+		assert.Equal(t, 0, len(pool.freeBlocksCh))
+		assert.Equal(t, int64(0), pool.allocatedBlocks.Load())
+	}
+	assert.Equal(t, initialBudget, budget.Load())
 }

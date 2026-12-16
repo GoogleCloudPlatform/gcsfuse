@@ -150,6 +150,9 @@ func (p *MmapBufferPool) Destroy() {
 		case buf := <-p.freeBlocksCh:
 			p.unmapAndRelease(buf)
 		default:
+			if remaining := p.allocatedBlocks.Load(); remaining != 0 {
+				logger.Warnf("MmapBufferPool.Destroy: %d block(s) still allocated", remaining)
+			}
 			return
 		}
 	}
