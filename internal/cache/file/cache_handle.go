@@ -25,6 +25,7 @@ import (
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/cache/file/downloader"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/cache/lru"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/cache/util"
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/gcswait"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/logger"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/gcs"
 )
@@ -230,7 +231,9 @@ func (fch *CacheHandle) Read(ctx context.Context, bucket gcs.Bucket, object *gcs
 			waitForDownload = false
 		}
 
+		w := gcswait.Start(ctx)
 		jobStatus, err = fch.fileDownloadJob.Download(ctx, requiredOffset, waitForDownload)
+		w.End()
 		if err != nil {
 			n = 0
 			cacheHit = false

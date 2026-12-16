@@ -33,6 +33,8 @@ func (*noopMetrics) FileCacheReadCount(inc int64, cacheHit bool, readType ReadTy
 func (*noopMetrics) FileCacheReadLatencies(ctx context.Context, latency time.Duration, cacheHit bool) {
 }
 
+func (*noopMetrics) FsOpsClientLatencies(ctx context.Context, latency time.Duration, fsOp FsOp) {}
+
 func (*noopMetrics) FsOpsCount(inc int64, fsOp FsOp) {}
 
 func (*noopMetrics) FsOpsErrorCount(inc int64, fsErrorCategory FsErrorCategory, fsOp FsOp) {}

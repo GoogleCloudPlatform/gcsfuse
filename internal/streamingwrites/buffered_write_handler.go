@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/block"
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/gcswait"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/logger"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/gcs"
 )
@@ -107,7 +108,9 @@ func (wh *bufferedWriteHandlerImpl) appendBuffer(ctx context.Context, data []byt
 	dataWritten := 0
 	for dataWritten < len(data) {
 		if wh.current == nil {
+			w := gcswait.Start(ctx)
 			wh.current, err = wh.blockPool.Get()
+			w.End()
 			if err != nil {
 				return fmt.Errorf("failed to get new block: %w", err)
 			}
@@ -153,7 +156,9 @@ func (wh *bufferedWriteHandlerImpl) Sync(ctx context.Context) (o *gcs.MinObject,
 		wh.current = nil
 	}
 	// Upload all the pending buffers.
+	w := gcswait.Start(ctx)
 	wh.uploadHandler.AwaitBlocksUpload()
+	w.End()
 	// The FlushPendingWrites method synchronizes all bytes currently residing in
 	// the Writer's buffer to Cloud Storage, thereby making them available for
 	// other operations like read.
@@ -202,7 +207,9 @@ func (wh *bufferedWriteHandlerImpl) Flush(ctx context.Context) (*gcs.MinObject, 
 		wh.current = nil
 	}
 
+	w := gcswait.Start(ctx)
 	obj, err := wh.uploadHandler.Finalize(ctx)
+	w.End()
 	if err != nil {
 		return nil, fmt.Errorf("BufferedWriteHandler.Flush(): %w", err)
 	}

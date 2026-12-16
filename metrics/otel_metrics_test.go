@@ -479,6 +479,170 @@ func TestFileCacheReadLatencies(t *testing.T) {
 	}
 }
 
+func TestFsOpsClientLatencies(t *testing.T) {
+	tests := []struct {
+		name      string
+		latencies []time.Duration
+		fsOp      FsOp
+	}{
+		{
+			name:      "fs_op_BatchForget",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "BatchForget",
+		},
+		{
+			name:      "fs_op_CreateFile",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "CreateFile",
+		},
+		{
+			name:      "fs_op_CreateLink",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "CreateLink",
+		},
+		{
+			name:      "fs_op_CreateSymlink",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "CreateSymlink",
+		},
+		{
+			name:      "fs_op_FlushFile",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "FlushFile",
+		},
+		{
+			name:      "fs_op_ForgetInode",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "ForgetInode",
+		},
+		{
+			name:      "fs_op_GetInodeAttributes",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "GetInodeAttributes",
+		},
+		{
+			name:      "fs_op_LookUpInode",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "LookUpInode",
+		},
+		{
+			name:      "fs_op_MkDir",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "MkDir",
+		},
+		{
+			name:      "fs_op_MkNode",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "MkNode",
+		},
+		{
+			name:      "fs_op_OpenDir",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "OpenDir",
+		},
+		{
+			name:      "fs_op_OpenFile",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "OpenFile",
+		},
+		{
+			name:      "fs_op_Others",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "Others",
+		},
+		{
+			name:      "fs_op_ReadDir",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "ReadDir",
+		},
+		{
+			name:      "fs_op_ReadDirPlus",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "ReadDirPlus",
+		},
+		{
+			name:      "fs_op_ReadFile",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "ReadFile",
+		},
+		{
+			name:      "fs_op_ReadSymlink",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "ReadSymlink",
+		},
+		{
+			name:      "fs_op_ReleaseDirHandle",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "ReleaseDirHandle",
+		},
+		{
+			name:      "fs_op_ReleaseFileHandle",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "ReleaseFileHandle",
+		},
+		{
+			name:      "fs_op_Rename",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "Rename",
+		},
+		{
+			name:      "fs_op_RmDir",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "RmDir",
+		},
+		{
+			name:      "fs_op_SetInodeAttributes",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "SetInodeAttributes",
+		},
+		{
+			name:      "fs_op_SyncFile",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "SyncFile",
+		},
+		{
+			name:      "fs_op_Unlink",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "Unlink",
+		},
+		{
+			name:      "fs_op_WriteFile",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "WriteFile",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			encoder := attribute.DefaultEncoder()
+			m, rd := setupOTel(ctx, t)
+			var totalLatency time.Duration
+
+			for _, latency := range tc.latencies {
+				m.FsOpsClientLatencies(ctx, latency, tc.fsOp)
+				totalLatency += latency
+			}
+			waitForMetricsProcessing()
+
+			metrics := gatherHistogramMetrics(ctx, t, rd)
+			metric, ok := metrics["fs/ops_client_latencies"]
+			require.True(t, ok, "fs/ops_client_latencies metric not found")
+
+			var attrs []attribute.KeyValue
+			if tc.fsOp != "" {
+				attrs = append(attrs, attribute.String("fs_op", string(tc.fsOp)))
+			}
+			s := attribute.NewSet(attrs...)
+			expectedKey := s.Encoded(encoder)
+			dp, ok := metric[expectedKey]
+			require.True(t, ok, "DataPoint not found for key: %s", expectedKey)
+			assert.Equal(t, uint64(len(tc.latencies)), dp.Count)
+			assert.Equal(t, totalLatency.Microseconds(), dp.Sum)
+		})
+	}
+}
+
 func TestFsOpsCount(t *testing.T) {
 	tests := []struct {
 		name     string

@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/cache/metadata"
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/gcswait"
 	"github.com/googlecloudplatform/gcsfuse/v4/metrics"
 	"github.com/jacobsa/fuse/fuseops"
 	"github.com/jacobsa/fuse/fuseutil"
@@ -226,7 +227,7 @@ func categorize(err error) metrics.FsErrorCategory {
 }
 
 // Records file system operation count, failed operation count and the operation latency.
-func recordOp(ctx context.Context, metricHandle metrics.MetricHandle, method metrics.FsOp, start time.Time, fsErr error) {
+func recordOp(ctx context.Context, metricHandle metrics.MetricHandle, method metrics.FsOp, latency time.Duration, fsErr error) {
 	metricHandle.FsOpsCount(1, method)
 
 	// Recording opErrorCount.
@@ -234,7 +235,7 @@ func recordOp(ctx context.Context, metricHandle metrics.MetricHandle, method met
 		errCategory := categorize(fsErr)
 		metricHandle.FsOpsErrorCount(1, errCategory, method)
 	}
-	metricHandle.FsOpsLatency(ctx, time.Since(start), method)
+	metricHandle.FsOpsLatency(ctx, latency, method)
 }
 
 // WithMonitoring takes a FileSystem, returns a FileSystem with monitoring
@@ -262,8 +263,12 @@ func (fs *monitoring) invokeWrapped(ctx context.Context, opName metrics.FsOp, w 
 	// Collect the op's metadata cache reads, so that the op records exactly one
 	// metadata_cache/read_count event however many reads it makes.
 	cacheReads := metadata.NewCacheReads(ctx)
-	err := w(cacheReads)
-	recordOp(ctx, fs.metricHandle, opName, startTime, err)
+	opCtx, op := gcswait.New(cacheReads, startTime)
+	err := w(opCtx)
+	end := time.Now()
+	latency := end.Sub(startTime)
+	recordOp(ctx, fs.metricHandle, opName, latency, err)
+	fs.metricHandle.FsOpsClientLatencies(ctx, max(latency-op.Blocked(end), 0), opName)
 	cacheReads.Emit(fs.metricHandle)
 	return err
 }

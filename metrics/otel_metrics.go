@@ -49,6 +49,31 @@ var (
 	fileCacheReadCountCacheHitFalseReadTypeUnknownAttrSet                                                  = metric.WithAttributeSet(attribute.NewSet(attribute.Bool("cache_hit", false), attribute.String("read_type", "Unknown")))
 	fileCacheReadLatenciesCacheHitTrueAttrSet                                                              = metric.WithAttributeSet(attribute.NewSet(attribute.Bool("cache_hit", true)))
 	fileCacheReadLatenciesCacheHitFalseAttrSet                                                             = metric.WithAttributeSet(attribute.NewSet(attribute.Bool("cache_hit", false)))
+	fsOpsClientLatenciesFsOpBatchForgetAttrSet                                                             = metric.WithAttributeSet(attribute.NewSet(attribute.String("fs_op", "BatchForget")))
+	fsOpsClientLatenciesFsOpCreateFileAttrSet                                                              = metric.WithAttributeSet(attribute.NewSet(attribute.String("fs_op", "CreateFile")))
+	fsOpsClientLatenciesFsOpCreateLinkAttrSet                                                              = metric.WithAttributeSet(attribute.NewSet(attribute.String("fs_op", "CreateLink")))
+	fsOpsClientLatenciesFsOpCreateSymlinkAttrSet                                                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("fs_op", "CreateSymlink")))
+	fsOpsClientLatenciesFsOpFlushFileAttrSet                                                               = metric.WithAttributeSet(attribute.NewSet(attribute.String("fs_op", "FlushFile")))
+	fsOpsClientLatenciesFsOpForgetInodeAttrSet                                                             = metric.WithAttributeSet(attribute.NewSet(attribute.String("fs_op", "ForgetInode")))
+	fsOpsClientLatenciesFsOpGetInodeAttributesAttrSet                                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("fs_op", "GetInodeAttributes")))
+	fsOpsClientLatenciesFsOpLookUpInodeAttrSet                                                             = metric.WithAttributeSet(attribute.NewSet(attribute.String("fs_op", "LookUpInode")))
+	fsOpsClientLatenciesFsOpMkDirAttrSet                                                                   = metric.WithAttributeSet(attribute.NewSet(attribute.String("fs_op", "MkDir")))
+	fsOpsClientLatenciesFsOpMkNodeAttrSet                                                                  = metric.WithAttributeSet(attribute.NewSet(attribute.String("fs_op", "MkNode")))
+	fsOpsClientLatenciesFsOpOpenDirAttrSet                                                                 = metric.WithAttributeSet(attribute.NewSet(attribute.String("fs_op", "OpenDir")))
+	fsOpsClientLatenciesFsOpOpenFileAttrSet                                                                = metric.WithAttributeSet(attribute.NewSet(attribute.String("fs_op", "OpenFile")))
+	fsOpsClientLatenciesFsOpOthersAttrSet                                                                  = metric.WithAttributeSet(attribute.NewSet(attribute.String("fs_op", "Others")))
+	fsOpsClientLatenciesFsOpReadDirAttrSet                                                                 = metric.WithAttributeSet(attribute.NewSet(attribute.String("fs_op", "ReadDir")))
+	fsOpsClientLatenciesFsOpReadDirPlusAttrSet                                                             = metric.WithAttributeSet(attribute.NewSet(attribute.String("fs_op", "ReadDirPlus")))
+	fsOpsClientLatenciesFsOpReadFileAttrSet                                                                = metric.WithAttributeSet(attribute.NewSet(attribute.String("fs_op", "ReadFile")))
+	fsOpsClientLatenciesFsOpReadSymlinkAttrSet                                                             = metric.WithAttributeSet(attribute.NewSet(attribute.String("fs_op", "ReadSymlink")))
+	fsOpsClientLatenciesFsOpReleaseDirHandleAttrSet                                                        = metric.WithAttributeSet(attribute.NewSet(attribute.String("fs_op", "ReleaseDirHandle")))
+	fsOpsClientLatenciesFsOpReleaseFileHandleAttrSet                                                       = metric.WithAttributeSet(attribute.NewSet(attribute.String("fs_op", "ReleaseFileHandle")))
+	fsOpsClientLatenciesFsOpRenameAttrSet                                                                  = metric.WithAttributeSet(attribute.NewSet(attribute.String("fs_op", "Rename")))
+	fsOpsClientLatenciesFsOpRmDirAttrSet                                                                   = metric.WithAttributeSet(attribute.NewSet(attribute.String("fs_op", "RmDir")))
+	fsOpsClientLatenciesFsOpSetInodeAttributesAttrSet                                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("fs_op", "SetInodeAttributes")))
+	fsOpsClientLatenciesFsOpSyncFileAttrSet                                                                = metric.WithAttributeSet(attribute.NewSet(attribute.String("fs_op", "SyncFile")))
+	fsOpsClientLatenciesFsOpUnlinkAttrSet                                                                  = metric.WithAttributeSet(attribute.NewSet(attribute.String("fs_op", "Unlink")))
+	fsOpsClientLatenciesFsOpWriteFileAttrSet                                                               = metric.WithAttributeSet(attribute.NewSet(attribute.String("fs_op", "WriteFile")))
 	fsOpsCountFsOpBatchForgetAttrSet                                                                       = metric.WithAttributeSet(attribute.NewSet(attribute.String("fs_op", "BatchForget")))
 	fsOpsCountFsOpCreateFileAttrSet                                                                        = metric.WithAttributeSet(attribute.NewSet(attribute.String("fs_op", "CreateFile")))
 	fsOpsCountFsOpCreateLinkAttrSet                                                                        = metric.WithAttributeSet(attribute.NewSet(attribute.String("fs_op", "CreateLink")))
@@ -1123,6 +1148,7 @@ type otelMetrics struct {
 	testUpdownCounterWithAttrsRequestTypeAttr2Atomic                                                      *atomic.Int64
 	bufferedReadReadLatency                                                                               metric.Int64Histogram
 	fileCacheReadLatencies                                                                                metric.Int64Histogram
+	fsOpsClientLatencies                                                                                  metric.Int64Histogram
 	fsOpsLatency                                                                                          metric.Int64Histogram
 	gcsRequestLatencies                                                                                   metric.Int64Histogram
 	readBlockSizes                                                                                        metric.Int64Histogram
@@ -1222,6 +1248,71 @@ func (o *otelMetrics) FileCacheReadLatencies(
 		record = histogramRecord{ctx: ctx, instrument: o.fileCacheReadLatencies, value: latency.Microseconds(), attributes: fileCacheReadLatenciesCacheHitTrueAttrSet}
 	case false:
 		record = histogramRecord{ctx: ctx, instrument: o.fileCacheReadLatencies, value: latency.Microseconds(), attributes: fileCacheReadLatenciesCacheHitFalseAttrSet}
+	}
+
+	select {
+	case o.ch <- record: // Do nothing
+	default: // Unblock writes to channel if it's full.
+	}
+}
+
+func (o *otelMetrics) FsOpsClientLatencies(
+	ctx context.Context, latency time.Duration, fsOp FsOp) {
+	var record histogramRecord
+	switch fsOp {
+	case FsOpBatchForgetAttr:
+		record = histogramRecord{ctx: ctx, instrument: o.fsOpsClientLatencies, value: latency.Microseconds(), attributes: fsOpsClientLatenciesFsOpBatchForgetAttrSet}
+	case FsOpCreateFileAttr:
+		record = histogramRecord{ctx: ctx, instrument: o.fsOpsClientLatencies, value: latency.Microseconds(), attributes: fsOpsClientLatenciesFsOpCreateFileAttrSet}
+	case FsOpCreateLinkAttr:
+		record = histogramRecord{ctx: ctx, instrument: o.fsOpsClientLatencies, value: latency.Microseconds(), attributes: fsOpsClientLatenciesFsOpCreateLinkAttrSet}
+	case FsOpCreateSymlinkAttr:
+		record = histogramRecord{ctx: ctx, instrument: o.fsOpsClientLatencies, value: latency.Microseconds(), attributes: fsOpsClientLatenciesFsOpCreateSymlinkAttrSet}
+	case FsOpFlushFileAttr:
+		record = histogramRecord{ctx: ctx, instrument: o.fsOpsClientLatencies, value: latency.Microseconds(), attributes: fsOpsClientLatenciesFsOpFlushFileAttrSet}
+	case FsOpForgetInodeAttr:
+		record = histogramRecord{ctx: ctx, instrument: o.fsOpsClientLatencies, value: latency.Microseconds(), attributes: fsOpsClientLatenciesFsOpForgetInodeAttrSet}
+	case FsOpGetInodeAttributesAttr:
+		record = histogramRecord{ctx: ctx, instrument: o.fsOpsClientLatencies, value: latency.Microseconds(), attributes: fsOpsClientLatenciesFsOpGetInodeAttributesAttrSet}
+	case FsOpLookUpInodeAttr:
+		record = histogramRecord{ctx: ctx, instrument: o.fsOpsClientLatencies, value: latency.Microseconds(), attributes: fsOpsClientLatenciesFsOpLookUpInodeAttrSet}
+	case FsOpMkDirAttr:
+		record = histogramRecord{ctx: ctx, instrument: o.fsOpsClientLatencies, value: latency.Microseconds(), attributes: fsOpsClientLatenciesFsOpMkDirAttrSet}
+	case FsOpMkNodeAttr:
+		record = histogramRecord{ctx: ctx, instrument: o.fsOpsClientLatencies, value: latency.Microseconds(), attributes: fsOpsClientLatenciesFsOpMkNodeAttrSet}
+	case FsOpOpenDirAttr:
+		record = histogramRecord{ctx: ctx, instrument: o.fsOpsClientLatencies, value: latency.Microseconds(), attributes: fsOpsClientLatenciesFsOpOpenDirAttrSet}
+	case FsOpOpenFileAttr:
+		record = histogramRecord{ctx: ctx, instrument: o.fsOpsClientLatencies, value: latency.Microseconds(), attributes: fsOpsClientLatenciesFsOpOpenFileAttrSet}
+	case FsOpOthersAttr:
+		record = histogramRecord{ctx: ctx, instrument: o.fsOpsClientLatencies, value: latency.Microseconds(), attributes: fsOpsClientLatenciesFsOpOthersAttrSet}
+	case FsOpReadDirAttr:
+		record = histogramRecord{ctx: ctx, instrument: o.fsOpsClientLatencies, value: latency.Microseconds(), attributes: fsOpsClientLatenciesFsOpReadDirAttrSet}
+	case FsOpReadDirPlusAttr:
+		record = histogramRecord{ctx: ctx, instrument: o.fsOpsClientLatencies, value: latency.Microseconds(), attributes: fsOpsClientLatenciesFsOpReadDirPlusAttrSet}
+	case FsOpReadFileAttr:
+		record = histogramRecord{ctx: ctx, instrument: o.fsOpsClientLatencies, value: latency.Microseconds(), attributes: fsOpsClientLatenciesFsOpReadFileAttrSet}
+	case FsOpReadSymlinkAttr:
+		record = histogramRecord{ctx: ctx, instrument: o.fsOpsClientLatencies, value: latency.Microseconds(), attributes: fsOpsClientLatenciesFsOpReadSymlinkAttrSet}
+	case FsOpReleaseDirHandleAttr:
+		record = histogramRecord{ctx: ctx, instrument: o.fsOpsClientLatencies, value: latency.Microseconds(), attributes: fsOpsClientLatenciesFsOpReleaseDirHandleAttrSet}
+	case FsOpReleaseFileHandleAttr:
+		record = histogramRecord{ctx: ctx, instrument: o.fsOpsClientLatencies, value: latency.Microseconds(), attributes: fsOpsClientLatenciesFsOpReleaseFileHandleAttrSet}
+	case FsOpRenameAttr:
+		record = histogramRecord{ctx: ctx, instrument: o.fsOpsClientLatencies, value: latency.Microseconds(), attributes: fsOpsClientLatenciesFsOpRenameAttrSet}
+	case FsOpRmDirAttr:
+		record = histogramRecord{ctx: ctx, instrument: o.fsOpsClientLatencies, value: latency.Microseconds(), attributes: fsOpsClientLatenciesFsOpRmDirAttrSet}
+	case FsOpSetInodeAttributesAttr:
+		record = histogramRecord{ctx: ctx, instrument: o.fsOpsClientLatencies, value: latency.Microseconds(), attributes: fsOpsClientLatenciesFsOpSetInodeAttributesAttrSet}
+	case FsOpSyncFileAttr:
+		record = histogramRecord{ctx: ctx, instrument: o.fsOpsClientLatencies, value: latency.Microseconds(), attributes: fsOpsClientLatenciesFsOpSyncFileAttrSet}
+	case FsOpUnlinkAttr:
+		record = histogramRecord{ctx: ctx, instrument: o.fsOpsClientLatencies, value: latency.Microseconds(), attributes: fsOpsClientLatenciesFsOpUnlinkAttrSet}
+	case FsOpWriteFileAttr:
+		record = histogramRecord{ctx: ctx, instrument: o.fsOpsClientLatencies, value: latency.Microseconds(), attributes: fsOpsClientLatenciesFsOpWriteFileAttrSet}
+	default:
+		updateUnrecognizedAttribute(string(fsOp))
+		return
 	}
 
 	select {
@@ -3283,7 +3374,12 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 		metric.WithUnit("us"),
 		metric.WithExplicitBucketBoundaries(50, 100, 200, 400, 800, 1500, 3000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000, 2000000, 5000000, 10000000, 20000000, 50000000, 100000000, 200000000, 500000000))
 
-	_, err5 := meter.Int64ObservableCounter("fs/ops_count",
+	fsOpsClientLatencies, err5 := meter.Int64Histogram("fs/ops_client_latencies",
+		metric.WithDescription("The cumulative distribution of the time file system operations spent in GCSFuse itself: the operation latency (as in fs/ops_latency) minus the wall-clock time the operation was blocked on GCS requests. Overlapping GCS requests made by the same operation are counted once. Operations served without GCS have a client latency equal to their full latency."),
+		metric.WithUnit("us"),
+		metric.WithExplicitBucketBoundaries(50, 100, 200, 400, 800, 1500, 3000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000, 2000000, 5000000, 10000000, 20000000, 50000000, 100000000, 200000000, 500000000))
+
+	_, err6 := meter.Int64ObservableCounter("fs/ops_count",
 		metric.WithDescription("The cumulative number of ops processed by the file system."),
 		metric.WithUnit(""),
 		metric.WithInt64Callback(func(_ context.Context, obsrv metric.Int64Observer) error {
@@ -3315,7 +3411,7 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 			return nil
 		}))
 
-	_, err6 := meter.Int64ObservableCounter("fs/ops_error_count",
+	_, err7 := meter.Int64ObservableCounter("fs/ops_error_count",
 		metric.WithDescription("The cumulative number of errors generated by file system operations."),
 		metric.WithUnit(""),
 		metric.WithInt64Callback(func(_ context.Context, obsrv metric.Int64Observer) error {
@@ -3722,12 +3818,12 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 			return nil
 		}))
 
-	fsOpsLatency, err7 := meter.Int64Histogram("fs/ops_latency",
+	fsOpsLatency, err8 := meter.Int64Histogram("fs/ops_latency",
 		metric.WithDescription("The cumulative distribution of file system operation latencies"),
 		metric.WithUnit("us"),
 		metric.WithExplicitBucketBoundaries(50, 100, 200, 400, 800, 1500, 3000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000, 2000000, 5000000, 10000000, 20000000, 50000000, 100000000, 200000000, 500000000))
 
-	_, err8 := meter.Int64ObservableCounter("fs/read_bytes_count",
+	_, err9 := meter.Int64ObservableCounter("fs/read_bytes_count",
 		metric.WithDescription("The cumulative number of bytes GCSFuse returned for file read requests, regardless of where the data came from (e.g., GCS or the file cache). Its rate gives the read throughput served by GCSFuse. Reads served from the kernel page cache never reach GCSFuse and are not counted."),
 		metric.WithUnit("By"),
 		metric.WithInt64Callback(func(_ context.Context, obsrv metric.Int64Observer) error {
@@ -3735,7 +3831,7 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 			return nil
 		}))
 
-	_, err9 := meter.Int64ObservableCounter("fs/streaming_write_fallback_count",
+	_, err10 := meter.Int64ObservableCounter("fs/streaming_write_fallback_count",
 		metric.WithDescription("The cumulative number of streaming write fallbacks with reason attached"),
 		metric.WithUnit(""),
 		metric.WithInt64Callback(func(_ context.Context, obsrv metric.Int64Observer) error {
@@ -3762,7 +3858,7 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 			return nil
 		}))
 
-	_, err10 := meter.Int64ObservableCounter("gcs/download_bytes_count",
+	_, err11 := meter.Int64ObservableCounter("gcs/download_bytes_count",
 		metric.WithDescription("The cumulative number of bytes downloaded from GCS along with type - Sequential/Random"),
 		metric.WithUnit("By"),
 		metric.WithInt64Callback(func(_ context.Context, obsrv metric.Int64Observer) error {
@@ -3773,7 +3869,7 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 			return nil
 		}))
 
-	_, err11 := meter.Int64ObservableCounter("gcs/read_bytes_count",
+	_, err12 := meter.Int64ObservableCounter("gcs/read_bytes_count",
 		metric.WithDescription("The cumulative number of bytes read from GCS objects."),
 		metric.WithUnit("By"),
 		metric.WithInt64Callback(func(_ context.Context, obsrv metric.Int64Observer) error {
@@ -3781,7 +3877,7 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 			return nil
 		}))
 
-	_, err12 := meter.Int64ObservableCounter("gcs/read_count",
+	_, err13 := meter.Int64ObservableCounter("gcs/read_count",
 		metric.WithDescription("Specifies the number of gcs reads made along with type - Sequential/Random"),
 		metric.WithUnit(""),
 		metric.WithInt64Callback(func(_ context.Context, obsrv metric.Int64Observer) error {
@@ -3792,7 +3888,7 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 			return nil
 		}))
 
-	_, err13 := meter.Int64ObservableCounter("gcs/reader_count",
+	_, err14 := meter.Int64ObservableCounter("gcs/reader_count",
 		metric.WithDescription("The cumulative number of GCS object readers opened or closed."),
 		metric.WithUnit(""),
 		metric.WithInt64Callback(func(_ context.Context, obsrv metric.Int64Observer) error {
@@ -3801,7 +3897,7 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 			return nil
 		}))
 
-	_, err14 := meter.Int64ObservableCounter("gcs/request_count",
+	_, err15 := meter.Int64ObservableCounter("gcs/request_count",
 		metric.WithDescription("The cumulative number of GCS requests processed along with the GCS method."),
 		metric.WithUnit(""),
 		metric.WithInt64Callback(func(_ context.Context, obsrv metric.Int64Observer) error {
@@ -3828,12 +3924,12 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 			return nil
 		}))
 
-	gcsRequestLatencies, err15 := meter.Int64Histogram("gcs/request_latencies",
+	gcsRequestLatencies, err16 := meter.Int64Histogram("gcs/request_latencies",
 		metric.WithDescription("The cumulative distribution of the GCS request latencies."),
 		metric.WithUnit("ms"),
 		metric.WithExplicitBucketBoundaries(1, 2, 4, 10, 20, 50, 100, 200, 400, 800, 1500, 3000, 5000, 10000, 20000, 50000, 100000, 200000, 500000))
 
-	_, err16 := meter.Int64ObservableCounter("gcs/retry_count",
+	_, err17 := meter.Int64ObservableCounter("gcs/retry_count",
 		metric.WithDescription("The cumulative number of retry requests made to GCS."),
 		metric.WithUnit(""),
 		metric.WithInt64Callback(func(_ context.Context, obsrv metric.Int64Observer) error {
@@ -3842,7 +3938,7 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 			return nil
 		}))
 
-	_, err17 := meter.Int64ObservableCounter("metadata_cache/read_count",
+	_, err18 := meter.Int64ObservableCounter("metadata_cache/read_count",
 		metric.WithDescription("Total number of read requests to the metadata cache. Use attributes to analyze hit/miss ratios, entry types, and specific lookup outcomes (e.g., expiration vs. total absence)."),
 		metric.WithUnit(""),
 		metric.WithInt64Callback(func(_ context.Context, obsrv metric.Int64Observer) error {
@@ -3867,7 +3963,7 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 			return nil
 		}))
 
-	_, err18 := meter.Int64ObservableUpDownCounter("metadata_cache/size",
+	_, err19 := meter.Int64ObservableUpDownCounter("metadata_cache/size",
 		metric.WithDescription("The total memory size (in bytes) of the entries in the metadata cache"),
 		metric.WithUnit("By"),
 		metric.WithInt64Callback(func(_ context.Context, obsrv metric.Int64Observer) error {
@@ -3876,12 +3972,12 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 			return nil
 		}))
 
-	readBlockSizes, err19 := meter.Int64Histogram("read/block_sizes",
+	readBlockSizes, err20 := meter.Int64Histogram("read/block_sizes",
 		metric.WithDescription("The cumulative distribution of read block sizes across different bucket boundaries"),
 		metric.WithUnit("By"),
 		metric.WithExplicitBucketBoundaries(0, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576, 2097152, 4194304, 8388608, 16777216, 33554432, 67108864, 134217728))
 
-	_, err20 := meter.Int64ObservableUpDownCounter("test/updown_counter",
+	_, err21 := meter.Int64ObservableUpDownCounter("test/updown_counter",
 		metric.WithDescription("Test metric for updown counters."),
 		metric.WithUnit(""),
 		metric.WithInt64Callback(func(_ context.Context, obsrv metric.Int64Observer) error {
@@ -3889,7 +3985,7 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 			return nil
 		}))
 
-	_, err21 := meter.Int64ObservableUpDownCounter("test/updown_counter_with_attrs",
+	_, err22 := meter.Int64ObservableUpDownCounter("test/updown_counter_with_attrs",
 		metric.WithDescription("Test metric for updown counters with attributes."),
 		metric.WithUnit(""),
 		metric.WithInt64Callback(func(_ context.Context, obsrv metric.Int64Observer) error {
@@ -3898,7 +3994,7 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 			return nil
 		}))
 
-	errs := []error{err0, err1, err2, err3, err4, err5, err6, err7, err8, err9, err10, err11, err12, err13, err14, err15, err16, err17, err18, err19, err20, err21}
+	errs := []error{err0, err1, err2, err3, err4, err5, err6, err7, err8, err9, err10, err11, err12, err13, err14, err15, err16, err17, err18, err19, err20, err21, err22}
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
@@ -3922,6 +4018,7 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 		fileCacheReadCountCacheHitFalseReadTypeSequentialAtomic:                            &fileCacheReadCountCacheHitFalseReadTypeSequentialAtomic,
 		fileCacheReadCountCacheHitFalseReadTypeUnknownAtomic:                               &fileCacheReadCountCacheHitFalseReadTypeUnknownAtomic,
 		fileCacheReadLatencies:                                                             fileCacheReadLatencies,
+		fsOpsClientLatencies:                                                               fsOpsClientLatencies,
 		fsOpsCountFsOpBatchForgetAtomic:                                                    &fsOpsCountFsOpBatchForgetAtomic,
 		fsOpsCountFsOpCreateFileAtomic:                                                     &fsOpsCountFsOpCreateFileAtomic,
 		fsOpsCountFsOpCreateLinkAtomic:                                                     &fsOpsCountFsOpCreateLinkAtomic,

@@ -27,6 +27,7 @@ import (
 	"github.com/googlecloudplatform/gcsfuse/v4/cfg"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/cache/lru"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/fs/gcsfuse_errors"
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/gcswait"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/logger"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/monitor"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/gcs"
@@ -232,13 +233,15 @@ func (mrdWrapper *MultiRangeDownloaderWrapper) ensureMultiRangeDownloader(ctx co
 					handle = mrdWrapper.handle
 				}
 			}
-			ctx = traceHandle.PropagateTraceContext(context.Background(), ctx)
-			mrd, err = mrdWrapper.bucket.NewMultiRangeDownloader(ctx, &gcs.MultiRangeDownloaderRequest{
+			mrdCtx := traceHandle.PropagateTraceContext(context.Background(), ctx)
+			w := gcswait.Start(ctx)
+			mrd, err = mrdWrapper.bucket.NewMultiRangeDownloader(mrdCtx, &gcs.MultiRangeDownloaderRequest{
 				Name:           mrdWrapper.object.Name,
 				Generation:     mrdWrapper.object.Generation,
 				ReadCompressed: mrdWrapper.object.HasContentEncodingGzip(),
 				ReadHandle:     handle,
 			})
+			w.End()
 			if err != nil {
 				var notFoundError *gcs.NotFoundError
 				if errors.As(err, &notFoundError) {
@@ -294,6 +297,7 @@ func (mrdWrapper *MultiRangeDownloaderWrapper) Read(ctx context.Context, buf []b
 	}()
 
 	start := time.Now()
+	w := gcswait.Start(ctx)
 	mrdWrapper.Wrapped.Add(buffer, startOffset, endOffset-startOffset, func(offsetAddCallback int64, bytesReadAddCallback int64, e error) {
 		defer func() {
 			mu.Lock()
@@ -326,6 +330,7 @@ func (mrdWrapper *MultiRangeDownloaderWrapper) Read(ctx context.Context, buf []b
 		bytesRead = res.bytesRead
 		err = res.err
 	}
+	w.End()
 	if err != nil {
 		err = fmt.Errorf("MultiRangeDownloaderWrapper::Read: %w", err)
 		logger.Error(err.Error())

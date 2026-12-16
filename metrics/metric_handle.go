@@ -200,6 +200,9 @@ type MetricHandle interface {
 	// FileCacheReadLatencies - The cumulative distribution of the file cache read latencies along with cache hit - true/false.
 	FileCacheReadLatencies(ctx context.Context, latency time.Duration, cacheHit bool)
 
+	// FsOpsClientLatencies - The cumulative distribution of the time file system operations spent in GCSFuse itself: the operation latency (as in fs/ops_latency) minus the wall-clock time the operation was blocked on GCS requests. Overlapping GCS requests made by the same operation are counted once. Operations served without GCS have a client latency equal to their full latency.
+	FsOpsClientLatencies(ctx context.Context, latency time.Duration, fsOp FsOp)
+
 	// FsOpsCount - The cumulative number of ops processed by the file system.
 	FsOpsCount(inc int64, fsOp FsOp)
 
