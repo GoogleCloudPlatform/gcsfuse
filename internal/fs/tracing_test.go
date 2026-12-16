@@ -55,7 +55,7 @@ func createTestFileSystemWithTraces(ctx context.Context, t *testing.T, ignoreInt
 	t.Helper()
 
 	bucketName := "test-bucket"
-	bucket := fake.NewFakeBucket(timeutil.RealClock(), bucketName, gcs.BucketType{Hierarchical: false})
+	bucket := fake.NewFakeBucket(timeutil.RealClock(), bucketName, gcs.BucketInfo{Hierarchical: false})
 	serverCfg := &fs.ServerConfig{
 		NewConfig: &cfg.Config{
 			Write: cfg.WriteConfig{

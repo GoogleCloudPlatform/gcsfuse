@@ -85,7 +85,7 @@ func createTestFileSystemWithMonitoredBucket(ctx context.Context, t *testing.T, 
 	mh, err := metrics.NewOTelMetrics(ctx, 1, 100)
 	require.NoError(t, err, "metrics.NewOTelMetrics")
 	bucketName := "test-bucket"
-	bucket := fake.NewFakeBucket(timeutil.RealClock(), bucketName, gcs.BucketType{Hierarchical: false})
+	bucket := fake.NewFakeBucket(timeutil.RealClock(), bucketName, gcs.BucketInfo{Hierarchical: false})
 	serverCfg := &fs.ServerConfig{
 		NewConfig: &cfg.Config{
 			Write: cfg.WriteConfig{
@@ -557,7 +557,7 @@ func TestGCSMetrics_RequestCount_NegativeCachingShortCircuit(t *testing.T) {
 	mh, err := metrics.NewOTelMetrics(ctx, 1, 100)
 	require.NoError(t, err, "metrics.NewOTelMetrics")
 	bucketName := "test-bucket"
-	rawBucket := fake.NewFakeBucket(timeutil.RealClock(), bucketName, gcs.BucketType{Hierarchical: false})
+	rawBucket := fake.NewFakeBucket(timeutil.RealClock(), bucketName, gcs.BucketInfo{Hierarchical: false})
 	monitoringInnerBucket := monitor.NewMonitoringBucket(rawBucket, mh)
 	lruCache := lru.NewCache(1024 * 1024)
 	statCacheView := metadata.NewStatCacheBucketView(lruCache, "")

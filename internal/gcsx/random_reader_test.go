@@ -156,12 +156,12 @@ type RandomReaderTest struct {
 	cacheDir     string
 	jobManager   *downloader.JobManager
 	cacheHandler *file.CacheHandler
-	bucketType   gcs.BucketType
+	bucketType   gcs.BucketInfo
 }
 
 func init() {
-	RegisterTestSuite(&RandomReaderTest{bucketType: gcs.BucketType{}})
-	RegisterTestSuite(&RandomReaderTest{bucketType: gcs.BucketType{Zonal: true, Hierarchical: true}})
+	RegisterTestSuite(&RandomReaderTest{bucketType: gcs.BucketInfo{}})
+	RegisterTestSuite(&RandomReaderTest{bucketType: gcs.BucketInfo{Zonal: true, Hierarchical: true}})
 }
 
 var _ SetUpInterface = &RandomReaderTest{}

@@ -52,7 +52,7 @@ func (mb *monitoringBucket) Name() string {
 	return mb.wrapped.Name()
 }
 
-func (mb *monitoringBucket) BucketType() gcs.BucketType {
+func (mb *monitoringBucket) BucketType() gcs.BucketInfo {
 	return mb.wrapped.BucketType()
 }
 

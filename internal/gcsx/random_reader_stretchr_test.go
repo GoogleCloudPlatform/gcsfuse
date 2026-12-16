@@ -272,7 +272,7 @@ func (t *RandomReaderStretchrTest) Test_ReadAt_ParallelMRDReads() {
 	testContent := testutil.GenerateRandomBytes(int(t.object.Size))
 
 	// Mock bucket and MRD
-	t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketType{Zonal: true})
+	t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketInfo{Zonal: true})
 	fakeMRDWrapper, err := NewMultiRangeDownloaderWrapper(t.mockBucket, t.object, &cfg.Config{}, nil)
 	require.NoError(t.T(), err)
 	t.rr.wrapped.mrdWrapper = fakeMRDWrapper
@@ -322,7 +322,7 @@ func (t *RandomReaderStretchrTest) Test_ReaderType() {
 		readType   int64
 		start      int64
 		end        int64
-		bucketType gcs.BucketType
+		bucketType gcs.BucketInfo
 		readerType ReaderType
 	}{
 		{
@@ -330,7 +330,7 @@ func (t *RandomReaderStretchrTest) Test_ReaderType() {
 			readType:   metrics.ReadTypeRandom,
 			start:      50,
 			end:        68,
-			bucketType: gcs.BucketType{Zonal: true},
+			bucketType: gcs.BucketInfo{Zonal: true},
 			readerType: MultiRangeReader,
 		},
 		{
@@ -338,7 +338,7 @@ func (t *RandomReaderStretchrTest) Test_ReaderType() {
 			readType:   metrics.ReadTypeSequential,
 			start:      50,
 			end:        68,
-			bucketType: gcs.BucketType{Zonal: true},
+			bucketType: gcs.BucketInfo{Zonal: true},
 			readerType: RangeReader,
 		},
 		{
@@ -346,7 +346,7 @@ func (t *RandomReaderStretchrTest) Test_ReaderType() {
 			readType:   metrics.ReadTypeRandom,
 			start:      50,
 			end:        68,
-			bucketType: gcs.BucketType{Zonal: false},
+			bucketType: gcs.BucketInfo{Zonal: false},
 			readerType: RangeReader,
 		},
 		{
@@ -354,7 +354,7 @@ func (t *RandomReaderStretchrTest) Test_ReaderType() {
 			readType:   metrics.ReadTypeSequential,
 			start:      50,
 			end:        68,
-			bucketType: gcs.BucketType{Zonal: false},
+			bucketType: gcs.BucketInfo{Zonal: false},
 			readerType: RangeReader,
 		},
 	}
@@ -813,7 +813,7 @@ func (t *RandomReaderStretchrTest) Test_ExistingReader_WrongOffset() {
 				On("NewReaderWithReadHandle", mock.Anything, readObjectRequest).
 				Return(nil, errors.New(string(tc.readHandle))).
 				Times(1)
-			t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketType{}).Times(2)
+			t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketInfo{}).Times(2)
 
 			buf := make([]byte, 1)
 
@@ -845,7 +845,7 @@ func (t *RandomReaderStretchrTest) Test_ReadAt_ExistingReaderLimitIsLessThanRequ
 		ReadHandle:     expectedHandleInRequest,
 	}
 	t.mockBucket.On("NewReaderWithReadHandle", mock.Anything, readObjectRequest).Return(rc, nil)
-	t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketType{}).Times(2)
+	t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketInfo{}).Times(2)
 	requestSize := 6
 	buf := make([]byte, requestSize)
 
@@ -880,7 +880,7 @@ func (t *RandomReaderStretchrTest) Test_ReadAt_ExistingReaderLimitIsLessThanRequ
 		ReadHandle:     expectedHandleInRequest,
 	}
 	t.mockBucket.On("NewReaderWithReadHandle", mock.Anything, readObjectRequest).Return(rc, nil)
-	t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketType{}).Times(2)
+	t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketInfo{}).Times(2)
 	requestSize := 6
 	buf := make([]byte, requestSize)
 
@@ -930,7 +930,7 @@ func (t *RandomReaderStretchrTest) Test_ReadAt_ValidateReadType() {
 	testCases := []struct {
 		name              string
 		dataSize          int
-		bucketType        gcs.BucketType
+		bucketType        gcs.BucketInfo
 		readRanges        [][]int
 		expectedReadTypes []int64
 		expectedSeeks     []int
@@ -938,7 +938,7 @@ func (t *RandomReaderStretchrTest) Test_ReadAt_ValidateReadType() {
 		{
 			name:              "SequentialReadFlat",
 			dataSize:          100,
-			bucketType:        gcs.BucketType{Zonal: false},
+			bucketType:        gcs.BucketInfo{Zonal: false},
 			readRanges:        [][]int{{0, 10}, {10, 20}, {20, 35}, {35, 50}},
 			expectedReadTypes: []int64{metrics.ReadTypeSequential, metrics.ReadTypeSequential, metrics.ReadTypeSequential, metrics.ReadTypeSequential},
 			expectedSeeks:     []int{0, 0, 0, 0, 0},
@@ -946,7 +946,7 @@ func (t *RandomReaderStretchrTest) Test_ReadAt_ValidateReadType() {
 		{
 			name:              "SequentialReadZonal",
 			dataSize:          100,
-			bucketType:        gcs.BucketType{Zonal: true},
+			bucketType:        gcs.BucketInfo{Zonal: true},
 			readRanges:        [][]int{{0, 10}, {10, 20}, {20, 35}, {35, 50}},
 			expectedReadTypes: []int64{metrics.ReadTypeSequential, metrics.ReadTypeSequential, metrics.ReadTypeSequential, metrics.ReadTypeSequential},
 			expectedSeeks:     []int{0, 0, 0, 0, 0},
@@ -954,7 +954,7 @@ func (t *RandomReaderStretchrTest) Test_ReadAt_ValidateReadType() {
 		{
 			name:              "RandomReadFlat",
 			dataSize:          100,
-			bucketType:        gcs.BucketType{Zonal: false},
+			bucketType:        gcs.BucketInfo{Zonal: false},
 			readRanges:        [][]int{{0, 50}, {30, 40}, {10, 20}, {20, 30}, {30, 40}},
 			expectedReadTypes: []int64{metrics.ReadTypeSequential, metrics.ReadTypeSequential, metrics.ReadTypeRandom, metrics.ReadTypeRandom, metrics.ReadTypeRandom},
 			expectedSeeks:     []int{0, 1, 2, 2, 2},
@@ -962,7 +962,7 @@ func (t *RandomReaderStretchrTest) Test_ReadAt_ValidateReadType() {
 		{
 			name:              "RandomReadZonal",
 			dataSize:          100,
-			bucketType:        gcs.BucketType{Zonal: true},
+			bucketType:        gcs.BucketInfo{Zonal: true},
 			readRanges:        [][]int{{0, 50}, {30, 40}, {10, 20}, {20, 30}, {30, 40}},
 			expectedReadTypes: []int64{metrics.ReadTypeSequential, metrics.ReadTypeSequential, metrics.ReadTypeRandom, metrics.ReadTypeRandom, metrics.ReadTypeRandom},
 			expectedSeeks:     []int{0, 1, 2, 2, 2},
@@ -1009,7 +1009,7 @@ func (t *RandomReaderStretchrTest) Test_ReadAt_ValidateZonalRandomReads() {
 	t.rr.wrapped.expectedOffset.Store(0)
 	t.rr.wrapped.totalReadBytes.Store(0)
 	t.object.Size = 20 * MiB
-	t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketType{Zonal: true})
+	t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketInfo{Zonal: true})
 	testContent := testutil.GenerateRandomBytes(int(t.object.Size))
 	fakeMRDWrapper, err := NewMultiRangeDownloaderWrapper(t.mockBucket, t.object, &cfg.Config{}, nil)
 	assert.Nil(t.T(), err, "Error in creating MRDWrapper")
@@ -1075,7 +1075,7 @@ func (t *RandomReaderStretchrTest) Test_ReadAt_MRDRead() {
 			assert.Nil(t.T(), err, "Error in creating MRDWrapper")
 			t.rr.wrapped.mrdWrapper = fakeMRDWrapper
 			t.mockBucket.On("NewMultiRangeDownloader", mock.Anything, mock.Anything).Return(fake.NewFakeMultiRangeDownloaderWithSleep(t.object, testContent, time.Microsecond)).Times(1)
-			t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketType{Zonal: true}).Times(1)
+			t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketInfo{Zonal: true}).Times(1)
 			buf := make([]byte, tc.bytesToRead)
 
 			objData, err := t.rr.wrapped.ReadAt(t.rr.ctx, buf, int64(tc.offset))
@@ -1120,7 +1120,7 @@ func (t *RandomReaderStretchrTest) Test_ReadFromMultiRangeReader_ReadFull() {
 			assert.Nil(t.T(), err, "Error in creating MRDWrapper")
 			t.rr.wrapped.mrdWrapper = fakeMRDWrapper
 			t.mockBucket.On("NewMultiRangeDownloader", mock.Anything, mock.Anything).Return(fake.NewFakeMultiRangeDownloaderWithSleep(t.object, testContent, time.Microsecond)).Times(1)
-			t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketType{Zonal: true}).Times(1)
+			t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketInfo{Zonal: true}).Times(1)
 			buf := make([]byte, tc.dataSize+tc.extraSize)
 
 			bytesRead, err := t.rr.wrapped.readFromMultiRangeReader(t.rr.ctx, buf, 0, int64(t.object.Size), TestTimeoutForMultiRangeRead)
@@ -1156,7 +1156,7 @@ func (t *RandomReaderStretchrTest) Test_ReadFromMultiRangeReader_ReadChunk() {
 		assert.Nil(t.T(), err, "Error in creating MRDWrapper")
 		t.rr.wrapped.mrdWrapper = fakeMRDWrapper
 		t.mockBucket.On("NewMultiRangeDownloader", mock.Anything, mock.Anything).Return(fake.NewFakeMultiRangeDownloaderWithSleep(t.object, testContent, time.Microsecond)).Times(1)
-		t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketType{Zonal: true}).Times(1)
+		t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketInfo{Zonal: true}).Times(1)
 		buf := make([]byte, tc.end-tc.start)
 
 		bytesRead, err := t.rr.wrapped.readFromMultiRangeReader(t.rr.ctx, buf, int64(tc.start), int64(tc.end), TestTimeoutForMultiRangeRead)
@@ -1232,7 +1232,7 @@ func (t *RandomReaderStretchrTest) Test_ReadAt_WithAndWithoutReadConfig() {
 			}
 			t.mockBucket.On("NewReaderWithReadHandle", mock.Anything, expectedReadObjectRequest).Return(rc, nil).Once()
 			// BucketType is called by ReadAt -> getReadInfo -> readerType to determine reader strategy.
-			t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketType{Zonal: false}).Twice()
+			t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketInfo{Zonal: false}).Twice()
 			buf := make([]byte, readLength)
 
 			objectData, err := t.rr.ReadAt(buf, readOffset)

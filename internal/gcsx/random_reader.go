@@ -655,7 +655,7 @@ func (rr *randomReader) getEndOffset(
 }
 
 // readerType specifies the go-sdk interface to use for reads.
-func readerType(readType int64, bucketType gcs.BucketType) ReaderType {
+func readerType(readType int64, bucketType gcs.BucketInfo) ReaderType {
 	if readType == metrics.ReadTypeRandom && bucketType.Zonal {
 		return MultiRangeReader
 	}

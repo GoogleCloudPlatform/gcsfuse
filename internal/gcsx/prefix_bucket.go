@@ -63,7 +63,7 @@ func (b *prefixBucket) Name() string {
 	return b.wrapped.Name()
 }
 
-func (b *prefixBucket) BucketType() gcs.BucketType {
+func (b *prefixBucket) BucketType() gcs.BucketInfo {
 	return b.wrapped.BucketType()
 }
 

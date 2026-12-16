@@ -127,16 +127,16 @@ type readManagerTest struct {
 	mockBucket  *storage.TestifyMockBucket
 	readManager *ReadManager
 	ctx         context.Context
-	bucketType  gcs.BucketType
+	bucketType  gcs.BucketInfo
 	workerPool  workerpool.WorkerPool
 }
 
 func TestNonZonalBucketReadManagerTestSuite(t *testing.T) {
-	suite.Run(t, &readManagerTest{bucketType: gcs.BucketType{}})
+	suite.Run(t, &readManagerTest{bucketType: gcs.BucketInfo{}})
 }
 
 func TestZonalBucketReadManagerTestSuite(t *testing.T) {
-	suite.Run(t, &readManagerTest{bucketType: gcs.BucketType{Zonal: true, Hierarchical: true}})
+	suite.Run(t, &readManagerTest{bucketType: gcs.BucketInfo{Zonal: true, Hierarchical: true}})
 }
 
 func (t *readManagerTest) SetupTest() {

@@ -24,7 +24,7 @@ import (
 
 func TestNewKernelReader_Zonal(t *testing.T) {
 	mockBucket := new(storage.TestifyMockBucket)
-	mockBucket.On("BucketType").Return(gcs.BucketType{Zonal: true})
+	mockBucket.On("BucketType").Return(gcs.BucketInfo{Zonal: true})
 
 	reader := NewKernelReader(mockBucket, nil, nil, nil)
 
@@ -35,7 +35,7 @@ func TestNewKernelReader_Zonal(t *testing.T) {
 
 func TestNewKernelReader_Standard(t *testing.T) {
 	mockBucket := new(storage.TestifyMockBucket)
-	mockBucket.On("BucketType").Return(gcs.BucketType{Zonal: false})
+	mockBucket.On("BucketType").Return(gcs.BucketInfo{Zonal: false})
 
 	reader := NewKernelReader(mockBucket, nil, nil, nil)
 

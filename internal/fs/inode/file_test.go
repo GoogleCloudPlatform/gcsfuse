@@ -75,19 +75,19 @@ type FileTest struct {
 
 	in *FileInode
 
-	bucketType gcs.BucketType
+	bucketType gcs.BucketInfo
 	writeCtx   *WriteContext
 }
 
 func TestFileTestSuite(t *testing.T) {
 	t.Run("NonZonal", func(t *testing.T) {
-		suite.Run(t, &FileTest{bucketType: gcs.BucketType{Zonal: false}})
+		suite.Run(t, &FileTest{bucketType: gcs.BucketInfo{Zonal: false}})
 	})
 	t.Run("Zonal", func(t *testing.T) {
-		suite.Run(t, &FileTest{bucketType: gcs.BucketType{Zonal: true}})
+		suite.Run(t, &FileTest{bucketType: gcs.BucketInfo{Zonal: true}})
 	})
 	t.Run("RCU", func(t *testing.T) {
-		suite.Run(t, &FileTest{bucketType: gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyEnabled)})
+		suite.Run(t, &FileTest{bucketType: gcs.BucketInfo{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyEnabled)})
 	})
 }
 
@@ -246,14 +246,14 @@ func (t *FileTest) TestAreStreamingWritesSupported() {
 		name       string
 		content    string
 		openMode   util.OpenMode
-		bucketType gcs.BucketType
+		bucketType gcs.BucketInfo
 		finalized  time.Time
 		supported  bool
 	}{
 		{
 			name:       "AppendToFinalizedObjOnZB",
 			content:    nonNilContents,
-			bucketType: gcs.BucketType{Zonal: true},
+			bucketType: gcs.BucketInfo{Zonal: true},
 			finalized:  finalizedTime,
 			openMode:   AppendMode,
 			supported:  false,
@@ -261,7 +261,7 @@ func (t *FileTest) TestAreStreamingWritesSupported() {
 		{
 			name:       "AppendToUnfinalizedObjOnZB",
 			content:    nonNilContents,
-			bucketType: gcs.BucketType{Zonal: true},
+			bucketType: gcs.BucketInfo{Zonal: true},
 			finalized:  unFinalizedTime,
 			openMode:   AppendMode,
 			supported:  true,
@@ -269,7 +269,7 @@ func (t *FileTest) TestAreStreamingWritesSupported() {
 		{
 			name:       "AppendToObjOnNonZB",
 			content:    nonNilContents,
-			bucketType: gcs.BucketType{},
+			bucketType: gcs.BucketInfo{},
 			finalized:  finalizedTime,
 			openMode:   AppendMode,
 			supported:  false,
@@ -277,7 +277,7 @@ func (t *FileTest) TestAreStreamingWritesSupported() {
 		{
 			name:       "WriteToObjOnNonZB",
 			content:    nonNilContents,
-			bucketType: gcs.BucketType{},
+			bucketType: gcs.BucketInfo{},
 			finalized:  finalizedTime,
 			openMode:   WriteMode,
 			supported:  false,
@@ -285,7 +285,7 @@ func (t *FileTest) TestAreStreamingWritesSupported() {
 		{
 			name:       "AppendToUnfinalizedObjOnRCUWithRapidWritesEnabled",
 			content:    nonNilContents,
-			bucketType: gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyEnabled),
+			bucketType: gcs.BucketInfo{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyEnabled),
 			finalized:  unFinalizedTime,
 			openMode:   AppendMode,
 			supported:  true,
@@ -293,7 +293,7 @@ func (t *FileTest) TestAreStreamingWritesSupported() {
 		{
 			name:       "AppendToUnfinalizedObjOnRCUWithRapidWritesDisabled",
 			content:    nonNilContents,
-			bucketType: gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyDisabled),
+			bucketType: gcs.BucketInfo{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyDisabled),
 			finalized:  unFinalizedTime,
 			openMode:   AppendMode,
 			supported:  false,
@@ -301,7 +301,7 @@ func (t *FileTest) TestAreStreamingWritesSupported() {
 		{
 			name:       "WriteToEmptyObj",
 			content:    "",
-			bucketType: gcs.BucketType{},
+			bucketType: gcs.BucketInfo{},
 			finalized:  finalizedTime,
 			openMode:   WriteMode,
 			supported:  true,
@@ -1048,7 +1048,7 @@ func (t *FileTest) TestAppendThenSync() {
 
 func (t *FileTest) TestAppendToUnfinalizedObjInZB() {
 	// Set up the Zonal Bucket
-	t.bucket = fake.NewFakeBucket(&t.clock, "some_bucket", gcs.BucketType{Zonal: true})
+	t.bucket = fake.NewFakeBucket(&t.clock, "some_bucket", gcs.BucketInfo{Zonal: true})
 	// Set up the backing unfinalized object.
 	var err error
 	t.initialContents = "lychee"

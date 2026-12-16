@@ -70,7 +70,7 @@ func (t *sharedChunkCacheReaderTest) SetupTest() {
 	require.NoError(t.T(), err)
 
 	// Create fake bucket with test data
-	t.bucket = fake.NewFakeBucket(timeutil.RealClock(), testBucketName, gcs.BucketType{})
+	t.bucket = fake.NewFakeBucket(timeutil.RealClock(), testBucketName, gcs.BucketInfo{})
 
 	// Create test object data
 	t.objectData = make([]byte, testObjectSize)
@@ -372,7 +372,7 @@ func TestSharedChunkCacheReader_ConcurrentReads(t *testing.T) {
 	}
 	manager, err := file.NewSharedChunkCacheManager(cacheDir, 0644, 0755, config)
 	require.NoError(t, err)
-	bucket := fake.NewFakeBucket(timeutil.RealClock(), testBucketName, gcs.BucketType{})
+	bucket := fake.NewFakeBucket(timeutil.RealClock(), testBucketName, gcs.BucketInfo{})
 	objectData := make([]byte, 5*1024*1024)
 	for i := range objectData {
 		objectData[i] = byte(i % 256)
@@ -427,7 +427,7 @@ func TestSharedChunkCacheReader_ChunkRaceCondition(t *testing.T) {
 	}
 	manager, err := file.NewSharedChunkCacheManager(cacheDir, 0644, 0755, config)
 	require.NoError(t, err)
-	bucket := fake.NewFakeBucket(timeutil.RealClock(), testBucketName, gcs.BucketType{})
+	bucket := fake.NewFakeBucket(timeutil.RealClock(), testBucketName, gcs.BucketInfo{})
 	objectData := make([]byte, 2*1024*1024)
 	for i := range objectData {
 		objectData[i] = byte(i % 256)
@@ -486,7 +486,7 @@ func TestSharedChunkCacheReader_DownloadChunkWithDeletedDirectory(t *testing.T) 
 	}
 	manager, err := file.NewSharedChunkCacheManager(cacheDir, 0644, 0755, config)
 	require.NoError(t, err)
-	bucket := fake.NewFakeBucket(timeutil.RealClock(), testBucketName, gcs.BucketType{})
+	bucket := fake.NewFakeBucket(timeutil.RealClock(), testBucketName, gcs.BucketInfo{})
 	objectData := make([]byte, 2*1024*1024) // 2 MB
 	for i := range objectData {
 		objectData[i] = byte(i % 256)
@@ -549,7 +549,7 @@ func TestSharedChunkCacheReader_ReadAtFallbackOnDownloadError(t *testing.T) {
 	}
 	manager, err := file.NewSharedChunkCacheManager(cacheDir, 0644, 0755, config)
 	require.NoError(t, err)
-	bucket := fake.NewFakeBucket(timeutil.RealClock(), testBucketName, gcs.BucketType{})
+	bucket := fake.NewFakeBucket(timeutil.RealClock(), testBucketName, gcs.BucketInfo{})
 	objectData := make([]byte, 1024*1024) // 1 MB
 	for i := range objectData {
 		objectData[i] = byte(i % 256)
@@ -600,7 +600,7 @@ func TestSharedChunkCacheReader_ReadAtWithCorruptedCache(t *testing.T) {
 	manager, err := file.NewSharedChunkCacheManager(cacheDir, 0644, 0755, config)
 	require.NoError(t, err)
 
-	bucket := fake.NewFakeBucket(timeutil.RealClock(), testBucketName, gcs.BucketType{})
+	bucket := fake.NewFakeBucket(timeutil.RealClock(), testBucketName, gcs.BucketInfo{})
 	objectData := make([]byte, 2*1024*1024) // 2 MB
 	for i := range objectData {
 		objectData[i] = byte(i % 256)
@@ -667,7 +667,7 @@ func TestSharedChunkCacheReader_DownloadChunkGCSError(t *testing.T) {
 	}
 	manager, err := file.NewSharedChunkCacheManager(cacheDir, 0644, 0755, config)
 	require.NoError(t, err)
-	bucket := fake.NewFakeBucket(timeutil.RealClock(), testBucketName, gcs.BucketType{})
+	bucket := fake.NewFakeBucket(timeutil.RealClock(), testBucketName, gcs.BucketInfo{})
 	ctx := context.Background()
 	// Create object that doesn't exist in bucket
 	object := &gcs.MinObject{

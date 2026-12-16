@@ -76,7 +76,7 @@ func setupBaseDirTest(t *testing.T) (context.Context, *timeutil.SimulatedClock, 
 		chunkRetryDeadlineSecs,
 		chunkTransferTimeoutSecs,
 		".gcsfuse_tmp/",
-		fake.NewFakeBucket(clock, "bucketA", gcs.BucketType{}),
+		fake.NewFakeBucket(clock, "bucketA", gcs.BucketInfo{}),
 		false,
 	)
 	bm.buckets["bucketB"] = gcsx.NewSyncerBucket(
@@ -84,7 +84,7 @@ func setupBaseDirTest(t *testing.T) (context.Context, *timeutil.SimulatedClock, 
 		chunkRetryDeadlineSecs,
 		chunkTransferTimeoutSecs,
 		".gcsfuse_tmp/",
-		fake.NewFakeBucket(clock, "bucketB", gcs.BucketType{}),
+		fake.NewFakeBucket(clock, "bucketB", gcs.BucketInfo{}),
 		false,
 	)
 
