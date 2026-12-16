@@ -41,8 +41,8 @@ func Test_DefaultCongestionThreshold(t *testing.T) {
 }
 
 func Test_DefaultFuseMaxRequestSizeKb(t *testing.T) {
-	assert.Equal(t, rapidMaxRequestSizeKb, BucketTypeZonal.DefaultFuseMaxRequestSizeKb())
-	assert.Equal(t, rapidMaxRequestSizeKb, BucketTypeRCU.DefaultFuseMaxRequestSizeKb())
+	assert.Equal(t, zonalMaxRequestSizeKb, BucketTypeZonal.DefaultFuseMaxRequestSizeKb())
+	assert.Equal(t, rcuMaxRequestSizeKb, BucketTypeRCU.DefaultFuseMaxRequestSizeKb())
 	assert.Equal(t, nonRapidMaxRequestSizeKb, BucketTypeFlat.DefaultFuseMaxRequestSizeKb())
 	assert.Equal(t, nonRapidMaxRequestSizeKb, BucketTypeHierarchical.DefaultFuseMaxRequestSizeKb())
 }

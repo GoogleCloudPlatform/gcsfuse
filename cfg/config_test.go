@@ -383,7 +383,7 @@ func TestApplyOptimizations(t *testing.T) {
 					"file-system.fuse-max-request-size-kb": 98765,
 					"machine-type":                         "a2-megagpu-16g",
 				},
-				input:           &OptimizationInput{BucketType: BucketTypeFlat},
+				input:           &OptimizationInput{BucketType: BucketTypeRCU},
 				expectOptimized: false,
 				expectedValue:   int64(98765),
 			},
@@ -396,6 +396,14 @@ func TestApplyOptimizations(t *testing.T) {
 				input:           nil,
 				expectOptimized: false,
 				expectedValue:   BucketTypeZonal.DefaultFuseMaxRequestSizeKb(),
+			},
+			{
+				name:            "bucket_type_rcu",
+				config:          Config{Profile: ""},
+				userSetFlags:    map[string]any{},
+				input:           &OptimizationInput{BucketType: BucketTypeRCU},
+				expectOptimized: true,
+				expectedValue:   BucketTypeRCU.DefaultFuseMaxRequestSizeKb(),
 			},
 			{
 				name:            "bucket_type_flat",

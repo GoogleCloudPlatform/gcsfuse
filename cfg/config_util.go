@@ -27,7 +27,8 @@ const (
 	rapidMaxBackground    = 192
 	zonalMaxReadAheadKb   = 16 * 1024 // 16 MiB
 	rcuMaxReadAheadKb     = 64 * 1024 // 64 MiB
-	rapidMaxRequestSizeKb = 1024      // 1 MiB
+	zonalMaxRequestSizeKb = 1024      // 1 MiB
+	rcuMaxRequestSizeKb   = 16 * 1024 // 16 MiB
 )
 
 // Non-rapid bucket defaults (flat, hierarchical)
@@ -40,10 +41,14 @@ const (
 var kernelPageSize int = os.Getpagesize()
 
 func (bt BucketType) DefaultFuseMaxRequestSizeKb() int {
-	if bt.IsRapid() {
-		return rapidMaxRequestSizeKb
+	switch bt {
+	case BucketTypeZonal:
+		return zonalMaxRequestSizeKb
+	case BucketTypeRCU:
+		return rcuMaxRequestSizeKb
+	default:
+		return nonRapidMaxRequestSizeKb
 	}
-	return nonRapidMaxRequestSizeKb
 }
 
 // MaxPagesForRequestSizeKb converts a request size in KiB to the number of kernel pages.

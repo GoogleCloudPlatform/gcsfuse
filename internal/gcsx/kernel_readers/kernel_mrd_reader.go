@@ -18,8 +18,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"sync/atomic"
 
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/buffer"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/gcsx"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/logger"
 	"github.com/googlecloudplatform/gcsfuse/v4/metrics"
@@ -76,12 +78,16 @@ func (kmr *KernelMRDReader) ReaderName() string {
 func (kmr *KernelMRDReader) CheckInvariants() {
 }
 
-// ReadAt reads data into the provided request buffer starting at the specified
-// offset. It retrieves an available MRD entry and uses it to download the
-// requested byte range.
+// ReadAt reads data into the provided request buffer (or into buffers allocated
+// lazily from req.BufferPool for vectored reads) starting at the specified offset.
+// It retrieves an available MRD entry and uses it to download the requested byte range.
 func (kmr *KernelMRDReader) ReadAt(ctx context.Context, req *gcsx.ReadRequest) (gcsx.ReadResponse, error) {
-	// If the destination buffer is empty, there's nothing to read.
-	if len(req.Buffer) == 0 {
+	// If the destination is empty, there's nothing to read.
+	if req.BufferPool == nil {
+		if len(req.Buffer) == 0 {
+			return gcsx.ReadResponse{}, nil
+		}
+	} else if req.GetReadSize(0) <= 0 {
 		return gcsx.ReadResponse{}, nil
 	}
 
@@ -97,16 +103,25 @@ func (kmr *KernelMRDReader) ReadAt(ctx context.Context, req *gcsx.ReadRequest) (
 
 	var bytesRead int
 	defer func() {
-		metrics.CaptureGCSReadMetrics(kmr.metrics, metrics.ReadTypeParallelAttr, int64(bytesRead))
-		kmr.metrics.GcsReadBytesCount(int64(bytesRead))
+		if kmr.metrics != nil {
+			metrics.CaptureGCSReadMetrics(kmr.metrics, metrics.ReadTypeParallelAttr, int64(bytesRead))
+			kmr.metrics.GcsReadBytesCount(int64(bytesRead))
+		}
 	}()
+
+	if req.BufferPool != nil {
+		var resp gcsx.ReadResponse
+		var err error
+		resp, bytesRead, err = kmr.readWithBufferPool(ctx, req)
+		return resp, err
+	}
 
 	var err error
 	bytesRead, err = kmr.mrdInstance.Read(ctx, req.Buffer, req.Offset, kmr.metrics)
 	if isShortRead(bytesRead, len(req.Buffer), err) {
 		logger.Tracef("Short read detected: read %d bytes out of %d requested. Retrying...", bytesRead, len(req.Buffer))
-		if err = kmr.mrdInstance.RecreateMRD(); err != nil {
-			logger.Warnf("Failed to recreate MRD for short read retry. Will retry with older MRD: %v", err)
+		if recreateErr := kmr.mrdInstance.RecreateMRD(); recreateErr != nil {
+			logger.Warnf("Failed to recreate MRD for short read retry. Will retry with older MRD: %v", recreateErr)
 		}
 		retryOffset := req.Offset + int64(bytesRead)
 		retryBuffer := req.Buffer[bytesRead:]
@@ -115,6 +130,35 @@ func (kmr *KernelMRDReader) ReadAt(ctx context.Context, req *gcsx.ReadRequest) (
 		bytesRead += bytesReadOnRetry
 	}
 	return gcsx.ReadResponse{Size: bytesRead}, err
+}
+
+func (kmr *KernelMRDReader) readWithBufferPool(ctx context.Context, req *gcsx.ReadRequest) (gcsx.ReadResponse, int, error) {
+	bytesToRead := req.GetReadSize(0)
+	vBuf := buffer.NewVectoredReadBuffer(req.BufferPool, bytesToRead)
+
+	bytesRead, err := kmr.mrdInstance.ReadInto(ctx, vBuf, req.Offset, bytesToRead, kmr.metrics)
+	if isShortRead(bytesRead, int(bytesToRead), err) {
+		logger.Tracef("Short read detected: read %d bytes out of %d requested. Retrying...", bytesRead, bytesToRead)
+		if recreateErr := kmr.mrdInstance.RecreateMRD(); recreateErr != nil {
+			logger.Warnf("Failed to recreate MRD for short read retry. Will retry with older MRD: %v", recreateErr)
+		}
+		retryOffset := req.Offset + int64(bytesRead)
+		retryLen := bytesToRead - int64(bytesRead)
+		var bytesReadOnRetry int
+		bytesReadOnRetry, err = kmr.mrdInstance.ReadInto(ctx, vBuf, retryOffset, retryLen, kmr.metrics)
+		bytesRead += bytesReadOnRetry
+	}
+
+	if (err == nil || errors.Is(err, io.EOF)) && bytesRead > 0 {
+		return gcsx.ReadResponse{
+			Size:     bytesRead,
+			Data:     vBuf.Buffers(),
+			Callback: func() { vBuf.Release() },
+		}, bytesRead, err
+	}
+
+	vBuf.Release()
+	return gcsx.ReadResponse{}, bytesRead, err
 }
 
 // Destroy cleans up the resources used by the reader, primarily by destroying

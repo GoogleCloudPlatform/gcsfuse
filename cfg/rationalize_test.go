@@ -1243,10 +1243,37 @@ func TestRationalizeWithBucketOptimization(t *testing.T) {
 			bucketType:   BucketTypeRCU,
 			userSetFlags: map[string]any{},
 			setupConfig: func(c *Config) {
-				c.FileSystem.FuseMaxRequestSizeKb = int64(BucketTypeRCU.DefaultFuseMaxRequestSizeKb())
+				c.FileSystem.FuseMaxRequestSizeKb = int64(BucketTypeZonal.DefaultFuseMaxRequestSizeKb())
 			},
 			expectedReadAheadKb: 65536, // 64 MiB
-			expectedRequestKb:   1024,  // 1 MiB
+			expectedRequestKb:   16384, // 16 MiB
+			expectedKernelRd:    true,
+		},
+		{
+			name:       "rcu_bucket_large_request_size",
+			bucketType: BucketTypeRCU,
+			userSetFlags: map[string]any{
+				"file-system.fuse-max-request-size-kb": 131072,
+			},
+			setupConfig: func(c *Config) {
+				c.FileSystem.FuseMaxRequestSizeKb = 131072
+			},
+			expectedReadAheadKb: 131072, // 128 MiB (auto-adjusted to match request size)
+			expectedRequestKb:   131072, // 128 MiB
+			expectedKernelRd:    true,
+		},
+		{
+			name:       "rcu_bucket_explicit_read_ahead",
+			bucketType: BucketTypeRCU,
+			userSetFlags: map[string]any{
+				"file-system.max-read-ahead-kb": 8192,
+			},
+			setupConfig: func(c *Config) {
+				c.FileSystem.MaxReadAheadKb = 8192
+				c.FileSystem.FuseMaxRequestSizeKb = int64(BucketTypeZonal.DefaultFuseMaxRequestSizeKb())
+			},
+			expectedReadAheadKb: 8192,  // Preserves explicit user value
+			expectedRequestKb:   16384, // 16 MiB (optimized for RCU)
 			expectedKernelRd:    true,
 		},
 		{
