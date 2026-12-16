@@ -425,14 +425,10 @@ func logGCSFuseMountInformation(mountInfo *mountInfo) {
 }
 
 // daemonArgs prepares the CLI arguments for the daemonized child process by
-// canonicalizing the mount point and appending "--foreground" after user flags
-// (or immediately before "--" if present) so it overrides any user-supplied
-// --foreground=false.
-func daemonArgs(origArgs []string, mountPoint string) []string {
+// appending "--foreground" after user flags (or immediately before "--" if
+// present) so it overrides any user-supplied --foreground=false.
+func daemonArgs(origArgs []string) []string {
 	args := slices.Clone(origArgs)
-	if len(args) > 0 {
-		args[len(args)-1] = mountPoint
-	}
 	if dashIdx := slices.Index(args, "--"); dashIdx != -1 {
 		return slices.Insert(args, dashIdx, "--foreground")
 	}
@@ -500,9 +496,9 @@ func Mount(mountInfo *mountInfo, bucketName, mountPoint string) (err error) {
 			return
 		}
 
-		// Set up arguments. Be sure to use foreground mode, and to send along the
-		// potentially-modified mount point.
-		args := daemonArgs(os.Args[1:], mountPoint)
+		// Set up arguments. Be sure to use foreground mode. Relative mount points
+		// are resolved in the child via GCSFUSE_PARENT_PROCESS_DIR and HOME.
+		args := daemonArgs(os.Args[1:])
 
 		env := forwardedEnvVars()
 

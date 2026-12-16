@@ -547,6 +547,10 @@ func (t *GcsfuseTest) ExplicitForegroundFalse() {
 			name: "foreground_false_with_dash_dash",
 			args: []string{"--foreground=false", "--", canned.FakeBucketName, t.dir},
 		},
+		{
+			name: "trailing_foreground_false_after_mount_point",
+			args: []string{canned.FakeBucketName, t.dir, "--foreground=false"},
+		},
 	}
 
 	for _, tc := range testCases {

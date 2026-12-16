@@ -25,6 +25,7 @@ import (
 
 	"github.com/googlecloudplatform/gcsfuse/v4/cfg"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/logger"
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/util"
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
@@ -3081,41 +3082,41 @@ func TestArgParsing_CliFlagsOverridesFlagOptimizations(t *testing.T) {
 
 func TestDaemonArgs(t *testing.T) {
 	testCases := []struct {
-		name       string
-		origArgs   []string
-		mountPoint string
-		expected   []string
+		name     string
+		origArgs []string
+		expected []string
 	}{
 		{
-			name:       "no_explicit_foreground_flag",
-			origArgs:   []string{"my-bucket", "./mnt"},
-			mountPoint: "/abs/mnt",
-			expected:   []string{"my-bucket", "/abs/mnt", "--foreground"},
+			name:     "no_explicit_foreground_flag",
+			origArgs: []string{"my-bucket", "./mnt"},
+			expected: []string{"my-bucket", "./mnt", "--foreground"},
 		},
 		{
-			name:       "explicit_foreground_false_overridden_by_trailing_foreground",
-			origArgs:   []string{"--foreground=false", "my-bucket", "./mnt"},
-			mountPoint: "/abs/mnt",
-			expected:   []string{"--foreground=false", "my-bucket", "/abs/mnt", "--foreground"},
+			name:     "explicit_foreground_false_overridden_by_trailing_foreground",
+			origArgs: []string{"--foreground=false", "my-bucket", "./mnt"},
+			expected: []string{"--foreground=false", "my-bucket", "./mnt", "--foreground"},
 		},
 		{
-			name:       "dash_dash_terminator_without_foreground_flag",
-			origArgs:   []string{"--", "my-bucket", "./mnt"},
-			mountPoint: "/abs/mnt",
-			expected:   []string{"--foreground", "--", "my-bucket", "/abs/mnt"},
+			name:     "dash_dash_terminator_without_foreground_flag",
+			origArgs: []string{"--", "my-bucket", "./mnt"},
+			expected: []string{"--foreground", "--", "my-bucket", "./mnt"},
 		},
 		{
-			name:       "dash_dash_terminator_with_foreground_false",
-			origArgs:   []string{"--foreground=false", "--", "my-bucket", "./mnt"},
-			mountPoint: "/abs/mnt",
-			expected:   []string{"--foreground=false", "--foreground", "--", "my-bucket", "/abs/mnt"},
+			name:     "dash_dash_terminator_with_foreground_false",
+			origArgs: []string{"--foreground=false", "--", "my-bucket", "./mnt"},
+			expected: []string{"--foreground=false", "--foreground", "--", "my-bucket", "./mnt"},
+		},
+		{
+			name:     "trailing_foreground_false_after_mount_point",
+			origArgs: []string{"my-bucket", "./mnt", "--foreground=false"},
+			expected: []string{"my-bucket", "./mnt", "--foreground=false", "--foreground"},
 		},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Act
-			got := daemonArgs(tc.origArgs, tc.mountPoint)
+			got := daemonArgs(tc.origArgs)
 
 			// Assert
 			assert.Equal(t, tc.expected, got)
@@ -3208,6 +3209,14 @@ func TestDaemonForegroundFlagBehavior(t *testing.T) {
 			expectedBucket:   "my-bucket",
 			expectedFuseOpts: []string{"ro", "allow_other"},
 		},
+		{
+			name:             "trailing_foreground_false_after_mount_point",
+			parentArgs:       []string{"gcsfuse", "my-bucket", "mnt", "--app-name=testapp", "--foreground=false"},
+			expectedParentFg: false,
+			expectedChildFg:  true,
+			expectedBucket:   "my-bucket",
+			expectedAppName:  "testapp",
+		},
 	}
 
 	for _, tc := range testCases {
@@ -3231,7 +3240,12 @@ func TestDaemonForegroundFlagBehavior(t *testing.T) {
 			assert.Equal(t, tc.expectedParentFg, parentInfo.config.Foreground)
 			assert.Equal(t, tc.expectedBucket, parentBucket)
 
-			childArgs := daemonArgs(tc.parentArgs[1:], parentMountPoint)
+			childArgs := daemonArgs(tc.parentArgs[1:])
+
+			// Simulate daemon child environment (GCSFUSE_PARENT_PROCESS_DIR set).
+			parentDir, err := os.Getwd()
+			require.NoError(t, err)
+			t.Setenv(util.GCSFUSE_PARENT_PROCESS_DIR, parentDir)
 
 			// Act: simulate daemon child parsing the generated args
 			var childInfo *mountInfo
