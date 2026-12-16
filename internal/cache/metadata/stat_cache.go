@@ -105,7 +105,7 @@ func NewSharedStatCache(maxSize uint64, metricHandle metrics.MetricHandle) *lru.
 	if metricHandle == nil {
 		return lru.NewCache(maxSize)
 	}
-	return lru.NewCache(maxSize, lru.WithSizeObserver(func(v lru.ValueType, delta int64) {
+	return lru.NewCache(maxSize, lru.WithSizeObserver(func(v lru.ValueType, delta int64, _ lru.ChangeKind) {
 		if e, ok := v.(entry); ok {
 			metricHandle.MetadataCacheSize(delta, e.status())
 		}
