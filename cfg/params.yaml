@@ -55,6 +55,7 @@ machine-type-groups:
     - "a4x-highgpu-4g-nolssd"
     - "a4x-maxgpu-4g-metal"
     - "a5x-highgpu-4g-metal"
+    - "a5x-highgpu-4g-metal-nolssd"
     - "ct5l-hightpu-8t"
     - "ct5lp-hightpu-8t"
     - "ct5p-hightpu-4t"
