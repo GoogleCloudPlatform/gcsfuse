@@ -48,6 +48,9 @@ type mountInfo struct {
 	// viperConfig is used to check if a flag was explicitly set by the user.
 	// This is used to determine if optimization rules should be applied.
 	viperConfig *viper.Viper
+	// argsAfterDash is the number of positional arguments appearing after a "--"
+	// flag terminator, or -1 if no "--" terminator was used.
+	argsAfterDash int
 }
 
 type mountFn func(mountInfo *mountInfo, bucketName, mountPoint string) error
@@ -153,6 +156,11 @@ of Cloud Storage FUSE, see https://cloud.google.com/storage/docs/gcs-fuse.`,
 			bucket, mountPoint, err := populateArgs(args[1:])
 			if err != nil {
 				return fmt.Errorf("error occurred while extracting the bucket and mountPoint: %w", err)
+			}
+			if dashIdx := cmd.ArgsLenAtDash(); dashIdx >= 0 {
+				mountInfo.argsAfterDash = len(args) - dashIdx
+			} else {
+				mountInfo.argsAfterDash = -1
 			}
 			return m(&mountInfo, bucket, mountPoint)
 		},
