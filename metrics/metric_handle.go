@@ -29,6 +29,14 @@ const (
 	EntryStatusPositiveAttr EntryStatus = "positive"
 )
 
+// EvictReason is a custom type for the evict_reason attribute.
+type EvictReason string
+
+const (
+	EvictReasonCapacityAttr     EvictReason = "capacity"
+	EvictReasonInvalidationAttr EvictReason = "invalidation"
+)
+
 // FsErrorCategory is a custom type for the fs_error_category attribute.
 type FsErrorCategory string
 
@@ -235,6 +243,9 @@ type MetricHandle interface {
 
 	// GcsRetryCount - The cumulative number of retry requests made to GCS.
 	GcsRetryCount(inc int64, retryErrorCategory RetryErrorCategory)
+
+	// MetadataCacheEvictBytesCount - The cumulative number of bytes removed from the metadata (stat) cache, by entry_status and evict_reason: capacity (evicted by the LRU to make room for new entries) or invalidation (expired, or erased because the object changed or was deleted). Overwriting an existing entry is not counted. Sizes are the same estimates that metadata_cache/size uses.
+	MetadataCacheEvictBytesCount(inc int64, entryStatus EntryStatus, evictReason EvictReason)
 
 	// MetadataCacheReadCount - Total number of read requests to the metadata cache. Use attributes to analyze hit/miss ratios, entry types, and specific lookup outcomes (e.g., expiration vs. total absence).
 	MetadataCacheReadCount(inc int64, cacheHit bool, entryStatus EntryStatus, lookupDetail LookupDetail)

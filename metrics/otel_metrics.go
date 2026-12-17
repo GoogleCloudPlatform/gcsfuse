@@ -571,6 +571,10 @@ var (
 	gcsRequestLatenciesGcsMethodUpdateObjectAttrSet                                                        = metric.WithAttributeSet(attribute.NewSet(attribute.String("gcs_method", "UpdateObject")))
 	gcsRetryCountRetryErrorCategoryOTHERERRORSAttrSet                                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("retry_error_category", "OTHER_ERRORS")))
 	gcsRetryCountRetryErrorCategorySTALLEDREADREQUESTAttrSet                                               = metric.WithAttributeSet(attribute.NewSet(attribute.String("retry_error_category", "STALLED_READ_REQUEST")))
+	metadataCacheEvictBytesCountEntryStatusNegativeEvictReasonCapacityAttrSet                              = metric.WithAttributeSet(attribute.NewSet(attribute.String("entry_status", "negative"), attribute.String("evict_reason", "capacity")))
+	metadataCacheEvictBytesCountEntryStatusNegativeEvictReasonInvalidationAttrSet                          = metric.WithAttributeSet(attribute.NewSet(attribute.String("entry_status", "negative"), attribute.String("evict_reason", "invalidation")))
+	metadataCacheEvictBytesCountEntryStatusPositiveEvictReasonCapacityAttrSet                              = metric.WithAttributeSet(attribute.NewSet(attribute.String("entry_status", "positive"), attribute.String("evict_reason", "capacity")))
+	metadataCacheEvictBytesCountEntryStatusPositiveEvictReasonInvalidationAttrSet                          = metric.WithAttributeSet(attribute.NewSet(attribute.String("entry_status", "positive"), attribute.String("evict_reason", "invalidation")))
 	metadataCacheReadCountCacheHitTrueEntryStatusLookupDetailFoundAttrSet                                  = metric.WithAttributeSet(attribute.NewSet(attribute.Bool("cache_hit", true), attribute.String("lookup_detail", "found")))
 	metadataCacheReadCountCacheHitTrueEntryStatusLookupDetailNotFoundAttrSet                               = metric.WithAttributeSet(attribute.NewSet(attribute.Bool("cache_hit", true), attribute.String("lookup_detail", "not_found")))
 	metadataCacheReadCountCacheHitTrueEntryStatusLookupDetailTtlExpiredAttrSet                             = metric.WithAttributeSet(attribute.NewSet(attribute.Bool("cache_hit", true), attribute.String("lookup_detail", "ttl_expired")))
@@ -1098,6 +1102,10 @@ type otelMetrics struct {
 	gcsRequestCountGcsMethodUpdateObjectAtomic                                                            *atomic.Int64
 	gcsRetryCountRetryErrorCategoryOTHERERRORSAtomic                                                      *atomic.Int64
 	gcsRetryCountRetryErrorCategorySTALLEDREADREQUESTAtomic                                               *atomic.Int64
+	metadataCacheEvictBytesCountEntryStatusNegativeEvictReasonCapacityAtomic                              *atomic.Int64
+	metadataCacheEvictBytesCountEntryStatusNegativeEvictReasonInvalidationAtomic                          *atomic.Int64
+	metadataCacheEvictBytesCountEntryStatusPositiveEvictReasonCapacityAtomic                              *atomic.Int64
+	metadataCacheEvictBytesCountEntryStatusPositiveEvictReasonInvalidationAtomic                          *atomic.Int64
 	metadataCacheReadCountCacheHitTrueEntryStatusLookupDetailFoundAtomic                                  *atomic.Int64
 	metadataCacheReadCountCacheHitTrueEntryStatusLookupDetailNotFoundAtomic                               *atomic.Int64
 	metadataCacheReadCountCacheHitTrueEntryStatusLookupDetailTtlExpiredAtomic                             *atomic.Int64
@@ -2552,6 +2560,39 @@ func (o *otelMetrics) GcsRetryCount(
 	}
 }
 
+func (o *otelMetrics) MetadataCacheEvictBytesCount(
+	inc int64, entryStatus EntryStatus, evictReason EvictReason) {
+	if inc < 0 {
+		logger.Errorf("Counter metric metadata_cache/evict_bytes_count received a negative increment: %d", inc)
+		return
+	}
+	switch entryStatus {
+	case EntryStatusNegativeAttr:
+		switch evictReason {
+		case EvictReasonCapacityAttr:
+			o.metadataCacheEvictBytesCountEntryStatusNegativeEvictReasonCapacityAtomic.Add(inc)
+		case EvictReasonInvalidationAttr:
+			o.metadataCacheEvictBytesCountEntryStatusNegativeEvictReasonInvalidationAtomic.Add(inc)
+		default:
+			updateUnrecognizedAttribute(string(evictReason))
+			return
+		}
+	case EntryStatusPositiveAttr:
+		switch evictReason {
+		case EvictReasonCapacityAttr:
+			o.metadataCacheEvictBytesCountEntryStatusPositiveEvictReasonCapacityAtomic.Add(inc)
+		case EvictReasonInvalidationAttr:
+			o.metadataCacheEvictBytesCountEntryStatusPositiveEvictReasonInvalidationAtomic.Add(inc)
+		default:
+			updateUnrecognizedAttribute(string(evictReason))
+			return
+		}
+	default:
+		updateUnrecognizedAttribute(string(entryStatus))
+		return
+	}
+}
+
 func (o *otelMetrics) MetadataCacheReadCount(
 	inc int64, cacheHit bool, entryStatus EntryStatus, lookupDetail LookupDetail) {
 	if inc < 0 {
@@ -3211,6 +3252,11 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 	var gcsRetryCountRetryErrorCategoryOTHERERRORSAtomic,
 		gcsRetryCountRetryErrorCategorySTALLEDREADREQUESTAtomic atomic.Int64
 
+	var metadataCacheEvictBytesCountEntryStatusNegativeEvictReasonCapacityAtomic,
+		metadataCacheEvictBytesCountEntryStatusNegativeEvictReasonInvalidationAtomic,
+		metadataCacheEvictBytesCountEntryStatusPositiveEvictReasonCapacityAtomic,
+		metadataCacheEvictBytesCountEntryStatusPositiveEvictReasonInvalidationAtomic atomic.Int64
+
 	var metadataCacheReadCountCacheHitTrueEntryStatusLookupDetailFoundAtomic,
 		metadataCacheReadCountCacheHitTrueEntryStatusLookupDetailNotFoundAtomic,
 		metadataCacheReadCountCacheHitTrueEntryStatusLookupDetailTtlExpiredAtomic,
@@ -3842,7 +3888,18 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 			return nil
 		}))
 
-	_, err17 := meter.Int64ObservableCounter("metadata_cache/read_count",
+	_, err17 := meter.Int64ObservableCounter("metadata_cache/evict_bytes_count",
+		metric.WithDescription("The cumulative number of bytes removed from the metadata (stat) cache, by entry_status and evict_reason: capacity (evicted by the LRU to make room for new entries) or invalidation (expired, or erased because the object changed or was deleted). Overwriting an existing entry is not counted. Sizes are the same estimates that metadata_cache/size uses."),
+		metric.WithUnit("By"),
+		metric.WithInt64Callback(func(_ context.Context, obsrv metric.Int64Observer) error {
+			conditionallyObserve(obsrv, &metadataCacheEvictBytesCountEntryStatusNegativeEvictReasonCapacityAtomic, metadataCacheEvictBytesCountEntryStatusNegativeEvictReasonCapacityAttrSet)
+			conditionallyObserve(obsrv, &metadataCacheEvictBytesCountEntryStatusNegativeEvictReasonInvalidationAtomic, metadataCacheEvictBytesCountEntryStatusNegativeEvictReasonInvalidationAttrSet)
+			conditionallyObserve(obsrv, &metadataCacheEvictBytesCountEntryStatusPositiveEvictReasonCapacityAtomic, metadataCacheEvictBytesCountEntryStatusPositiveEvictReasonCapacityAttrSet)
+			conditionallyObserve(obsrv, &metadataCacheEvictBytesCountEntryStatusPositiveEvictReasonInvalidationAtomic, metadataCacheEvictBytesCountEntryStatusPositiveEvictReasonInvalidationAttrSet)
+			return nil
+		}))
+
+	_, err18 := meter.Int64ObservableCounter("metadata_cache/read_count",
 		metric.WithDescription("Total number of read requests to the metadata cache. Use attributes to analyze hit/miss ratios, entry types, and specific lookup outcomes (e.g., expiration vs. total absence)."),
 		metric.WithUnit(""),
 		metric.WithInt64Callback(func(_ context.Context, obsrv metric.Int64Observer) error {
@@ -3867,7 +3924,7 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 			return nil
 		}))
 
-	_, err18 := meter.Int64ObservableUpDownCounter("metadata_cache/size",
+	_, err19 := meter.Int64ObservableUpDownCounter("metadata_cache/size",
 		metric.WithDescription("The total memory size (in bytes) of the entries in the metadata cache"),
 		metric.WithUnit("By"),
 		metric.WithInt64Callback(func(_ context.Context, obsrv metric.Int64Observer) error {
@@ -3876,12 +3933,12 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 			return nil
 		}))
 
-	readBlockSizes, err19 := meter.Int64Histogram("read/block_sizes",
+	readBlockSizes, err20 := meter.Int64Histogram("read/block_sizes",
 		metric.WithDescription("The cumulative distribution of read block sizes across different bucket boundaries"),
 		metric.WithUnit("By"),
 		metric.WithExplicitBucketBoundaries(0, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576, 2097152, 4194304, 8388608, 16777216, 33554432, 67108864, 134217728))
 
-	_, err20 := meter.Int64ObservableUpDownCounter("test/updown_counter",
+	_, err21 := meter.Int64ObservableUpDownCounter("test/updown_counter",
 		metric.WithDescription("Test metric for updown counters."),
 		metric.WithUnit(""),
 		metric.WithInt64Callback(func(_ context.Context, obsrv metric.Int64Observer) error {
@@ -3889,7 +3946,7 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 			return nil
 		}))
 
-	_, err21 := meter.Int64ObservableUpDownCounter("test/updown_counter_with_attrs",
+	_, err22 := meter.Int64ObservableUpDownCounter("test/updown_counter_with_attrs",
 		metric.WithDescription("Test metric for updown counters with attributes."),
 		metric.WithUnit(""),
 		metric.WithInt64Callback(func(_ context.Context, obsrv metric.Int64Observer) error {
@@ -3898,7 +3955,7 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 			return nil
 		}))
 
-	errs := []error{err0, err1, err2, err3, err4, err5, err6, err7, err8, err9, err10, err11, err12, err13, err14, err15, err16, err17, err18, err19, err20, err21}
+	errs := []error{err0, err1, err2, err3, err4, err5, err6, err7, err8, err9, err10, err11, err12, err13, err14, err15, err16, err17, err18, err19, err20, err21, err22}
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
@@ -4403,6 +4460,10 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 		gcsRequestLatencies:                                                                gcsRequestLatencies,
 		gcsRetryCountRetryErrorCategoryOTHERERRORSAtomic:                                   &gcsRetryCountRetryErrorCategoryOTHERERRORSAtomic,
 		gcsRetryCountRetryErrorCategorySTALLEDREADREQUESTAtomic:                            &gcsRetryCountRetryErrorCategorySTALLEDREADREQUESTAtomic,
+		metadataCacheEvictBytesCountEntryStatusNegativeEvictReasonCapacityAtomic:           &metadataCacheEvictBytesCountEntryStatusNegativeEvictReasonCapacityAtomic,
+		metadataCacheEvictBytesCountEntryStatusNegativeEvictReasonInvalidationAtomic:       &metadataCacheEvictBytesCountEntryStatusNegativeEvictReasonInvalidationAtomic,
+		metadataCacheEvictBytesCountEntryStatusPositiveEvictReasonCapacityAtomic:           &metadataCacheEvictBytesCountEntryStatusPositiveEvictReasonCapacityAtomic,
+		metadataCacheEvictBytesCountEntryStatusPositiveEvictReasonInvalidationAtomic:       &metadataCacheEvictBytesCountEntryStatusPositiveEvictReasonInvalidationAtomic,
 		metadataCacheReadCountCacheHitTrueEntryStatusLookupDetailFoundAtomic:               &metadataCacheReadCountCacheHitTrueEntryStatusLookupDetailFoundAtomic,
 		metadataCacheReadCountCacheHitTrueEntryStatusLookupDetailNotFoundAtomic:            &metadataCacheReadCountCacheHitTrueEntryStatusLookupDetailNotFoundAtomic,
 		metadataCacheReadCountCacheHitTrueEntryStatusLookupDetailTtlExpiredAtomic:          &metadataCacheReadCountCacheHitTrueEntryStatusLookupDetailTtlExpiredAtomic,

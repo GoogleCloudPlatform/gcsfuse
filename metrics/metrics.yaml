@@ -268,6 +268,22 @@
     - "OTHER_ERRORS"
     - "STALLED_READ_REQUEST"
 
+- metric-name: "metadata_cache/evict_bytes_count"
+  description: "The cumulative number of bytes removed from the metadata (stat) cache, by entry_status and evict_reason: capacity (evicted by the LRU to make room for new entries) or invalidation (expired, or erased because the object changed or was deleted). Overwriting an existing entry is not counted. Sizes are the same estimates that metadata_cache/size uses."
+  unit: "By"
+  type: "int_counter"
+  attributes:
+  - attribute-name: entry_status
+    attribute-type: string
+    values:
+    - positive
+    - negative
+  - attribute-name: evict_reason
+    attribute-type: string
+    values:
+    - capacity
+    - invalidation
+
 - metric-name: "metadata_cache/read_count"
   description: "Total number of read requests to the metadata cache. Use attributes to analyze hit/miss ratios, entry types, and specific lookup outcomes (e.g., expiration vs. total absence)."
   type: "int_counter"
