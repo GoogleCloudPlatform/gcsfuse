@@ -38,6 +38,17 @@
   - 500000000
 
 
+- metric-name: "file_cache/evict_bytes_count"
+  description: "The cumulative number of bytes removed from the file cache, by evict_reason: capacity (evicted by the LRU to make room for new entries) or invalidation (removed because the object changed or was deleted, or its cache entry was invalidated). Overwriting an existing entry is not counted."
+  unit: "By"
+  type: "int_counter"
+  attributes:
+  - attribute-name: evict_reason
+    attribute-type: string
+    values:
+    - capacity
+    - invalidation
+
 - metric-name: "file_cache/read_bytes_count"
   description: "The cumulative number of bytes read from file cache along with read type - Sequential/Random"
   unit: "By"
