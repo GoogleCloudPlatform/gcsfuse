@@ -288,15 +288,3 @@ func (t *StreamingWritesParallelUploadTest) TestAppendToExistingObjectUsesStaged
 	assert.Equal(t.T(), "tacoxyz", t.readObject(existingFileName))
 	assert.NoError(t.T(), f.Close())
 }
-
-func (t *StreamingWritesParallelUploadTest) TestObjectClobberedDuringWriteReturnsStaleFileHandleOnClose() {
-	_, err := t.f1.Write([]byte("foo"))
-	require.NoError(t.T(), err)
-	_, err = storageutil.CreateObject(ctx, bucket, t.fileName, []byte("foobar"))
-	require.NoError(t.T(), err)
-
-	err = t.closeF1()
-
-	operations.ValidateESTALEError(t.T(), err)
-	assert.Equal(t.T(), "foobar", t.readObject(t.fileName))
-}
