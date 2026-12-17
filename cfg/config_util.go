@@ -26,7 +26,7 @@ import (
 const (
 	rapidMaxBackground    = 192
 	zonalMaxReadAheadKb   = 16 * 1024 // 16 MiB
-	rcuMaxReadAheadKb     = 64 * 1024 // 64 MiB
+	rcuMaxReadAheadKb     = 16 * 1024 // 16 MiB
 	rapidMaxRequestSizeKb = 1024      // 1 MiB
 )
 
