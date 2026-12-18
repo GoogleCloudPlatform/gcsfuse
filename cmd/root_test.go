@@ -564,6 +564,57 @@ func TestArgsParsing_WriteConfigFlags(t *testing.T) {
 	}
 }
 
+func TestArgsParsing_WriteGlobalMemLimitMB(t *testing.T) {
+	tests := []struct {
+		name      string
+		args      []string
+		expected  int64
+		expectErr bool
+	}{
+		{
+			name:     "default",
+			args:     []string{"gcsfuse", "abc", "pqr"},
+			expected: -1,
+		},
+		{
+			name:     "positive",
+			args:     []string{"gcsfuse", "--write-global-mem-limit-mb=1024", "abc", "pqr"},
+			expected: 1024,
+		},
+		{
+			name:     "zero",
+			args:     []string{"gcsfuse", "--write-global-mem-limit-mb=0", "abc", "pqr"},
+			expected: 0,
+		},
+		{
+			name:      "invalid_negative",
+			args:      []string{"gcsfuse", "--write-global-mem-limit-mb=-2", "abc", "pqr"},
+			expectErr: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var wc cfg.WriteConfig
+			cmd, err := newRootCmd(func(mountInfo *mountInfo, _, _ string) error {
+				wc = mountInfo.config.Write
+				return nil
+			})
+			require.NoError(t, err)
+			cmd.SetArgs(convertToPosixArgs(tc.args, cmd))
+
+			err = cmd.Execute()
+
+			if tc.expectErr {
+				assert.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.expected, wc.GlobalMemLimitMb)
+		})
+	}
+}
+
 func TestArgsParsing_ReadConfigFlags(t *testing.T) {
 	tests := []struct {
 		name                             string

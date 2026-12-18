@@ -12,6 +12,7 @@ write:
   create-empty-file: true
   enable-streaming-writes: true
   global-max-blocks: 20
+  global-mem-limit-mb: 1024
   block-size-mb: 10
   max-blocks-per-file: 2
   enable-rapid-appends: false

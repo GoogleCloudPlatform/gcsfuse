@@ -810,6 +810,12 @@ func Test_isValidWriteStreamingConfig_ErrorScenarios(t *testing.T) {
 			RapidWrite:            RapidWriteStrategyExperimentalParallelUploads,
 			MaxBlocksPerFile:      4,
 		}},
+		{"negative_global_mem_limit_mb", WriteConfig{
+			GlobalMemLimitMb: -2,
+		}},
+		{"overflow_global_mem_limit_mb", WriteConfig{
+			GlobalMemLimitMb: util.MaxMiBsInInt64 + 1,
+		}},
 	}
 
 	for _, tc := range testCases {
@@ -1042,6 +1048,15 @@ func Test_isValidWriteStreamingConfig_SuccessScenarios(t *testing.T) {
 			EnableStreamingWrites: true,
 			GlobalMaxBlocks:       20,
 			MaxBlocksPerFile:      1,
+		}},
+		{"unlimited_global_mem_limit_mb", WriteConfig{
+			GlobalMemLimitMb: -1,
+		}},
+		{"zero_global_mem_limit_mb", WriteConfig{
+			GlobalMemLimitMb: 0,
+		}},
+		{"max_global_mem_limit_mb", WriteConfig{
+			GlobalMemLimitMb: util.MaxMiBsInInt64,
 		}},
 	}
 

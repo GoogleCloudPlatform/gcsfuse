@@ -226,6 +226,9 @@ func isValidMetadataCache(v *viper.Viper, c *MetadataCacheConfig) error {
 }
 
 func isValidWriteStreamingConfig(wc *WriteConfig) error {
+	if wc.GlobalMemLimitMb < -1 || wc.GlobalMemLimitMb > util.MaxMiBsInInt64 {
+		return fmt.Errorf("invalid value of write-global-mem-limit-mb: %d; must be between 0 and %d or -1 (for unlimited)", wc.GlobalMemLimitMb, util.MaxMiBsInInt64)
+	}
 	if !wc.EnableStreamingWrites && wc.RapidWrite != RapidWriteStrategyExperimentalParallelUploads {
 		return nil
 	}
