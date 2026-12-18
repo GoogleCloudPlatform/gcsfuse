@@ -38,6 +38,8 @@ const (
 	// invalidQuotaProject as its user project.
 	invalidUserProjectError = "User project specified in the request is invalid"
 	keyFileFlagPrefix       = "--key-file="
+
+	clientProtocolFlagPrefix = "--client-protocol="
 )
 
 ////////////////////////////////////////////////////////////////////////
@@ -96,6 +98,17 @@ func withKeyFile(flags []string, keyFile string) []string {
 		}
 	}
 	return append(result, keyFileFlagPrefix+keyFile)
+}
+
+// clientProtocol returns the client protocol that flags select. It names the
+// subtest of a flag set.
+func clientProtocol(flags []string) string {
+	for _, flag := range flags {
+		if strings.HasPrefix(flag, clientProtocolFlagPrefix) {
+			return strings.TrimPrefix(flag, clientProtocolFlagPrefix)
+		}
+	}
+	return "default"
 }
 
 // mountAndReadLog tries to mount the test bucket with the given flags. It
@@ -158,7 +171,9 @@ func TestOperationsWithQuotaProject(t *testing.T) {
 	skipUnlessQuotaProjectRun(t)
 
 	for _, flags := range flagSetsForTest(t) {
-		runOperationsWithQuotaProject(t, flags, setup.BillingProject())
+		t.Run(clientProtocol(flags), func(t *testing.T) {
+			runOperationsWithQuotaProject(t, flags, setup.BillingProject())
+		})
 	}
 }
 
@@ -169,34 +184,39 @@ func TestMountFailsWithInvalidQuotaProject(t *testing.T) {
 	skipUnlessQuotaProjectRun(t)
 
 	for _, flags := range flagSetsForTest(t) {
-		t.Run("InKeyFile", func(t *testing.T) {
-			t.Setenv(quotaProjectEnvVar, "")
-			keyFile := keyFileWithQuotaProject(t, invalidQuotaProject)
+		t.Run(clientProtocol(flags), func(t *testing.T) {
+			t.Run("InKeyFile", func(t *testing.T) {
+				t.Setenv(quotaProjectEnvVar, "")
+				keyFile := keyFileWithQuotaProject(t, invalidQuotaProject)
 
-			gcsfuseLog, err := mountAndReadLog(t, withKeyFile(flags, keyFile))
+				gcsfuseLog, err := mountAndReadLog(t, withKeyFile(flags, keyFile))
 
-			require.Error(t, err, "The mount succeeded with a quota project that does not exist.")
-			assert.Contains(t, gcsfuseLog, invalidUserProjectError)
-		})
+				require.Error(t, err, "The mount succeeded with a quota project that does not exist.")
+				assert.Contains(t, gcsfuseLog, invalidUserProjectError)
+			})
 
-		t.Run("InEnvironment", func(t *testing.T) {
-			t.Setenv(quotaProjectEnvVar, invalidQuotaProject)
+			t.Run("InEnvironment", func(t *testing.T) {
+				t.Setenv(quotaProjectEnvVar, invalidQuotaProject)
 
-			gcsfuseLog, err := mountAndReadLog(t, flags)
+				gcsfuseLog, err := mountAndReadLog(t, flags)
 
-			require.Error(t, err, "The mount succeeded with a quota project that does not exist.")
-			assert.Contains(t, gcsfuseLog, invalidUserProjectError)
+				require.Error(t, err, "The mount succeeded with a quota project that does not exist.")
+				assert.Contains(t, gcsfuseLog, invalidUserProjectError)
+			})
 		})
 	}
 }
 
 // TestBillingProjectOverridesQuotaProject checks that --billing-project takes
 // precedence over the quota project of the credentials. The quota project does
-// not exist, so the suite only passes if GCS bills the billing project instead.
+// not exist, so the suite only passes if GCSFuse sends the billing project
+// instead of it.
 func TestBillingProjectOverridesQuotaProject(t *testing.T) {
 	skipUnlessQuotaProjectRun(t)
 
 	for _, flags := range flagSetsForTest(t) {
-		runOperationsWithQuotaProject(t, flags, invalidQuotaProject)
+		t.Run(clientProtocol(flags), func(t *testing.T) {
+			runOperationsWithQuotaProject(t, flags, invalidQuotaProject)
+		})
 	}
 }
