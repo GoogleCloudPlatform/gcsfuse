@@ -1614,7 +1614,7 @@ params:
     type: "int"
     usage: >-
       Specifies the maximum number of blocks to be used by a single file for
-      streaming writes. The value should be >= 1 or -1 (for infinite blocks).
+      streaming writes. The value should be >= 1 or -1 (for a CPU-based limit).
     default: 1
     hide-flag: true
     optimizations:
@@ -1622,7 +1622,7 @@ params:
         # TODO(b/584557180): 4 is a placeholder value; update once experiments complete and the optimal value is determined.
         - bucket-type: "rcu"
           conditions:
-            write.experimental-enable-parallel-upload: true
+            write.rapid-write: "experimental-parallel-uploads"
           value: 4
 
   - config-path: "write.rapid-write"

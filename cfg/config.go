@@ -250,7 +250,7 @@ var AllFlagOptimizationRules = map[string]shared.OptimizationRules{"gcs-connecti
 				"rcu",
 			},
 			Conditions: map[string]any{
-				"write.experimental-enable-parallel-upload": true,
+				"write.rapid-write": "experimental-parallel-uploads",
 			},
 			Value: int64(4),
 		},
@@ -1616,7 +1616,7 @@ func BuildFlagSet(flagSet *pflag.FlagSet) error {
 
 	flagSet.IntP("write-global-max-blocks", "", 4, "Specifies the maximum number of blocks available for streaming writes across all files. The value should be >= 0 or -1 (for infinite blocks). A value of 0 disables streaming writes.")
 
-	flagSet.IntP("write-max-blocks-per-file", "", 1, "Specifies the maximum number of blocks to be used by a single file for streaming writes. The value should be >= 1 or -1 (for infinite blocks).")
+	flagSet.IntP("write-max-blocks-per-file", "", 1, "Specifies the maximum number of blocks to be used by a single file for streaming writes. The value should be >= 1 or -1 (for a CPU-based limit).")
 
 	if err := flagSet.MarkHidden("write-max-blocks-per-file"); err != nil {
 		return err

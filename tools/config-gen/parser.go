@@ -270,8 +270,8 @@ func validateParam(param Param, paramsByConfigPath map[string]Param) error {
 						if !ok {
 							return fmt.Errorf("unknown condition config-path %q in optimization for flag %s", k, param.FlagName)
 						}
-						if targetParam.Optimizations != nil {
-							return fmt.Errorf("condition config-path %q in optimization for flag %s cannot reference a parameter that has optimizations", k, param.FlagName)
+						if targetParam.Optimizations != nil && len(targetParam.Optimizations.BucketTypeOptimization) > 0 {
+							return fmt.Errorf("condition config-path %q in optimization for flag %s cannot reference a parameter that has bucket-type optimizations", k, param.FlagName)
 						}
 						fmt.Fprintf(&b, ";%s=%v", k, bto.Conditions[k])
 					}
