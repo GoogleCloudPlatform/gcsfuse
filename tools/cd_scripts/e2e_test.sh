@@ -242,9 +242,16 @@ HOMEDIR="/home/${USERNAME}"
 create_user "$USERNAME" "$HOMEDIR" "$DETAILS_FILE"
 grant_sudo  "$USERNAME" "$HOMEDIR"
 
+VM_PROJECT_ID=$(get_metadata project/project-id)
+VM_ZONE=$(basename "$(get_metadata instance/zone)")
+VM_REGION="${VM_ZONE%-*}"
+if [[ -z "$VM_PROJECT_ID" || -z "$VM_ZONE" || "$VM_ZONE" != *-* || -z "$VM_REGION" ]]; then
+  echo "Error: Failed to determine VM project/zone from GCE metadata (project=${VM_PROJECT_ID}, zone=${VM_ZONE})." >&2
+  exit 1
+fi
 
 # Run the following as starterscriptuser
-sudo -u starterscriptuser bash -c '
+sudo -u starterscriptuser env VM_PROJECT_ID="$VM_PROJECT_ID" VM_REGION="$VM_REGION" bash -c '
 # Exit immediately if a command exits with a non-zero status.
 set -e
 # Print commands and their arguments as they are executed.
@@ -264,7 +271,7 @@ function cleanup_created_buckets() {
       echo "Cleaning up ${#uris[@]} remaining temporary test bucket(s)..."
       gcloud storage rm -r "${uris[@]}" --no-user-output-enabled --verbosity=error || true
     fi
-    rm -f "$CREATED_BUCKETS_FILE" "${BUCKET_LOCK_FILE:-}"
+    rm -f "$CREATED_BUCKETS_FILE"
 }
 
 function cleanup() {
@@ -326,18 +333,10 @@ VM_INSTANCE_NAME=$(sed -n 3p ~/details.txt)
 # are set; earlier failures are reported by upload_missing_logs in the root part of this script.
 trap cleanup EXIT
 
-# Derive VM project, region, and a short GCS-valid per-run bucket prefix (24 chars so adding
-# "-zonal-parallel" stays well within the GCS 63-char limit and never contains "hns"/"zonal"
-# substrings used by gather_test_logs()).
+# Derive a short GCS-valid per-run bucket prefix (24 chars so adding "-zonal-parallel"
+# stays well within the GCS 63-char limit and never contains "hns"/"zonal" substrings
+# used by gather_test_logs()).
 CREATED_BUCKETS_FILE=$(mktemp)
-BUCKET_LOCK_FILE=$(mktemp)
-VM_PROJECT_ID=$(curl -sSf --retry 5 -H "Metadata-Flavor: Google" http://metadata.google.internal/computeMetadata/v1/project/project-id || true)
-VM_ZONE=$(basename "$(curl -sSf --retry 5 -H "Metadata-Flavor: Google" http://metadata.google.internal/computeMetadata/v1/instance/zone || true)")
-VM_REGION="${VM_ZONE%-*}"
-if [[ -z "$VM_PROJECT_ID" || -z "$VM_ZONE" || "$VM_ZONE" != *-* || -z "$VM_REGION" ]]; then
-  echo "Error: Failed to determine VM project/zone from GCE metadata (project=${VM_PROJECT_ID}, zone=${VM_ZONE})." | tee -a "$LOG_FILE" >&2
-  exit 1
-fi
 RUN_UID=$(tr -d "-" < /proc/sys/kernel/random/uuid | cut -c1-12)
 BUCKET_PREFIX="gcsfuse-e2e-${RUN_UID}"
 
@@ -616,43 +615,14 @@ function create_test_bucket() {
     return 1
   fi
 
-  local attempt=1
-  local max_attempts=7
   local err_log="/tmp/bucket_setup_${bkt}.log"
-  while [[ $attempt -le $max_attempts ]]; do
-    local status=0
-    (
-      flock 200
-      "${cmd[@]}" >"$err_log" 2>&1 || exit $?
-      echo "$bkt" >> "$CREATED_BUCKETS_FILE"
-      # Space out bucket creations to stay under GCS project-wide bucket creation rate limits.
-      sleep 2
-    ) 200>"$BUCKET_LOCK_FILE" || status=$?
-    if [[ $status -eq 0 ]]; then
-      rm -f "$err_log"
-      return 0
-    fi
-    if grep -qi "you already own it" "$err_log"; then
-      (
-        flock 200
-        echo "$bkt" >> "$CREATED_BUCKETS_FILE"
-      ) 200>"$BUCKET_LOCK_FILE"
-      rm -f "$err_log"
-      return 0
-    fi
-    echo "Attempt ${attempt}/${max_attempts} to create bucket gs://${bkt} failed (exit ${status}):" >&2
-    cat "$err_log" >&2
-    if [[ $attempt -lt $max_attempts ]]; then
-      # Capped exponential backoff + jitter (~140-195s window across 7 attempts) for concurrent 429 bursts.
-      local backoff=$(( 1 << attempt ))
-      if [[ $backoff -gt 64 ]]; then
-        backoff=64
-      fi
-      sleep $(( backoff + RANDOM % 10 ))
-    fi
-    attempt=$((attempt + 1))
-  done
-  echo "Failed to create temporary ${testcase} bucket gs://${bkt} after ${max_attempts} attempts." >> "$err_log"
+  if "${cmd[@]}" >"$err_log" 2>&1; then
+    echo "$bkt" >> "$CREATED_BUCKETS_FILE"
+    rm -f "$err_log"
+    return 0
+  fi
+  cat "$err_log" >&2
+  echo "Failed to create temporary ${testcase} bucket gs://${bkt}." >> "$err_log"
   echo "$err_log" >> "$TEST_LOGS_FILE"
   return 1
 }
