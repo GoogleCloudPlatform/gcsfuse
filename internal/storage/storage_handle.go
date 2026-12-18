@@ -18,11 +18,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"net/http"
 	"os"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"cloud.google.com/go/storage"
@@ -36,6 +38,7 @@ import (
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/logger"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/gcs"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/storageutil"
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/util"
 	"go.opentelemetry.io/otel"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"golang.org/x/oauth2"
@@ -107,6 +110,19 @@ type storageClient struct {
 	rawStorageControlClient *control.StorageControlClient
 	// storageControlClient is with retry for GetStorageLayout and with handling for billing project.
 	storageControlClient StorageControlClient
+	// parallelUploadByteBudget is the mount-wide byte budget shared across all
+	// per-writer MmapBufferPool instances for gRPC parallel uploads.
+	parallelUploadByteBudget *atomic.Int64
+}
+
+func newParallelUploadByteBudget(wc *cfg.WriteConfig) *atomic.Int64 {
+	budget := new(atomic.Int64)
+	if wc == nil || wc.GlobalMemLimitMb == -1 {
+		budget.Store(math.MaxInt64)
+	} else {
+		budget.Store(wc.GlobalMemLimitMb * util.MiB)
+	}
+	return budget
 }
 
 // Return clientOpts for both gRPC client and control client.
@@ -527,9 +543,10 @@ func NewStorageHandle(ctx context.Context, clientConfig storageutil.StorageClien
 	}
 
 	sh = &storageClient{
-		rawStorageControlClient: rawStorageControlClient,
-		storageControlClient:    controlClient,
-		clientConfig:            clientConfig,
+		rawStorageControlClient:  rawStorageControlClient,
+		storageControlClient:     controlClient,
+		clientConfig:             clientConfig,
+		parallelUploadByteBudget: newParallelUploadByteBudget(clientConfig.WriteConfig),
 	}
 	return
 }
@@ -651,6 +668,7 @@ func (sh *storageClient) BucketHandle(ctx context.Context, bucketName string, bi
 		bucketType:               bucketType,
 		billingProject:           billingProject,
 		writeConfig:              sh.clientConfig.WriteConfig,
+		parallelUploadByteBudget: sh.parallelUploadByteBudget,
 		disableGrpcReadChecksums: disableGrpcReadChecksums,
 	}
 
