@@ -500,7 +500,7 @@ func TestRationalize_WriteConfig(t *testing.T) {
 				},
 			},
 			expectedCreateEmptyFile:  false,
-			expectedMaxBlocksPerFile: int64(min(4+runtime.NumCPU()/2, 16)),
+			expectedMaxBlocksPerFile: int64(max(1, runtime.NumCPU()/2)),
 			expectedBlockSizeMB:      10,
 		},
 		{

@@ -105,10 +105,9 @@ func resolveStreamingWriteConfig(w *WriteConfig) {
 	}
 
 	if w.MaxBlocksPerFile == -1 {
-		// Cap unlimited per-file blocks using a CPU-based heuristic (matching the
-		// Go Storage SDK's default parallel upload concurrency) to avoid
+		// Limit per-file blocks to half the available CPUs (at least 1) to avoid
 		// allocating oversized channels or spawning excessive upload goroutines.
-		w.MaxBlocksPerFile = int64(min(4+runtime.NumCPU()/2, 16))
+		w.MaxBlocksPerFile = int64(max(1, runtime.NumCPU()/2))
 	}
 }
 
