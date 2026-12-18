@@ -21,7 +21,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"cloud.google.com/go/auth"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"google.golang.org/api/option"
 )
 
@@ -112,4 +114,45 @@ func Test_GetClientAuthOptionsAndTokenSource_FallbackToKeyFileError(t *testing.T
 	assert.Error(t, err)
 	assert.Nil(t, tokenSrc)
 	assert.Empty(t, clientOpts)
+}
+
+func Test_newClientCredentials_KeepsQuotaProjectOfDetectedCredentials(t *testing.T) {
+	detected := auth.NewCredentials(&auth.CredentialsOptions{
+		QuotaProjectIDProvider: auth.CredentialsPropertyFunc(func(context.Context) (string, error) { return "quota-project", nil }),
+	})
+
+	creds := newClientCredentials(detected, &mockTokenProvider{}, "googleapis.com")
+
+	quotaProject, err := creds.QuotaProjectID(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, "quota-project", quotaProject)
+}
+
+func Test_newClientCredentials_NoQuotaProjectInDetectedCredentials(t *testing.T) {
+	// The auth library falls back to this variable when the credentials carry no quota project.
+	t.Setenv("GOOGLE_CLOUD_QUOTA_PROJECT", "")
+	detected := auth.NewCredentials(&auth.CredentialsOptions{})
+
+	creds := newClientCredentials(detected, &mockTokenProvider{}, "googleapis.com")
+
+	quotaProject, err := creds.QuotaProjectID(context.Background())
+	require.NoError(t, err)
+	assert.Empty(t, quotaProject)
+}
+
+func Test_newClientCredentials_UsesGivenTokenProviderAndUniverseDomain(t *testing.T) {
+	detected := auth.NewCredentials(&auth.CredentialsOptions{
+		TokenProvider:          &mockTokenProvider{tokens: []*auth.Token{{Value: "detected-token"}}},
+		UniverseDomainProvider: auth.CredentialsPropertyFunc(func(context.Context) (string, error) { return "detected.example.com", nil }),
+	})
+	tokenProvider := &mockTokenProvider{tokens: []*auth.Token{{Value: "client-token"}}}
+
+	creds := newClientCredentials(detected, tokenProvider, "client.example.com")
+
+	token, err := creds.Token(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, "client-token", token.Value)
+	universeDomain, err := creds.UniverseDomain(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, "client.example.com", universeDomain)
 }

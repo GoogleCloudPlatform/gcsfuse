@@ -624,6 +624,29 @@ func (t *AllApiRetryWrapperTest) TestRenameFolder_RetryableErrorThenSuccess() {
 	t.mockRawClient.AssertExpectations(t.T())
 }
 
+func (t *AllApiRetryWrapperTest) TestRenameFolder_SendsEmptyUserProjectOnEveryAttempt() {
+	// Arrange
+	client := t.newHelperRetryWrapper(t.mockRawClient, time.Second, time.Microsecond, 10*time.Microsecond, 2, true)
+	req := &controlpb.RenameFolderRequest{Name: "some/folder", DestinationFolderId: "new/folder"}
+	expectedOp := &control.RenameFolderOperation{}
+	retryableErr := status.Error(codes.Unavailable, "try again")
+	hasOnlyEmptyUserProject := mock.MatchedBy(func(ctx context.Context) bool {
+		values := userProjectValues(ctx)
+		return len(values) == 1 && values[0] == ""
+	})
+	// First call fails, second succeeds. Both must carry the empty user project.
+	t.mockRawClient.On("RenameFolder", hasOnlyEmptyUserProject, req, mock.Anything).Return(nil, retryableErr).Once()
+	t.mockRawClient.On("RenameFolder", hasOnlyEmptyUserProject, req, mock.Anything).Return(expectedOp, nil).Once()
+
+	// Act
+	op, err := client.RenameFolder(t.ctx, req)
+
+	// Assert
+	assert.NoError(t.T(), err)
+	assert.Equal(t.T(), expectedOp, op)
+	t.mockRawClient.AssertExpectations(t.T())
+}
+
 func (t *AllApiRetryWrapperTest) TestRenameFolder_NonRetryableError() {
 	// Arrange
 	client := t.newHelperRetryWrapper(t.stallingClient, 100*time.Microsecond, time.Microsecond, 10*time.Microsecond, 2, true)
@@ -837,25 +860,63 @@ func (testSuite *StorageLayoutRetryWrapperTest) TestWithBillingProject_InjectsHe
 	mockClient.AssertExpectations(testSuite.T())
 }
 
-func (testSuite *StorageLayoutRetryWrapperTest) TestWithBillingProject_RenameFolder_NoHeader() {
+func (testSuite *StorageLayoutRetryWrapperTest) TestWithBillingProject_RenameFolder_SendsEmptyUserProject() {
 	mockClient := new(MockStorageControlClient)
 	clientConfig := storageutil.GetDefaultStorageClientConfig(keyFile)
 	scc := NewStorageControlClient(mockClient, &clientConfig, WithBillingProject("my-project"))
 	req := &controlpb.RenameFolderRequest{Name: "buckets/my-bucket/folders/f1", DestinationFolderId: "f2"}
-	// Verify that when RenameFolder is called, the context does not have outgoing metadata "x-goog-user-project"
+	// Verify that when RenameFolder is called, the billing project is not sent and the only
+	// "x-goog-user-project" value in the outgoing metadata is the empty one.
 	mockClient.On("RenameFolder", mock.MatchedBy(func(ctx context.Context) bool {
-		md, ok := metadata.FromOutgoingContext(ctx)
-		if !ok {
-			return true // No metadata is correct
-		}
-		values := md.Get("x-goog-user-project")
-		return len(values) == 0
+		values := userProjectValues(ctx)
+		return len(values) == 1 && values[0] == ""
 	}), req, mock.Anything).Return(&control.RenameFolderOperation{}, nil).Once()
 
 	_, err := scc.RenameFolder(context.Background(), req)
 
 	assert.NoError(testSuite.T(), err)
 	mockClient.AssertExpectations(testSuite.T())
+}
+
+func (testSuite *StorageLayoutRetryWrapperTest) TestRenameFolder_SendsEmptyUserProject() {
+	mockClient := new(MockStorageControlClient)
+	clientConfig := storageutil.GetDefaultStorageClientConfig(keyFile)
+	scc := NewStorageControlClient(mockClient, &clientConfig)
+	req := &controlpb.RenameFolderRequest{Name: "buckets/my-bucket/folders/f1", DestinationFolderId: "f2"}
+	// Verify that RenameFolder carries an explicitly empty "x-goog-user-project" value, which
+	// overrides the quota project that the auth library adds from the credentials.
+	mockClient.On("RenameFolder", mock.MatchedBy(func(ctx context.Context) bool {
+		values := userProjectValues(ctx)
+		return len(values) == 1 && values[0] == ""
+	}), req, mock.Anything).Return(&control.RenameFolderOperation{}, nil).Once()
+
+	_, err := scc.RenameFolder(context.Background(), req)
+
+	assert.NoError(testSuite.T(), err)
+	mockClient.AssertExpectations(testSuite.T())
+}
+
+func (testSuite *StorageLayoutRetryWrapperTest) TestCreateFolder_DoesNotSendUserProject() {
+	mockClient := new(MockStorageControlClient)
+	clientConfig := storageutil.GetDefaultStorageClientConfig(keyFile)
+	scc := NewStorageControlClient(mockClient, &clientConfig)
+	req := &controlpb.CreateFolderRequest{Parent: "buckets/my-bucket", FolderId: "f1"}
+	// Verify that the empty "x-goog-user-project" override is limited to RenameFolder.
+	mockClient.On("CreateFolder", mock.MatchedBy(func(ctx context.Context) bool {
+		return len(userProjectValues(ctx)) == 0
+	}), req, mock.Anything).Return(&controlpb.Folder{}, nil).Once()
+
+	_, err := scc.CreateFolder(context.Background(), req)
+
+	assert.NoError(testSuite.T(), err)
+	mockClient.AssertExpectations(testSuite.T())
+}
+
+// userProjectValues returns the "x-goog-user-project" values in the outgoing
+// metadata of ctx.
+func userProjectValues(ctx context.Context) []string {
+	md, _ := metadata.FromOutgoingContext(ctx)
+	return md.Get(userProjectHeader)
 }
 
 func (testSuite *StorageLayoutRetryWrapperTest) TestNewStorageControlClient_NilRawClient() {

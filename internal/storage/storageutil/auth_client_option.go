@@ -93,14 +93,23 @@ func GetClientAuthOptionsAndTokenSource(ctx context.Context, config *StorageClie
 		}
 	}
 
-	// Temporary Workaround: We've created a small auth object here that omits the 'quota project ID'
-	// to bypass a known issue (b/442805436) in the current authentication library.
-	// TODO: Remove this workaround once issue b/442805436 is resolved in the library.
-	newCreds := auth.NewCredentials(&auth.CredentialsOptions{
-		TokenProvider:          tokenProvider,
-		UniverseDomainProvider: auth.CredentialsPropertyFunc(func(_ context.Context) (string, error) { return domain, nil }),
-	})
-	clientOpts := []option.ClientOption{option.WithUniverseDomain(domain), option.WithAuthCredentials(newCreds)}
+	clientOpts := []option.ClientOption{
+		option.WithUniverseDomain(domain),
+		option.WithAuthCredentials(newClientCredentials(cred, tokenProvider, domain)),
+	}
 
 	return clientOpts, tokenSrc, nil
+}
+
+// newClientCredentials returns the credentials that are handed to the GCS
+// clients. They use the given token provider and universe domain, which can
+// differ from the ones in the detected credentials (the token provider may
+// retry, and the universe domain is resolved once up front), and they keep the
+// quota project of the detected credentials.
+func newClientCredentials(detected *auth.Credentials, tokenProvider auth.TokenProvider, universeDomain string) *auth.Credentials {
+	return auth.NewCredentials(&auth.CredentialsOptions{
+		TokenProvider:          tokenProvider,
+		QuotaProjectIDProvider: auth.CredentialsPropertyFunc(detected.QuotaProjectID),
+		UniverseDomainProvider: auth.CredentialsPropertyFunc(func(_ context.Context) (string, error) { return universeDomain, nil }),
+	})
 }
