@@ -21,13 +21,15 @@ import (
 	"github.com/googlecloudplatform/gcsfuse/v4/metrics"
 )
 
-// countingReader counts the bytes the SDK reads from a staged file for upload.
-type countingReader struct {
+// uploadSourceReader wraps the outbound CreateObjectRequest.Contents reader
+// (e.g. a staged temp file or compose tail) and counts bytes as CreateObject
+// copies them into its internal SDK writer (local source -> Read -> SDK -> GCS).
+type uploadSourceReader struct {
 	io.Reader
 	mh metrics.MetricHandle
 }
 
-func (r countingReader) Read(p []byte) (int, error) {
+func (r uploadSourceReader) Read(p []byte) (int, error) {
 	n, err := r.Reader.Read(p)
 	if n > 0 {
 		r.mh.GcsUploadBytesCount(int64(n))

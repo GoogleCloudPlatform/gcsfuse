@@ -100,14 +100,14 @@ func BenchmarkUploadCounting_Reader(b *testing.B) {
 			}
 		})
 		b.Run("size="+sz.name+"/handle=noop", func(b *testing.B) {
-			var r io.Reader = countingReader{Reader: zeroReader{}, mh: metrics.NewNoopMetrics()}
+			var r io.Reader = uploadSourceReader{Reader: zeroReader{}, mh: metrics.NewNoopMetrics()}
 			b.ReportAllocs()
 			for b.Loop() {
 				_, _ = r.Read(buf)
 			}
 		})
 		b.Run("size="+sz.name+"/handle=otel", func(b *testing.B) {
-			var r io.Reader = countingReader{Reader: zeroReader{}, mh: otelHandle}
+			var r io.Reader = uploadSourceReader{Reader: zeroReader{}, mh: otelHandle}
 			b.ReportAllocs()
 			for b.Loop() {
 				_, _ = r.Read(buf)
