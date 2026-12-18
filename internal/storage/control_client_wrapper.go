@@ -150,11 +150,14 @@ func (sccwros *storageControlClientWithRetry) RenameFolder(ctx context.Context,
 	req *controlpb.RenameFolderRequest,
 	opts ...gax.CallOption) (*control.RenameFolderOperation, error) {
 	// RenameFolder starts a long-running operation, and GCS rejects those when
-	// they name a user project other than the bucket's own project. The auth
-	// library sends the quota project of the credentials (for example
-	// quota_project_id in application default credentials) as the user project on
-	// every call. An explicitly empty value in the call metadata takes precedence
-	// over it, so send one for this call (b/442805436).
+	// their user project is not the bucket's own project (b/442805436). The auth
+	// library adds the quota project of the credentials (for example
+	// quota_project_id in application default credentials) as the user project to
+	// every call on the channel, and a call cannot remove it.
+	//
+	// So add an empty value for this call. The request then carries both values.
+	// gRPC writes the call metadata after the credential metadata, and GCS uses
+	// the last user project it receives, which is the empty one.
 	ctx = metadata.AppendToOutgoingContext(ctx, userProjectHeader, "")
 
 	if !sccwros.enableRetriesOnFolderAPIs {
