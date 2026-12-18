@@ -149,5 +149,8 @@ func (t *operationTests) TestFileOperations() {
 ////////////////////////////////////////////////////////////////////////
 
 func TestOperations(t *testing.T) {
+	if testEnv.runQuotaProjectTests {
+		t.Skip("Nothing is mounted for the package while the quota project tests run.")
+	}
 	suite.Run(t, new(operationTests))
 }

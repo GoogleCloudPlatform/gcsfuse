@@ -387,6 +387,37 @@ requester_pays_bucket:
           hns: true
           zonal: false
         run_on_gke: true
+      # The quota project tests add a quota project to the credentials themselves, in
+      # the key file and in GOOGLE_CLOUD_QUOTA_PROJECT. That cannot be done for a GKE
+      # mount, which is created outside the test. They mount with gRPC, where the
+      # storage client and the control client both send the quota project. The HTTP
+      # storage client does not send it.
+      - flags:
+          # No billing project, so that the quota project is the only user project sent.
+          - "--client-protocol=grpc,--key-file=${KEY_FILE}"
+        compatible:
+          flat: true
+          hns: true
+          zonal: false
+        run: TestOperationsWithQuotaProject
+        run_on_gke: false
+      - flags:
+          # No billing project, so that the quota project is the only user project sent.
+          - "--client-protocol=grpc,--key-file=${KEY_FILE}"
+        compatible:
+          flat: true
+          hns: true
+          zonal: false
+        run: TestMountFailsWithInvalidQuotaProject
+        run_on_gke: false
+      - flags:
+          - "--billing-project=${BILLING_PROJECT},--client-protocol=grpc,--key-file=${KEY_FILE}"
+        compatible:
+          flat: true
+          hns: true
+          zonal: false
+        run: TestBillingProjectOverridesQuotaProject
+        run_on_gke: false
 
 read_cache:
   - mounted_directory: "${MOUNTED_DIR}"
