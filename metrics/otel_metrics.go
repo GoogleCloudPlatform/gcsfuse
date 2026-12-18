@@ -1098,6 +1098,7 @@ type otelMetrics struct {
 	gcsRequestCountGcsMethodUpdateObjectAtomic                                                            *atomic.Int64
 	gcsRetryCountRetryErrorCategoryOTHERERRORSAtomic                                                      *atomic.Int64
 	gcsRetryCountRetryErrorCategorySTALLEDREADREQUESTAtomic                                               *atomic.Int64
+	gcsUploadBytesCountAtomic                                                                             *atomic.Int64
 	metadataCacheReadCountCacheHitTrueEntryStatusLookupDetailFoundAtomic                                  *atomic.Int64
 	metadataCacheReadCountCacheHitTrueEntryStatusLookupDetailNotFoundAtomic                               *atomic.Int64
 	metadataCacheReadCountCacheHitTrueEntryStatusLookupDetailTtlExpiredAtomic                             *atomic.Int64
@@ -2552,6 +2553,15 @@ func (o *otelMetrics) GcsRetryCount(
 	}
 }
 
+func (o *otelMetrics) GcsUploadBytesCount(
+	inc int64) {
+	if inc < 0 {
+		logger.Errorf("Counter metric gcs/upload_bytes_count received a negative increment: %d", inc)
+		return
+	}
+	o.gcsUploadBytesCountAtomic.Add(inc)
+}
+
 func (o *otelMetrics) MetadataCacheReadCount(
 	inc int64, cacheHit bool, entryStatus EntryStatus, lookupDetail LookupDetail) {
 	if inc < 0 {
@@ -3211,6 +3221,8 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 	var gcsRetryCountRetryErrorCategoryOTHERERRORSAtomic,
 		gcsRetryCountRetryErrorCategorySTALLEDREADREQUESTAtomic atomic.Int64
 
+	var gcsUploadBytesCountAtomic atomic.Int64
+
 	var metadataCacheReadCountCacheHitTrueEntryStatusLookupDetailFoundAtomic,
 		metadataCacheReadCountCacheHitTrueEntryStatusLookupDetailNotFoundAtomic,
 		metadataCacheReadCountCacheHitTrueEntryStatusLookupDetailTtlExpiredAtomic,
@@ -3842,7 +3854,15 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 			return nil
 		}))
 
-	_, err17 := meter.Int64ObservableCounter("metadata_cache/read_count",
+	_, err17 := meter.Int64ObservableCounter("gcs/upload_bytes_count",
+		metric.WithDescription("The cumulative number of bytes GCSFuse handed to the GCS Go SDK for object uploads (staged, streaming and zonal appendable writes). Bytes handed over before a failed upload are counted, as in gcs/download_bytes_count. Its rate gives the upload throughput to GCS. Changing part of an existing object re-uploads the whole object, so this can be higher than fs/write_bytes_count."),
+		metric.WithUnit("By"),
+		metric.WithInt64Callback(func(_ context.Context, obsrv metric.Int64Observer) error {
+			conditionallyObserve(obsrv, &gcsUploadBytesCountAtomic)
+			return nil
+		}))
+
+	_, err18 := meter.Int64ObservableCounter("metadata_cache/read_count",
 		metric.WithDescription("Total number of read requests to the metadata cache. Use attributes to analyze hit/miss ratios, entry types, and specific lookup outcomes (e.g., expiration vs. total absence)."),
 		metric.WithUnit(""),
 		metric.WithInt64Callback(func(_ context.Context, obsrv metric.Int64Observer) error {
@@ -3867,7 +3887,7 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 			return nil
 		}))
 
-	_, err18 := meter.Int64ObservableUpDownCounter("metadata_cache/size",
+	_, err19 := meter.Int64ObservableUpDownCounter("metadata_cache/size",
 		metric.WithDescription("The total memory size (in bytes) of the entries in the metadata cache"),
 		metric.WithUnit("By"),
 		metric.WithInt64Callback(func(_ context.Context, obsrv metric.Int64Observer) error {
@@ -3876,12 +3896,12 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 			return nil
 		}))
 
-	readBlockSizes, err19 := meter.Int64Histogram("read/block_sizes",
+	readBlockSizes, err20 := meter.Int64Histogram("read/block_sizes",
 		metric.WithDescription("The cumulative distribution of read block sizes across different bucket boundaries"),
 		metric.WithUnit("By"),
 		metric.WithExplicitBucketBoundaries(0, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576, 2097152, 4194304, 8388608, 16777216, 33554432, 67108864, 134217728))
 
-	_, err20 := meter.Int64ObservableUpDownCounter("test/updown_counter",
+	_, err21 := meter.Int64ObservableUpDownCounter("test/updown_counter",
 		metric.WithDescription("Test metric for updown counters."),
 		metric.WithUnit(""),
 		metric.WithInt64Callback(func(_ context.Context, obsrv metric.Int64Observer) error {
@@ -3889,7 +3909,7 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 			return nil
 		}))
 
-	_, err21 := meter.Int64ObservableUpDownCounter("test/updown_counter_with_attrs",
+	_, err22 := meter.Int64ObservableUpDownCounter("test/updown_counter_with_attrs",
 		metric.WithDescription("Test metric for updown counters with attributes."),
 		metric.WithUnit(""),
 		metric.WithInt64Callback(func(_ context.Context, obsrv metric.Int64Observer) error {
@@ -3898,7 +3918,7 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 			return nil
 		}))
 
-	errs := []error{err0, err1, err2, err3, err4, err5, err6, err7, err8, err9, err10, err11, err12, err13, err14, err15, err16, err17, err18, err19, err20, err21}
+	errs := []error{err0, err1, err2, err3, err4, err5, err6, err7, err8, err9, err10, err11, err12, err13, err14, err15, err16, err17, err18, err19, err20, err21, err22}
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
@@ -4403,6 +4423,7 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 		gcsRequestLatencies:                                                                gcsRequestLatencies,
 		gcsRetryCountRetryErrorCategoryOTHERERRORSAtomic:                                   &gcsRetryCountRetryErrorCategoryOTHERERRORSAtomic,
 		gcsRetryCountRetryErrorCategorySTALLEDREADREQUESTAtomic:                            &gcsRetryCountRetryErrorCategorySTALLEDREADREQUESTAtomic,
+		gcsUploadBytesCountAtomic:                                                          &gcsUploadBytesCountAtomic,
 		metadataCacheReadCountCacheHitTrueEntryStatusLookupDetailFoundAtomic:               &metadataCacheReadCountCacheHitTrueEntryStatusLookupDetailFoundAtomic,
 		metadataCacheReadCountCacheHitTrueEntryStatusLookupDetailNotFoundAtomic:            &metadataCacheReadCountCacheHitTrueEntryStatusLookupDetailNotFoundAtomic,
 		metadataCacheReadCountCacheHitTrueEntryStatusLookupDetailTtlExpiredAtomic:          &metadataCacheReadCountCacheHitTrueEntryStatusLookupDetailTtlExpiredAtomic,

@@ -236,6 +236,9 @@ type MetricHandle interface {
 	// GcsRetryCount - The cumulative number of retry requests made to GCS.
 	GcsRetryCount(inc int64, retryErrorCategory RetryErrorCategory)
 
+	// GcsUploadBytesCount - The cumulative number of bytes GCSFuse handed to the GCS Go SDK for object uploads (staged, streaming and zonal appendable writes). Bytes handed over before a failed upload are counted, as in gcs/download_bytes_count. Its rate gives the upload throughput to GCS. Changing part of an existing object re-uploads the whole object, so this can be higher than fs/write_bytes_count.
+	GcsUploadBytesCount(inc int64)
+
 	// MetadataCacheReadCount - Total number of read requests to the metadata cache. Use attributes to analyze hit/miss ratios, entry types, and specific lookup outcomes (e.g., expiration vs. total absence).
 	MetadataCacheReadCount(inc int64, cacheHit bool, entryStatus EntryStatus, lookupDetail LookupDetail)
 

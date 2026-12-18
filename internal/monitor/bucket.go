@@ -80,8 +80,12 @@ func (mb *monitoringBucket) NewReaderWithReadHandle(
 func (mb *monitoringBucket) CreateObject(
 	ctx context.Context,
 	req *gcs.CreateObjectRequest) (*gcs.Object, error) {
+	r := *req
+	if req.Contents != nil {
+		r.Contents = uploadSourceReader{Reader: req.Contents, mh: mb.metricHandle}
+	}
 	startTime := time.Now()
-	o, err := mb.wrapped.CreateObject(ctx, req)
+	o, err := mb.wrapped.CreateObject(ctx, &r)
 	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodCreateObjectAttr, startTime)
 	return o, err
 }
@@ -90,33 +94,39 @@ func (mb *monitoringBucket) CreateObjectChunkWriter(ctx context.Context, req *gc
 	startTime := time.Now()
 	wc, err := mb.wrapped.CreateObjectChunkWriter(ctx, req, chunkSize, callBack)
 	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodCreateObjectChunkWriterAttr, startTime)
-	return wc, err
+	if err != nil || wc == nil {
+		return wc, err
+	}
+	return countingWriter{Writer: wc, mh: mb.metricHandle}, nil
 }
 
 func (mb *monitoringBucket) CreateAppendableObjectWriter(ctx context.Context, req *gcs.CreateObjectChunkWriterRequest) (gcs.Writer, error) {
 	startTime := time.Now()
 	wc, err := mb.wrapped.CreateAppendableObjectWriter(ctx, req)
 	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodCreateAppendableObjectWriterAttr, startTime)
-	return wc, err
+	if err != nil || wc == nil {
+		return wc, err
+	}
+	return countingWriter{Writer: wc, mh: mb.metricHandle}, nil
 }
 
 func (mb *monitoringBucket) FinalizeUpload(ctx context.Context, w gcs.Writer) (*gcs.MinObject, error) {
 	startTime := time.Now()
-	o, err := mb.wrapped.FinalizeUpload(ctx, w)
+	o, err := mb.wrapped.FinalizeUpload(ctx, unwrapCountingWriter(w))
 	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodFinalizeUploadAttr, startTime)
 	return o, err
 }
 
 func (mb *monitoringBucket) AbortUpload(ctx context.Context, w gcs.Writer) error {
 	startTime := time.Now()
-	err := mb.wrapped.AbortUpload(ctx, w)
+	err := mb.wrapped.AbortUpload(ctx, unwrapCountingWriter(w))
 	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodAbortUploadAttr, startTime)
 	return err
 }
 
 func (mb *monitoringBucket) FlushPendingWrites(ctx context.Context, w gcs.Writer) (*gcs.MinObject, error) {
 	startTime := time.Now()
-	o, err := mb.wrapped.FlushPendingWrites(ctx, w)
+	o, err := mb.wrapped.FlushPendingWrites(ctx, unwrapCountingWriter(w))
 	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodFlushPendingWritesAttr, startTime)
 	return o, err
 }
