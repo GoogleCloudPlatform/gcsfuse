@@ -225,7 +225,7 @@ func isValidMetadataCache(v *viper.Viper, c *MetadataCacheConfig) error {
 	return nil
 }
 
-func isValidWriteStreamingConfig(wc *WriteConfig) error {
+func isValidWriteConfig(wc *WriteConfig) error {
 	if wc.GlobalMemLimitMb < -1 || wc.GlobalMemLimitMb > util.MaxMiBsInInt64 {
 		return fmt.Errorf("invalid value of write-global-mem-limit-mb: %d; must be between 0 and %d or -1 (for unlimited)", wc.GlobalMemLimitMb, util.MaxMiBsInInt64)
 	}
@@ -427,7 +427,7 @@ func ValidateConfig(v *viper.Viper, config *Config) error {
 		return fmt.Errorf("error parsing metadata-cache config: %w", err)
 	}
 
-	if err = isValidWriteStreamingConfig(&config.Write); err != nil {
+	if err = isValidWriteConfig(&config.Write); err != nil {
 		return fmt.Errorf("error parsing write config: %w", err)
 	}
 

@@ -731,7 +731,7 @@ func Test_IsTtlInSecsValid_ValidScenarios(t *testing.T) {
 	}
 }
 
-func Test_isValidWriteStreamingConfig_ErrorScenarios(t *testing.T) {
+func Test_isValidWriteConfig_ErrorScenarios(t *testing.T) {
 	var testCases = []struct {
 		testName    string
 		writeConfig WriteConfig
@@ -820,7 +820,7 @@ func Test_isValidWriteStreamingConfig_ErrorScenarios(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.testName, func(t *testing.T) {
-			assert.Error(t, isValidWriteStreamingConfig(&tc.writeConfig))
+			assert.Error(t, isValidWriteConfig(&tc.writeConfig))
 		})
 	}
 }
@@ -974,7 +974,7 @@ func Test_isValidBufferedReadConfig_ValidScenarios(t *testing.T) {
 	}
 }
 
-func Test_isValidWriteStreamingConfig_SuccessScenarios(t *testing.T) {
+func Test_isValidWriteConfig_SuccessScenarios(t *testing.T) {
 	var testCases = []struct {
 		testName    string
 		writeConfig WriteConfig
@@ -1062,7 +1062,7 @@ func Test_isValidWriteStreamingConfig_SuccessScenarios(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.testName, func(t *testing.T) {
-			assert.NoError(t, isValidWriteStreamingConfig(&tc.writeConfig))
+			assert.NoError(t, isValidWriteConfig(&tc.writeConfig))
 		})
 	}
 }
