@@ -19,6 +19,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"cloud.google.com/go/auth"
@@ -116,24 +118,11 @@ func Test_GetClientAuthOptionsAndTokenSource_FallbackToKeyFileError(t *testing.T
 	assert.Empty(t, clientOpts)
 }
 
-func Test_newClientCredentials_KeepsQuotaProjectOfDetectedCredentials(t *testing.T) {
-	detected := auth.NewCredentials(&auth.CredentialsOptions{
-		QuotaProjectIDProvider: auth.CredentialsPropertyFunc(func(context.Context) (string, error) { return "quota-project", nil }),
-	})
+func Test_newClientCredentials_CarriesNoQuotaProject(t *testing.T) {
+	// The auth library reads this variable for credentials that have no quota project of their own.
+	t.Setenv(QuotaProjectEnvVar, "")
 
-	creds := newClientCredentials(detected, &mockTokenProvider{}, "googleapis.com")
-
-	quotaProject, err := creds.QuotaProjectID(context.Background())
-	require.NoError(t, err)
-	assert.Equal(t, "quota-project", quotaProject)
-}
-
-func Test_newClientCredentials_NoQuotaProjectInDetectedCredentials(t *testing.T) {
-	// The auth library falls back to this variable when the credentials carry no quota project.
-	t.Setenv("GOOGLE_CLOUD_QUOTA_PROJECT", "")
-	detected := auth.NewCredentials(&auth.CredentialsOptions{})
-
-	creds := newClientCredentials(detected, &mockTokenProvider{}, "googleapis.com")
+	creds := newClientCredentials(&mockTokenProvider{}, "googleapis.com")
 
 	quotaProject, err := creds.QuotaProjectID(context.Background())
 	require.NoError(t, err)
@@ -141,13 +130,9 @@ func Test_newClientCredentials_NoQuotaProjectInDetectedCredentials(t *testing.T)
 }
 
 func Test_newClientCredentials_UsesGivenTokenProviderAndUniverseDomain(t *testing.T) {
-	detected := auth.NewCredentials(&auth.CredentialsOptions{
-		TokenProvider:          &mockTokenProvider{tokens: []*auth.Token{{Value: "detected-token"}}},
-		UniverseDomainProvider: auth.CredentialsPropertyFunc(func(context.Context) (string, error) { return "detected.example.com", nil }),
-	})
 	tokenProvider := &mockTokenProvider{tokens: []*auth.Token{{Value: "client-token"}}}
 
-	creds := newClientCredentials(detected, tokenProvider, "client.example.com")
+	creds := newClientCredentials(tokenProvider, "client.example.com")
 
 	token, err := creds.Token(context.Background())
 	require.NoError(t, err)
@@ -155,4 +140,96 @@ func Test_newClientCredentials_UsesGivenTokenProviderAndUniverseDomain(t *testin
 	universeDomain, err := creds.UniverseDomain(context.Background())
 	require.NoError(t, err)
 	assert.Equal(t, "client.example.com", universeDomain)
+}
+
+// writeCredentialsFile writes a user credentials file that names quotaProject
+// as its quota project, and returns the path of the file.
+func writeCredentialsFile(t *testing.T, quotaProject string) string {
+	t.Helper()
+	content := fmt.Sprintf(`{"type":"authorized_user","client_id":"id","client_secret":"secret","refresh_token":"token","quota_project_id":%q}`, quotaProject)
+	credentialsFile := filepath.Join(t.TempDir(), "credentials.json")
+	require.NoError(t, os.WriteFile(credentialsFile, []byte(content), 0600))
+	return credentialsFile
+}
+
+func TestQuotaProject(t *testing.T) {
+	const (
+		fileQuotaProject = "file-quota-project"
+		envQuotaProject  = "env-quota-project"
+		keyFile          = "testdata/key.json" // Names no quota project.
+		tokenURL         = "http://localhost/token"
+	)
+	keyFileWithQuotaProject := writeCredentialsFile(t, fileQuotaProject)
+	tests := []struct {
+		name     string
+		envValue string
+		config   StorageClientConfig
+		expected string
+	}{
+		{
+			name:     "CredentialsFile",
+			config:   StorageClientConfig{KeyFile: keyFileWithQuotaProject, EnableGoogleLibAuth: true},
+			expected: fileQuotaProject,
+		},
+		{
+			name:     "EnvironmentTakesPrecedenceOverCredentialsFile",
+			envValue: envQuotaProject,
+			config:   StorageClientConfig{KeyFile: keyFileWithQuotaProject, EnableGoogleLibAuth: true},
+			expected: envQuotaProject,
+		},
+		{
+			name:     "EnvironmentOnly",
+			envValue: envQuotaProject,
+			config:   StorageClientConfig{KeyFile: keyFile, EnableGoogleLibAuth: true},
+			expected: envQuotaProject,
+		},
+		{
+			name:     "None",
+			config:   StorageClientConfig{KeyFile: keyFile, EnableGoogleLibAuth: true},
+			expected: "",
+		},
+		{
+			name:     "AnonymousAccess",
+			envValue: envQuotaProject,
+			config:   StorageClientConfig{KeyFile: keyFileWithQuotaProject, EnableGoogleLibAuth: true, AnonymousAccess: true},
+			expected: "",
+		},
+		{
+			name:     "TokenUrlUsesEnvironment",
+			envValue: envQuotaProject,
+			config:   StorageClientConfig{KeyFile: keyFileWithQuotaProject, EnableGoogleLibAuth: true, TokenUrl: tokenURL},
+			expected: envQuotaProject,
+		},
+		{
+			name:     "TokenUrlIgnoresCredentialsFile",
+			config:   StorageClientConfig{KeyFile: keyFileWithQuotaProject, EnableGoogleLibAuth: true, TokenUrl: tokenURL},
+			expected: "",
+		},
+		{
+			name:     "GoogleLibAuthDisabledUsesEnvironment",
+			envValue: envQuotaProject,
+			config:   StorageClientConfig{KeyFile: keyFileWithQuotaProject},
+			expected: envQuotaProject,
+		},
+		{
+			name:     "GoogleLibAuthDisabledIgnoresCredentialsFile",
+			config:   StorageClientConfig{KeyFile: keyFileWithQuotaProject},
+			expected: "",
+		},
+		{
+			name:     "UnreadableCredentials",
+			config:   StorageClientConfig{KeyFile: "no-such-file", EnableGoogleLibAuth: true},
+			expected: "",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(QuotaProjectEnvVar, tc.envValue)
+
+			quotaProject := QuotaProject(context.Background(), &tc.config)
+
+			assert.Equal(t, tc.expected, quotaProject)
+		})
+	}
 }

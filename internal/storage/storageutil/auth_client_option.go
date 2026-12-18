@@ -95,7 +95,7 @@ func GetClientAuthOptionsAndTokenSource(ctx context.Context, config *StorageClie
 
 	clientOpts := []option.ClientOption{
 		option.WithUniverseDomain(domain),
-		option.WithAuthCredentials(newClientCredentials(cred, tokenProvider, domain)),
+		option.WithAuthCredentials(newClientCredentials(tokenProvider, domain)),
 	}
 
 	return clientOpts, tokenSrc, nil
@@ -104,12 +104,55 @@ func GetClientAuthOptionsAndTokenSource(ctx context.Context, config *StorageClie
 // newClientCredentials returns the credentials that are handed to the GCS
 // clients. They use the given token provider and universe domain, which can
 // differ from the ones in the detected credentials (the token provider may
-// retry, and the universe domain is resolved once up front), and they keep the
-// quota project of the detected credentials.
-func newClientCredentials(detected *auth.Credentials, tokenProvider auth.TokenProvider, universeDomain string) *auth.Credentials {
+// retry, and the universe domain is resolved once up front).
+//
+// They carry no quota project on purpose. The auth library adds the quota
+// project of a client's credentials to every request of that client as the
+// user project, and a request cannot remove it. That breaks RenameFolder, a
+// long-running operation that GCS rejects when it names a user project other
+// than the bucket's own (b/442805436). GCSFuse sends the quota project itself
+// instead, on the requests that accept a user project. See QuotaProject.
+func newClientCredentials(tokenProvider auth.TokenProvider, universeDomain string) *auth.Credentials {
 	return auth.NewCredentials(&auth.CredentialsOptions{
 		TokenProvider:          tokenProvider,
-		QuotaProjectIDProvider: auth.CredentialsPropertyFunc(detected.QuotaProjectID),
 		UniverseDomainProvider: auth.CredentialsPropertyFunc(func(_ context.Context) (string, error) { return universeDomain, nil }),
 	})
+}
+
+// QuotaProjectEnvVar is the environment variable that sets the quota project of
+// the credentials. It takes precedence over the credentials file.
+const QuotaProjectEnvVar = "GOOGLE_CLOUD_QUOTA_PROJECT"
+
+// QuotaProject returns the quota project of the credentials that config
+// selects, or "" if they have none. It is the value of
+// GOOGLE_CLOUD_QUOTA_PROJECT, or else quota_project_id in the credentials file.
+//
+// There is none with anonymous access, as requests then carry no credentials.
+// Only the variable counts when the token comes from a URL or when the google
+// auth library is disabled, as no credentials file is read with that library
+// then.
+func QuotaProject(ctx context.Context, config *StorageClientConfig) string {
+	if config.AnonymousAccess {
+		return ""
+	}
+	if quotaProject := os.Getenv(QuotaProjectEnvVar); quotaProject != "" {
+		return quotaProject
+	}
+	if config.TokenUrl != "" || !config.EnableGoogleLibAuth {
+		return ""
+	}
+
+	// Creating a client detects the credentials again and reports any error, so
+	// only note it here. Without credentials there is no quota project to send.
+	cred, err := auth2.GetCredentials(config.KeyFile)
+	if err != nil {
+		logger.Warnf("Could not read the quota project of the credentials: %v", err)
+		return ""
+	}
+	quotaProject, err := cred.QuotaProjectID(ctx)
+	if err != nil {
+		logger.Warnf("Could not read the quota project of the credentials: %v", err)
+		return ""
+	}
+	return quotaProject
 }

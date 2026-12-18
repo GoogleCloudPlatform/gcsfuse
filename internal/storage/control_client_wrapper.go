@@ -26,10 +26,6 @@ import (
 	"google.golang.org/grpc/metadata"
 )
 
-// userProjectHeader is the request header that names the project to bill and
-// to charge quota to.
-const userProjectHeader = "x-goog-user-project"
-
 type StorageControlClient interface {
 	GetStorageLayout(ctx context.Context,
 		req *controlpb.GetStorageLayoutRequest,
@@ -55,7 +51,7 @@ type storageControlClientWithBillingProject struct {
 }
 
 func (sccwbp *storageControlClientWithBillingProject) contextWithBillingProject(ctx context.Context) context.Context {
-	return metadata.AppendToOutgoingContext(ctx, userProjectHeader, sccwbp.billingProject)
+	return metadata.AppendToOutgoingContext(ctx, "x-goog-user-project", sccwbp.billingProject)
 }
 
 func (sccwbp *storageControlClientWithBillingProject) GetStorageLayout(ctx context.Context,
@@ -149,17 +145,6 @@ func (sccwros *storageControlClientWithRetry) GetFolder(ctx context.Context,
 func (sccwros *storageControlClientWithRetry) RenameFolder(ctx context.Context,
 	req *controlpb.RenameFolderRequest,
 	opts ...gax.CallOption) (*control.RenameFolderOperation, error) {
-	// RenameFolder starts a long-running operation, and GCS rejects those when
-	// their user project is not the bucket's own project (b/442805436). The auth
-	// library adds the quota project of the credentials (for example
-	// quota_project_id in application default credentials) as the user project to
-	// every call on the channel, and a call cannot remove it.
-	//
-	// So add an empty value for this call. The request then carries both values.
-	// gRPC writes the call metadata after the credential metadata, and GCS uses
-	// the last user project it receives, which is the empty one.
-	ctx = metadata.AppendToOutgoingContext(ctx, userProjectHeader, "")
-
 	if !sccwros.enableRetriesOnFolderAPIs {
 		return sccwros.raw.RenameFolder(ctx, req, opts...)
 	}
