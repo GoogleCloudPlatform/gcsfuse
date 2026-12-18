@@ -3082,59 +3082,61 @@ func TestArgParsing_CliFlagsOverridesFlagOptimizations(t *testing.T) {
 
 func TestDaemonArgs(t *testing.T) {
 	testCases := []struct {
-		name          string
-		origArgs      []string
-		argsAfterDash int
-		expected      []string
+		name        string
+		origArgs    []string
+		dashTailLen int
+		expected    []string
 	}{
 		{
-			name:          "no_explicit_foreground_flag",
-			origArgs:      []string{"my-bucket", "./mnt"},
-			argsAfterDash: -1,
-			expected:      []string{"my-bucket", "./mnt", "--foreground"},
+			name:     "no_explicit_foreground_flag",
+			origArgs: []string{"my-bucket", "./mnt"},
+			expected: []string{"my-bucket", "./mnt", "--foreground"},
 		},
 		{
-			name:          "explicit_foreground_false_overridden_by_trailing_foreground",
-			origArgs:      []string{"--foreground=false", "my-bucket", "./mnt"},
-			argsAfterDash: -1,
-			expected:      []string{"--foreground=false", "my-bucket", "./mnt", "--foreground"},
+			name:     "explicit_foreground_false_overridden_by_trailing_foreground",
+			origArgs: []string{"--foreground=false", "my-bucket", "./mnt"},
+			expected: []string{"--foreground=false", "my-bucket", "./mnt", "--foreground"},
 		},
 		{
-			name:          "dash_dash_terminator_without_foreground_flag",
-			origArgs:      []string{"--", "my-bucket", "./mnt"},
-			argsAfterDash: 2,
-			expected:      []string{"--foreground", "--", "my-bucket", "./mnt"},
+			name:        "dash_dash_terminator_without_foreground_flag",
+			origArgs:    []string{"--", "my-bucket", "./mnt"},
+			dashTailLen: 3,
+			expected:    []string{"--foreground", "--", "my-bucket", "./mnt"},
 		},
 		{
-			name:          "dash_dash_terminator_with_foreground_false",
-			origArgs:      []string{"--foreground=false", "--", "my-bucket", "./mnt"},
-			argsAfterDash: 2,
-			expected:      []string{"--foreground=false", "--foreground", "--", "my-bucket", "./mnt"},
+			name:        "dash_dash_terminator_with_foreground_false",
+			origArgs:    []string{"--foreground=false", "--", "my-bucket", "./mnt"},
+			dashTailLen: 3,
+			expected:    []string{"--foreground=false", "--foreground", "--", "my-bucket", "./mnt"},
 		},
 		{
-			name:          "flag_value_is_dash_dash_without_terminator",
-			origArgs:      []string{"--app-name", "--", "my-bucket", "./mnt"},
-			argsAfterDash: -1,
-			expected:      []string{"--app-name", "--", "my-bucket", "./mnt", "--foreground"},
+			name:     "flag_value_is_dash_dash_without_terminator",
+			origArgs: []string{"--app-name", "--", "my-bucket", "./mnt"},
+			expected: []string{"--app-name", "--", "my-bucket", "./mnt", "--foreground"},
 		},
 		{
-			name:          "flag_value_is_dash_dash_with_real_terminator",
-			origArgs:      []string{"--app-name", "--", "--foreground=false", "--", "my-bucket", "./mnt"},
-			argsAfterDash: 2,
-			expected:      []string{"--app-name", "--", "--foreground=false", "--foreground", "--", "my-bucket", "./mnt"},
+			name:        "flag_value_is_dash_dash_with_real_terminator",
+			origArgs:    []string{"--app-name", "--", "--foreground=false", "--", "my-bucket", "./mnt"},
+			dashTailLen: 3,
+			expected:    []string{"--app-name", "--", "--foreground=false", "--foreground", "--", "my-bucket", "./mnt"},
 		},
 		{
-			name:          "trailing_foreground_false_after_mount_point",
-			origArgs:      []string{"my-bucket", "./mnt", "--foreground=false"},
-			argsAfterDash: -1,
-			expected:      []string{"my-bucket", "./mnt", "--foreground=false", "--foreground"},
+			name:     "trailing_foreground_false_after_mount_point",
+			origArgs: []string{"my-bucket", "./mnt", "--foreground=false"},
+			expected: []string{"my-bucket", "./mnt", "--foreground=false", "--foreground"},
+		},
+		{
+			name:        "trailing_dash_dash_with_no_args_after",
+			origArgs:    []string{"--foreground=false", "my-bucket", "./mnt", "--"},
+			dashTailLen: 1,
+			expected:    []string{"--foreground=false", "my-bucket", "./mnt", "--foreground", "--"},
 		},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Act
-			got := daemonArgs(tc.origArgs, tc.argsAfterDash)
+			got := daemonArgs(tc.origArgs, tc.dashTailLen)
 
 			// Assert
 			assert.Equal(t, tc.expected, got)
@@ -3259,6 +3261,13 @@ func TestDaemonForegroundFlagBehavior(t *testing.T) {
 			expectedBucket:   "my-bucket",
 			expectedAppName:  "--",
 		},
+		{
+			name:             "trailing_dash_dash_with_no_args_after",
+			parentArgs:       []string{"gcsfuse", "--foreground=false", "my-bucket", "mnt", "--"},
+			expectedParentFg: false,
+			expectedChildFg:  true,
+			expectedBucket:   "my-bucket",
+		},
 	}
 
 	for _, tc := range testCases {
@@ -3282,7 +3291,7 @@ func TestDaemonForegroundFlagBehavior(t *testing.T) {
 			assert.Equal(t, tc.expectedParentFg, parentInfo.config.Foreground)
 			assert.Equal(t, tc.expectedBucket, parentBucket)
 
-			childArgs := daemonArgs(tc.parentArgs[1:], parentInfo.argsAfterDash)
+			childArgs := daemonArgs(tc.parentArgs[1:], parentInfo.dashTailLen)
 
 			// Simulate daemon child environment (GCSFUSE_PARENT_PROCESS_DIR set).
 			parentDir, err := os.Getwd()
@@ -3328,7 +3337,6 @@ func TestMount_RefusesRecursiveDaemonize(t *testing.T) {
 			Foreground: false,
 			Logging:    cfg.DefaultLoggingConfig(),
 		},
-		argsAfterDash: -1,
 	}
 
 	// Act

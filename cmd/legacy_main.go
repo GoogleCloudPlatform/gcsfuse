@@ -426,15 +426,12 @@ func logGCSFuseMountInformation(mountInfo *mountInfo) {
 
 // daemonArgs prepares the CLI arguments for the daemonized child process by
 // appending "--foreground" after user flags (or immediately before the "--"
-// terminator when argsAfterDash >= 0) so it overrides any user-supplied
-// --foreground=false without being fooled by "--" used as a flag value.
-func daemonArgs(origArgs []string, argsAfterDash int) []string {
+// terminator when dashTailLen > 0, as determined by Cobra's ArgsLenAtDash)
+// so it overrides any user-supplied --foreground=false.
+func daemonArgs(origArgs []string, dashTailLen int) []string {
 	args := slices.Clone(origArgs)
-	if argsAfterDash >= 0 {
-		insertIdx := len(args) - argsAfterDash - 1
-		if insertIdx >= 0 && insertIdx <= len(args) {
-			return slices.Insert(args, insertIdx, "--foreground")
-		}
+	if dashTailLen > 0 && dashTailLen <= len(args) {
+		return slices.Insert(args, len(args)-dashTailLen, "--foreground")
 	}
 	return append(args, "--foreground")
 }
@@ -492,7 +489,7 @@ func Mount(mountInfo *mountInfo, bucketName, mountPoint string) (err error) {
 	// If we haven't been asked to run in foreground mode, we should run a daemon
 	// with the foreground flag set and wait for it to mount.
 	if !newConfig.Foreground {
-		if os.Getenv(logger.GCSFuseInBackgroundMode) == "true" {
+		if _, inBg := os.LookupEnv(logger.GCSFuseInBackgroundMode); inBg {
 			err = fmt.Errorf("refusing to recursively daemonize when %s is already set", logger.GCSFuseInBackgroundMode)
 			if err2 := daemonize.SignalOutcome(err); err2 != nil {
 				logger.Errorf("Failed to signal error to parent-process from daemon: %v", err2)
@@ -510,7 +507,7 @@ func Mount(mountInfo *mountInfo, bucketName, mountPoint string) (err error) {
 
 		// Set up arguments. Be sure to use foreground mode. Relative mount points
 		// are resolved in the child via GCSFUSE_PARENT_PROCESS_DIR and HOME.
-		args := daemonArgs(os.Args[1:], mountInfo.argsAfterDash)
+		args := daemonArgs(os.Args[1:], mountInfo.dashTailLen)
 
 		env := forwardedEnvVars()
 
