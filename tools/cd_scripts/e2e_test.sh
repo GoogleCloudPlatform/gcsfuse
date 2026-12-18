@@ -326,9 +326,9 @@ VM_INSTANCE_NAME=$(sed -n 3p ~/details.txt)
 # are set; earlier failures are reported by upload_missing_logs in the root part of this script.
 trap cleanup EXIT
 
-# Derive VM project, region, and a GCS-valid per-run bucket prefix (<= 48 chars so adding
-# "-zonal-parallel" stays within GCS 63-char limit, free of "hns"/"zonal" substrings used
-# by gather_test_logs()).
+# Derive VM project, region, and a short GCS-valid per-run bucket prefix (24 chars so adding
+# "-zonal-parallel" stays well within the GCS 63-char limit and never contains "hns"/"zonal"
+# substrings used by gather_test_logs()).
 CREATED_BUCKETS_FILE=$(mktemp)
 BUCKET_LOCK_FILE=$(mktemp)
 VM_PROJECT_ID=$(curl -sSf --retry 5 -H "Metadata-Flavor: Google" http://metadata.google.internal/computeMetadata/v1/project/project-id || true)
@@ -338,18 +338,8 @@ if [[ -z "$VM_PROJECT_ID" || -z "$VM_ZONE" || "$VM_ZONE" != *-* || -z "$VM_REGIO
   echo "Error: Failed to determine VM project/zone from GCE metadata (project=${VM_PROJECT_ID}, zone=${VM_ZONE})." | tee -a "$LOG_FILE" >&2
   exit 1
 fi
-RUN_UID=$(tr -d "-" < /proc/sys/kernel/random/uuid | cut -c1-8)
-_bkt_slug="${VM_INSTANCE_NAME,,}"
-_bkt_slug="${_bkt_slug#patch-release-test-}"
-_bkt_slug="${_bkt_slug#release-test-}"
-_bkt_slug="${_bkt_slug//zonal/zb}"
-_bkt_slug="${_bkt_slug//hns/hn}"
-_bkt_slug=$(printf "%s" "$_bkt_slug" | sed -E "s/[^a-z0-9-]+/-/g; s/-+/-/g; s/^-+//; s/-+$//")
-if [[ ${#_bkt_slug} -gt 27 ]]; then
-  _bkt_slug="${_bkt_slug: -27}"
-  _bkt_slug="${_bkt_slug#-}"
-fi
-BUCKET_PREFIX="gcsfuse-e2e-${_bkt_slug:-vm}-${RUN_UID}"
+RUN_UID=$(tr -d "-" < /proc/sys/kernel/random/uuid | cut -c1-12)
+BUCKET_PREFIX="gcsfuse-e2e-${RUN_UID}"
 
 VERSION_CLEAN=$(echo "$VERSION" | sed 's/^v//')
 GO_TEST_SHORT_FLAG=""
@@ -606,7 +596,7 @@ TEST_LOGS_FILE=$(mktemp)
 function create_test_bucket() {
   local bkt=$1
   local testcase=$2
-  local -a cmd=(gcloud storage buckets create "gs://${bkt}" --project="${VM_PROJECT_ID}" --uniform-bucket-level-access)
+  local -a cmd=(gcloud storage buckets create "gs://${bkt}" --project="${VM_PROJECT_ID}" --uniform-bucket-level-access --labels="managed-by=gcsfuse-e2e,vm=${VM_INSTANCE_NAME}")
 
   if [[ "$testcase" == "flat" ]]; then
     cmd+=(--location="${VM_REGION}")
