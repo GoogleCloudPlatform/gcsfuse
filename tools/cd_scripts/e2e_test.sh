@@ -25,9 +25,32 @@ function get_metadata() {
   curl -sSf --retry 5 -H "Metadata-Flavor: Google" "${METADATA_URL}/$1"
 }
 
-# Prints the value of the given instance metadata attribute, or nothing if it is not set.
+# Prints the value of the given instance metadata attribute, or nothing if it is not set (HTTP 404).
+# Exits non-zero on any other HTTP status or curl failure.
 function get_metadata_attribute() {
-  get_metadata "instance/attributes/$1" 2>/dev/null || true
+  local key=$1
+  local tmp_file http_code curl_rc=0
+  tmp_file=$(mktemp) || return 1
+  http_code=$(curl -sS --retry 5 -H "Metadata-Flavor: Google" \
+    -o "$tmp_file" -w "%{http_code}" \
+    "${METADATA_URL}/instance/attributes/${key}") || curl_rc=$?
+  if [[ "$curl_rc" -ne 0 ]]; then
+    rm -f "$tmp_file"
+    echo "Error: Failed to read metadata attribute '${key}' (curl exit ${curl_rc})." >&2
+    return "$curl_rc"
+  fi
+  if [[ "$http_code" == "200" ]]; then
+    cat "$tmp_file"
+    rm -f "$tmp_file"
+    return 0
+  elif [[ "$http_code" == "404" ]]; then
+    rm -f "$tmp_file"
+    return 0
+  else
+    echo "Error: Unexpected HTTP ${http_code} reading metadata attribute '${key}': $(cat "$tmp_file")" >&2
+    rm -f "$tmp_file"
+    return 1
+  fi
 }
 
 # Runs curl with the given arguments, authenticated as the VM service account. The access token is passed in a
@@ -57,29 +80,39 @@ META_COMMIT_HASH=$(get_metadata_attribute COMMIT_HASH)
 # and Stage 6 logs*.txt/success*.txt/failure_logs — separate from the E2E test-data buckets mounted
 # by `go test --testbucket`).
 #
-# Precedence: custom_bucket > UPLOAD_BUCKET > gcsfuse-release-packages.
+# Precedence: custom_bucket > UPLOAD_BUCKET > gcsfuse-release-packages (legacy fallback only).
 # UPLOAD_BUCKET and custom_bucket are intentionally kept separate:
 # - custom_bucket is used for manual standalone VM testing without a Stage 2 package build, so it
 #   skips pre-built .deb/.rpm installation and compiles GCSFuse from source (INSTALL_FROM_SOURCE=true).
 # - UPLOAD_BUCKET is passed by Louhi pipelines (prod, dev, nightly) where Stage 2 already built
 #   packages into gs://${UPLOAD_BUCKET}/v${RELEASE_VERSION}/ and Stage 6 must install and test those
 #   pre-built packages rather than building from source.
-BUCKET_NAME_TO_USE=${CUSTOM_BUCKET:-${UPLOAD_BUCKET:-"gcsfuse-release-packages"}}
 INSTALL_FROM_SOURCE=false
 if [[ -n "$CUSTOM_BUCKET" ]]; then
   INSTALL_FROM_SOURCE=true
 fi
 
 # details.txt contains: line 1 = release version, line 2 = commit hash, line 3 = VM instance name.
-# Prefer VM metadata attributes (set by multi-project Louhi stages to avoid shared version-detail/details.txt races),
-# falling back to GCS details.txt for legacy pipelines.
+# Prefer VM metadata attributes (set by multi-project Louhi stages to avoid shared version-detail/details.txt races).
+# Require RELEASE_VERSION, COMMIT_HASH, and UPLOAD_BUCKET all-or-nothing so a partial/failed metadata read
+# never silently falls back to shared details.txt or the prod release bucket.
 DETAILS_FILE=$(pwd)/details.txt
 VM_NAME=$(get_metadata instance/name)
-if [[ -n "$META_RELEASE_VERSION" && -n "$META_COMMIT_HASH" ]]; then
+if [[ -z "$VM_NAME" ]]; then
+  echo "Error: Failed to read non-empty instance/name from metadata server." >&2
+  exit 1
+fi
+if [[ -n "$META_RELEASE_VERSION" || -n "$META_COMMIT_HASH" || -n "$UPLOAD_BUCKET" ]]; then
+  if [[ -z "$META_RELEASE_VERSION" || -z "$META_COMMIT_HASH" || -z "$UPLOAD_BUCKET" ]]; then
+    echo "Error: Partial release metadata detected (RELEASE_VERSION='${META_RELEASE_VERSION}', COMMIT_HASH='${META_COMMIT_HASH}', UPLOAD_BUCKET='${UPLOAD_BUCKET}'). All three must be set together." >&2
+    exit 1
+  fi
+  BUCKET_NAME_TO_USE="${CUSTOM_BUCKET:-$UPLOAD_BUCKET}"
   printf '%s\n%s\n%s\n' "$META_RELEASE_VERSION" "$META_COMMIT_HASH" "$VM_NAME" > "$DETAILS_FILE"
 else
+  BUCKET_NAME_TO_USE="${CUSTOM_BUCKET:-gcsfuse-release-packages}"
   if ! curl_with_vm_credentials -o "$DETAILS_FILE" "https://storage.googleapis.com/${BUCKET_NAME_TO_USE}/version-detail/details.txt"; then
-    echo "Error: Failed to fetch version-detail/details.txt from gs://${BUCKET_NAME_TO_USE} and RELEASE_VERSION/COMMIT_HASH metadata were not both set." >&2
+    echo "Error: Failed to fetch version-detail/details.txt from gs://${BUCKET_NAME_TO_USE} and release metadata was not set." >&2
     exit 1
   fi
   printf '%s\n' "$VM_NAME" >> "$DETAILS_FILE"

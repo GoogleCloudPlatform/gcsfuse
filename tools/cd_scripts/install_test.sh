@@ -68,26 +68,64 @@ sudo /usr/local/google-cloud-sdk/install.sh --quiet
 export PATH=/usr/local/google-cloud-sdk/bin:$PATH
 gcloud version && rm gcloud.tar.gz
 
-fetch_meta_data_value() {
-  local metadata_key=$1
-  curl -sfS -H "Metadata-Flavor: Google" "http://metadata.google.internal/computeMetadata/v1/instance/attributes/${metadata_key}" 2>/dev/null || true
+METADATA_URL="http://metadata.google.internal/computeMetadata/v1"
+
+# Prints the value at the given metadata server path, e.g. instance/name.
+get_metadata() {
+  curl -sSf --retry 5 -H "Metadata-Flavor: Google" "${METADATA_URL}/$1"
+}
+
+# Prints the value of the given instance metadata attribute, or nothing if it is not set (HTTP 404).
+# Exits non-zero on any other HTTP status or curl failure.
+get_metadata_attribute() {
+  local key=$1
+  local tmp_file http_code curl_rc=0
+  tmp_file=$(mktemp) || return 1
+  http_code=$(curl -sS --retry 5 -H "Metadata-Flavor: Google" \
+    -o "$tmp_file" -w "%{http_code}" \
+    "${METADATA_URL}/instance/attributes/${key}") || curl_rc=$?
+  if [[ "$curl_rc" -ne 0 ]]; then
+    rm -f "$tmp_file"
+    echo "Error: Failed to read metadata attribute '${key}' (curl exit ${curl_rc})." >&2
+    return "$curl_rc"
+  fi
+  if [[ "$http_code" == "200" ]]; then
+    cat "$tmp_file"
+    rm -f "$tmp_file"
+    return 0
+  elif [[ "$http_code" == "404" ]]; then
+    rm -f "$tmp_file"
+    return 0
+  else
+    echo "Error: Unexpected HTTP ${http_code} reading metadata attribute '${key}': $(cat "$tmp_file")" >&2
+    rm -f "$tmp_file"
+    return 1
+  fi
 }
 
 # details.txt contains: line 1 = release version, line 2 = commit hash, line 3 = VM instance name.
 # Prefer GCE instance metadata (set by multi-project Louhi stages to avoid shared version-detail/details.txt
-# races) and materialize details.txt locally so the rest of this script remains unchanged; fall back to
-# GCS details.txt for legacy pipelines.
-vm_instance_name=$(curl -sfS -H "Metadata-Flavor: Google" "http://metadata.google.internal/computeMetadata/v1/instance/name")
-to_release_version=$(fetch_meta_data_value "RELEASE_VERSION")
-commit_hash=$(fetch_meta_data_value "COMMIT_HASH")
-upload_bucket=$(fetch_meta_data_value "UPLOAD_BUCKET")
-upload_bucket=${upload_bucket:-"gcsfuse-release-packages"}
+# races) and materialize details.txt locally so the rest of this script remains unchanged. Require
+# RELEASE_VERSION, COMMIT_HASH, and UPLOAD_BUCKET all-or-nothing; fall back to GCS details.txt and the
+# prod release bucket only when none of the three is set (legacy pipelines).
+if ! vm_instance_name=$(get_metadata "instance/name") || [[ -z "$vm_instance_name" ]]; then
+  echo "Error: Failed to read non-empty instance/name from metadata server." >&2
+  exit 1
+fi
+to_release_version=$(get_metadata_attribute "RELEASE_VERSION") || exit 1
+commit_hash=$(get_metadata_attribute "COMMIT_HASH") || exit 1
+upload_bucket=$(get_metadata_attribute "UPLOAD_BUCKET") || exit 1
 
-if [[ -n "$to_release_version" ]]; then
+if [[ -n "$to_release_version" || -n "$commit_hash" || -n "$upload_bucket" ]]; then
+  if [[ -z "$to_release_version" || -z "$commit_hash" || -z "$upload_bucket" ]]; then
+    echo "Error: Partial release metadata detected (RELEASE_VERSION='${to_release_version}', COMMIT_HASH='${commit_hash}', UPLOAD_BUCKET='${upload_bucket}'). All three must be set together." >&2
+    exit 1
+  fi
   printf '%s\n%s\n%s\n' "$to_release_version" "$commit_hash" "$vm_instance_name" > details.txt
 else
+  upload_bucket="gcsfuse-release-packages"
   if ! gcloud storage cp "gs://${upload_bucket}/version-detail/details.txt" ./details.txt; then
-    echo "Error: Failed to fetch version-detail/details.txt from gs://${upload_bucket} and RELEASE_VERSION metadata was not set." >&2
+    echo "Error: Failed to fetch version-detail/details.txt from gs://${upload_bucket} and release metadata was not set." >&2
     exit 1
   fi
   to_release_version=$(sed -n 1p details.txt | tr -d '\r\n')
