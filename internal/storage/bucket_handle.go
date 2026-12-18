@@ -23,6 +23,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"sync/atomic"
 	"time"
 
 	"cloud.google.com/go/storage"
@@ -30,6 +31,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/googleapis/gax-go/v2"
 	"github.com/googlecloudplatform/gcsfuse/v4/cfg"
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/block"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/logger"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/gcs"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/storageutil"
@@ -54,6 +56,7 @@ type bucketHandle struct {
 	controlClient            StorageControlClient
 	billingProject           string
 	writeConfig              *cfg.WriteConfig
+	parallelUploadByteBudget *atomic.Int64
 	disableGrpcReadChecksums bool
 }
 
@@ -217,8 +220,10 @@ func (bh *bucketHandle) getStorageClassForCreateObject(defaultStorageClass strin
 
 // newObjectWriter creates a Go storage Writer with common attributes and
 // strategy-specific configuration for CreateObject and CreateObjectChunkWriter.
+// When a non-nil pool is returned, callers must invoke pool.Destroy after
+// Writer.Close or Writer.Abort returns.
 // TODO: Drop the separate callBack parameter from CreateObjectChunkWriter and use req.CallBack instead.
-func (bh *bucketHandle) newObjectWriter(ctx context.Context, req *gcs.CreateObjectRequest, callBack func(bytesUploadedSoFar int64)) *storage.Writer {
+func (bh *bucketHandle) newObjectWriter(ctx context.Context, req *gcs.CreateObjectRequest, callBack func(bytesUploadedSoFar int64)) (*storage.Writer, *block.MmapBufferPool, error) {
 	req.StorageClass = bh.getStorageClassForCreateObject(req.StorageClass)
 
 	obj := bh.getObjectHandleWithPreconditionsSet(req)
@@ -230,6 +235,8 @@ func (bh *bucketHandle) newObjectWriter(ctx context.Context, req *gcs.CreateObje
 	wc = storageutil.SetAttrsInWriter(wc, req)
 	wc.ProgressFunc = callBack
 
+	var pool *block.MmapBufferPool
+	var err error
 	switch bh.BucketType().WriteStrategy() {
 	case gcs.WriteStrategyAppendable:
 		// Zonal buckets strictly require the appendable API. For Rapid Cache Ultra buckets, the
@@ -243,21 +250,30 @@ func (bh *bucketHandle) newObjectWriter(ctx context.Context, req *gcs.CreateObje
 		// Rapid Cache Ultra buckets are. This behavior is controlled by the finalizeFileForRapid flag.
 		wc.FinalizeOnClose = bh.writeConfig.FinalizeFileForRapid
 	case gcs.WriteStrategyParallel:
+		partSize := parallelUploadPartSize(bh.writeConfig.BlockSizeMb)
+		pool, err = block.NewMmapBufferPool(int64(partSize), bh.writeConfig.MaxBlocksPerFile, bh.parallelUploadByteBudget)
+		if err != nil {
+			return nil, nil, fmt.Errorf("creating buffer pool for parallel upload: %w", err)
+		}
 		wc.EnableParallelUpload = true
 		wc.ParallelUploadConfig = storage.ParallelUploadConfig{
-			PartSize:       parallelUploadPartSize(bh.writeConfig.BlockSizeMb),
+			PartSize:       partSize,
 			MaxConcurrency: int(bh.writeConfig.MaxBlocksPerFile),
+			// TODO(b/584553989): Set BufferPool: pool once cloud.google.com/go/storage exposes ParallelUploadConfig.BufferPool.
 		}
 	case gcs.WriteStrategyResumable:
 		// Default writer settings use resumable upload.
 	}
 
-	return wc
+	return wc, pool, nil
 }
 
 func (bh *bucketHandle) CreateObject(ctx context.Context, req *gcs.CreateObjectRequest) (o *gcs.Object, err error) {
 	// Chunk size for resumable upload is the SDK default (16 MiB).
-	wc := bh.newObjectWriter(ctx, req, req.CallBack)
+	wc, pool, err := bh.newObjectWriter(ctx, req, req.CallBack)
+	if err != nil {
+		return nil, err
+	}
 	defer func() {
 		if err != nil && wc.EnableParallelUpload {
 			// Abort the parallel upload, so that its buffers and upload session
@@ -265,6 +281,9 @@ func (bh *bucketHandle) CreateObject(ctx context.Context, req *gcs.CreateObjectR
 			if abortErr := wc.Abort(); abortErr != nil {
 				logger.Warnf("CreateObject: aborting the upload of %q: %v", req.Name, abortErr)
 			}
+		}
+		if pool != nil {
+			pool.Destroy()
 		}
 		err = gcs.GetGCSError(err)
 	}()
@@ -289,13 +308,16 @@ func (bh *bucketHandle) CreateObject(ctx context.Context, req *gcs.CreateObjectR
 }
 
 func (bh *bucketHandle) CreateObjectChunkWriter(ctx context.Context, req *gcs.CreateObjectRequest, callBack func(bytesUploadedSoFar int64)) (gcs.Writer, error) {
-	wc := bh.newObjectWriter(ctx, req, callBack)
+	wc, pool, err := bh.newObjectWriter(ctx, req, callBack)
+	if err != nil {
+		return nil, err
+	}
 	// ChunkSize is used for resumable and appendable streaming writes; parallel
 	// uploads use ParallelUploadConfig.PartSize instead.
 	if bh.BucketType().WriteStrategy() != gcs.WriteStrategyParallel {
 		wc.ChunkSize = int(bh.writeConfig.BlockSizeMb * util.MiB)
 	}
-	return &ObjectWriter{wc}, nil
+	return &ObjectWriter{Writer: wc, bufferPool: pool}, nil
 }
 
 // parallelUploadPartSize returns the part size, in bytes, for parallel uploads:
@@ -331,7 +353,7 @@ func (bh *bucketHandle) CreateAppendableObjectWriter(ctx context.Context,
 		// Offset mismatch implies a stale object view. Return PreconditionError to trigger metadata cache eviction.
 		return nil, &gcs.PreconditionError{Err: err}
 	}
-	w := &ObjectWriter{tw}
+	w := &ObjectWriter{Writer: tw}
 	return w, err
 }
 

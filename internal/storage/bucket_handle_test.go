@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/iotest"
 	"time"
@@ -560,6 +561,76 @@ func (testSuite *BucketHandleTest) TestCreateObjectMethodWhenGivenGenerationObje
 	assert.True(testSuite.T(), errors.As(err, &precondition))
 }
 
+func (testSuite *BucketHandleTest) TestBucketHandle_CreateObject_ParallelUploadInvalidPoolConfig() {
+	createBucketHandle(testSuite, &controlpb.StorageLayout{})
+	bucketType := gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyExperimentalParallelUploads)
+	testSuite.bucketHandle.bucketType = &bucketType
+	testSuite.bucketHandle.writeConfig = &cfg.WriteConfig{BlockSizeMb: 32, MaxBlocksPerFile: 0}
+
+	obj, err := testSuite.bucketHandle.CreateObject(context.Background(), &gcs.CreateObjectRequest{Name: "test_object", Contents: strings.NewReader("data")})
+
+	assert.Error(testSuite.T(), err)
+	assert.Nil(testSuite.T(), obj)
+}
+
+func (testSuite *BucketHandleTest) TestBucketHandle_CreateObjectChunkWriter_ParallelUploadInvalidPoolConfig() {
+	createBucketHandle(testSuite, &controlpb.StorageLayout{})
+	bucketType := gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyExperimentalParallelUploads)
+	testSuite.bucketHandle.bucketType = &bucketType
+	testSuite.bucketHandle.writeConfig = &cfg.WriteConfig{BlockSizeMb: 32, MaxBlocksPerFile: 0}
+
+	w, err := testSuite.bucketHandle.CreateObjectChunkWriter(context.Background(), &gcs.CreateObjectRequest{Name: "test_object"}, nil)
+
+	assert.Error(testSuite.T(), err)
+	assert.Nil(testSuite.T(), w)
+}
+
+func (testSuite *BucketHandleTest) TestBucketHandle_FinalizeUploadDestroysBufferPool() {
+	createBucketHandle(testSuite, &controlpb.StorageLayout{})
+	bucketType := gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyExperimentalParallelUploads)
+	testSuite.bucketHandle.bucketType = &bucketType
+	testSuite.bucketHandle.writeConfig = &cfg.WriteConfig{BlockSizeMb: 32, MaxBlocksPerFile: 2}
+	budget := new(atomic.Int64)
+	budget.Store(64 * util.MiB)
+	testSuite.bucketHandle.parallelUploadByteBudget = budget
+	w, err := testSuite.bucketHandle.CreateObjectChunkWriter(context.Background(), &gcs.CreateObjectRequest{Name: "test_object"}, nil)
+	require.NoError(testSuite.T(), err)
+	objWr := w.(*ObjectWriter)
+	require.NotNil(testSuite.T(), objWr.bufferPool)
+	buf, err := objWr.bufferPool.Get(32 * util.MiB)
+	require.NoError(testSuite.T(), err)
+	objWr.bufferPool.Put(buf)
+	require.Equal(testSuite.T(), int64(32*util.MiB), budget.Load())
+
+	_, err = testSuite.bucketHandle.FinalizeUpload(context.Background(), w)
+
+	assert.NoError(testSuite.T(), err)
+	assert.Equal(testSuite.T(), int64(64*util.MiB), budget.Load())
+}
+
+func (testSuite *BucketHandleTest) TestBucketHandle_AbortUploadDestroysBufferPool() {
+	createBucketHandle(testSuite, &controlpb.StorageLayout{})
+	bucketType := gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyExperimentalParallelUploads)
+	testSuite.bucketHandle.bucketType = &bucketType
+	testSuite.bucketHandle.writeConfig = &cfg.WriteConfig{BlockSizeMb: 32, MaxBlocksPerFile: 2}
+	budget := new(atomic.Int64)
+	budget.Store(64 * util.MiB)
+	testSuite.bucketHandle.parallelUploadByteBudget = budget
+	w, err := testSuite.bucketHandle.CreateObjectChunkWriter(context.Background(), &gcs.CreateObjectRequest{Name: "test_object"}, nil)
+	require.NoError(testSuite.T(), err)
+	objWr := w.(*ObjectWriter)
+	require.NotNil(testSuite.T(), objWr.bufferPool)
+	buf, err := objWr.bufferPool.Get(32 * util.MiB)
+	require.NoError(testSuite.T(), err)
+	objWr.bufferPool.Put(buf)
+	require.Equal(testSuite.T(), int64(32*util.MiB), budget.Load())
+
+	err = testSuite.bucketHandle.AbortUpload(context.Background(), w)
+
+	assert.Error(testSuite.T(), err)
+	assert.Equal(testSuite.T(), int64(64*util.MiB), budget.Load())
+}
+
 func (testSuite *BucketHandleTest) TestBucketHandle_CreateObjectWithParallelUploadReturnsCopyError() {
 	createBucketHandle(testSuite, &controlpb.StorageLayout{})
 	bucketType := gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyExperimentalParallelUploads)
@@ -725,6 +796,7 @@ func (testSuite *BucketHandleTest) TestBucketHandle_WriterAttributes() {
 			assert.Equal(t, tt.expectedChunkSize, objWr.ChunkSize)
 			assert.Equal(t, tt.expectedParallelUpload, objWr.EnableParallelUpload)
 			assert.Equal(t, tt.expectedParallelUploadConfig, objWr.ParallelUploadConfig)
+			assert.Equal(t, tt.expectedParallelUpload, objWr.bufferPool != nil)
 		})
 	}
 }
@@ -837,7 +909,7 @@ func (testSuite *BucketHandleTest) TestBucketHandle_StorageClassOverrides() {
 		testSuite.T().Run(scenario.name+"/CreateObjectChunkWriter", func(t *testing.T) {
 			createBucketHandle(testSuite, &controlpb.StorageLayout{})
 			testSuite.bucketHandle.bucketType = &scenario.bucketType
-			testSuite.bucketHandle.writeConfig = &cfg.WriteConfig{RapidWrite: scenario.rapidWrite}
+			testSuite.bucketHandle.writeConfig = &cfg.WriteConfig{RapidWrite: scenario.rapidWrite, MaxBlocksPerFile: 1}
 			req := &gcs.CreateObjectRequest{Name: "test_object_2", StorageClass: scenario.initialStorageClass}
 
 			w, err := testSuite.bucketHandle.CreateObjectChunkWriter(context.Background(), req, nil)
@@ -852,7 +924,7 @@ func (testSuite *BucketHandleTest) TestBucketHandle_StorageClassOverrides() {
 			testSuite.T().Run(scenario.name+"/CreateObject", func(t *testing.T) {
 				createBucketHandle(testSuite, &controlpb.StorageLayout{})
 				testSuite.bucketHandle.bucketType = &scenario.bucketType
-				testSuite.bucketHandle.writeConfig = &cfg.WriteConfig{RapidWrite: scenario.rapidWrite}
+				testSuite.bucketHandle.writeConfig = &cfg.WriteConfig{RapidWrite: scenario.rapidWrite, MaxBlocksPerFile: 1}
 				req := &gcs.CreateObjectRequest{Name: "test_object_1", Contents: strings.NewReader("data"), StorageClass: scenario.initialStorageClass}
 
 				o, err := testSuite.bucketHandle.CreateObject(context.Background(), req)
