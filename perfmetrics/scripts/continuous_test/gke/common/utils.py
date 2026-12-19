@@ -17,6 +17,7 @@
 import asyncio
 import json
 import os
+import secrets
 import shlex
 import subprocess
 import sys
@@ -26,6 +27,71 @@ DEFAULT_MTU = 8896
 # Default configuration for testing on TPU
 DEFAULT_PROJECT_ID = "gcs-fuse-test-ml"
 DEFAULT_ZONE = "europe-west4-a"
+
+# The prefix prow-gob-internal-boskos- is needed to allow passing machine-type
+# from gke csi driver to gcsfuse, bypassing the check at
+# https://github.com/GoogleCloudPlatform/gcs-fuse-csi-driver/blob/15afd00dcc2cfe0f9753ddc53c81631ff037c3f2/pkg/csi_driver/utils.go#L532.
+STAGING_VERSION_PREFIX = "prow-gob-internal-boskos-"
+
+# Artifact Registry repository and image packages pushed by `make build-csi`.
+CSI_DRIVER_IMAGE_REGISTRY = "us-docker.pkg.dev"
+CSI_DRIVER_IMAGE_REPO = "cloudbuild-gcsfuse-csi"
+CSI_DRIVER_IMAGE_NAMES = (
+    "gcs-fuse-csi-driver",
+    "gcs-fuse-csi-driver-metadata-prefetch",
+    "gcs-fuse-csi-driver-sidecar-mounter",
+    "gcs-fuse-csi-driver-webhook",
+)
+# Delete the multi-arch manifest list first so child arch manifests are
+# unreferenced and can be deleted cleanly.
+CSI_DRIVER_TAG_SUFFIXES = ("", "_linux_amd64", "_linux_arm64")
+
+
+def generate_staging_version(base_name):
+  """Generates a unique per-run CSI staging tag with a random hex suffix.
+
+  Preserves STAGING_VERSION_PREFIX so GKE CSI driver passes machine-type to
+  GCSFuse.
+
+  Args:
+      base_name: A short descriptive identifier (e.g. 'orbax-benchmark').
+
+  Returns:
+      A unique staging tag string.
+  """
+  random_hash = secrets.token_hex(6)
+  return f"{STAGING_VERSION_PREFIX}{base_name}-{random_hash}"
+
+
+def resolve_staging_version(
+    base_name, staging_version=None, skip_csi_driver_build=False
+):
+  """Resolves the CSI driver staging version for a test run.
+
+  Args:
+      base_name: Short identifier used when generating a random per-run tag.
+      staging_version: Optional user-supplied staging version tag.
+      skip_csi_driver_build: Whether the CSI driver build step is skipped.
+
+  Returns:
+      The staging version tag to build and/or deploy.
+
+  Raises:
+      ValueError: If skip_csi_driver_build is True and no staging_version was
+        provided.
+  """
+  cleaned = (staging_version or "").strip()
+  if not cleaned:
+    if skip_csi_driver_build:
+      raise ValueError(
+          "--staging_version (or STAGING_VERSION env var) is required when"
+          " --skip_csi_driver_build is set."
+      )
+    return generate_staging_version(base_name)
+
+  if cleaned.startswith(STAGING_VERSION_PREFIX):
+    return cleaned
+  return f"{STAGING_VERSION_PREFIX}{cleaned}"
 
 
 async def run_command_async(command_list, check=True, cwd=None):
@@ -599,8 +665,87 @@ async def create_network(project_id, network_name, subnet_name, region):
   )
 
 
-async def cleanup(project_id, zone, cluster_name, network_name, subnet_name):
-  """Cleans up the created GKE, network, and firewall resources.
+async def _delete_single_image_tag(image_ref):
+  """Deletes a single tagged image in Artifact Registry safely.
+
+  Deletes both the tag and underlying digest when the tag is the only tag on
+  that digest. If another tag also points to the same digest, falls back to
+  removing only this tag so concurrent or unrelated runs are unaffected.
+
+  Args:
+      image_ref: Full Artifact Registry image reference including tag.
+  """
+  _, stderr, returncode = await run_command_async(
+      [
+          "gcloud",
+          "artifacts",
+          "docker",
+          "images",
+          "delete",
+          image_ref,
+          "--quiet",
+      ],
+      check=False,
+  )
+  if returncode != 0 and "because it is tagged" in stderr:
+    await run_command_async(
+        [
+            "gcloud",
+            "artifacts",
+            "docker",
+            "tags",
+            "delete",
+            image_ref,
+            "--quiet",
+        ],
+        check=False,
+    )
+
+
+async def delete_gcsfuse_images(project_id, staging_version):
+  """Deletes per-run CSI driver images and tags from Artifact Registry.
+
+  Args:
+      project_id: The Google Cloud project ID.
+      staging_version: The staging version tag pushed by build_gcsfuse_image.
+  """
+  if not staging_version:
+    return
+
+  print(
+      "Cleaning up Artifact Registry CSI driver images for staging version"
+      f" '{staging_version}'..."
+  )
+
+  async def _delete_package(image_name):
+    base_image = (
+        f"{CSI_DRIVER_IMAGE_REGISTRY}/{project_id}/"
+        f"{CSI_DRIVER_IMAGE_REPO}/{image_name}"
+    )
+    for suffix in CSI_DRIVER_TAG_SUFFIXES:
+      await _delete_single_image_tag(f"{base_image}:{staging_version}{suffix}")
+
+  results = await asyncio.gather(
+      *(_delete_package(name) for name in CSI_DRIVER_IMAGE_NAMES),
+      return_exceptions=True,
+  )
+  for image_name, result in zip(CSI_DRIVER_IMAGE_NAMES, results):
+    if isinstance(result, Exception):
+      print(
+          f"Warning: Failed to clean up images for '{image_name}': {result}",
+          file=sys.stderr,
+      )
+
+
+async def cleanup(
+    project_id,
+    zone,
+    cluster_name,
+    network_name,
+    subnet_name,
+    staging_version=None,
+):
+  """Cleans up the created GKE, network, firewall, and image resources.
 
   Args:
       project_id: The Google Cloud project ID.
@@ -608,6 +753,8 @@ async def cleanup(project_id, zone, cluster_name, network_name, subnet_name):
       cluster_name: The name of the GKE cluster to delete.
       network_name: The name of the VPC network to delete.
       subnet_name: The name of the subnet to delete.
+      staging_version: Optional staging version tag for Artifact Registry image
+        cleanup.
   """
   print("Cleaning up GKE and network resources...")
   # First, delete the cluster, which is the primary user of the firewall rules.
@@ -687,6 +834,9 @@ async def cleanup(project_id, zone, cluster_name, network_name, subnet_name):
       ],
       check=False,
   )
+
+  if staging_version:
+    await delete_gcsfuse_images(project_id, staging_version)
 
   print("Cleanup complete.")
 
