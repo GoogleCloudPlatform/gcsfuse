@@ -18,7 +18,7 @@ import (
 	"fmt"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 // BucketTypeList represents a list of bucket types parsed from a comma-separated string (e.g. "zonal" or "zonal, rcu") in params.yaml.
