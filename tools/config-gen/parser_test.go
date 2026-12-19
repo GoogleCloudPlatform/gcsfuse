@@ -714,6 +714,13 @@ params:
 `,
 			expectedErrorSubstring: "duplicate bucket-type \"rcu;cond-param=true\"",
 		},
+		{
+			name: "UnknownField",
+			yamlContent: `
+unexpected-field: true
+`,
+			expectedErrorSubstring: "field unexpected-field not found",
+		},
 	}
 
 	for _, tc := range testCases {
