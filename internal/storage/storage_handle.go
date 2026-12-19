@@ -89,7 +89,9 @@ var (
 type StorageHandle interface {
 	// In case of non-empty billingProject, this project is set as user-project for
 	// all subsequent calls on the bucket. Calls with user-project will be billed
-	// to that project rather than to the bucket's owning project.
+	// to that project rather than to the bucket's owning project. In case of
+	// empty billingProject, the quota project of the credentials is the
+	// user-project, if they have one.
 	//
 	// A user-project is required for all operations on Requester Pays buckets.
 	BucketHandle(ctx context.Context, bucketName string, billingProject string) (bh *bucketHandle, err error)
@@ -107,6 +109,9 @@ type storageClient struct {
 	rawStorageControlClient *control.StorageControlClient
 	// storageControlClient is with retry for GetStorageLayout and with handling for billing project.
 	storageControlClient StorageControlClient
+	// quotaProject is the quota project of the credentials. It is the user
+	// project of the requests on a bucket that is given no billing project.
+	quotaProject string
 }
 
 // Return clientOpts for both gRPC client and control client.
@@ -497,6 +502,24 @@ func NewStorageHandle(ctx context.Context, clientConfig storageutil.StorageClien
 	if clientConfig.OnlyDir != "" {
 		clientConfig.OnlyDir += "/"
 	}
+
+	// The user project of the requests is the billing project, or else the quota
+	// project of the credentials. GCSFuse sends it itself, on the requests that
+	// accept one. The auth library must not send the quota project as well: that
+	// would put a second value on those requests, and one on RenameFolder, which
+	// GCS rejects. The clients therefore get credentials without a quota project.
+	// The library also reads the quota project from the environment whenever it
+	// creates a client, so take the variable out of the environment.
+	quotaProject := storageutil.QuotaProject(ctx, &clientConfig)
+	if err = os.Unsetenv(storageutil.QuotaProjectEnvVar); err != nil {
+		return nil, fmt.Errorf("could not unset %s: %w", storageutil.QuotaProjectEnvVar, err)
+	}
+	if quotaProject != "" && billingProject == "" {
+		logger.Infof("GCS requests name %q, the quota project of the credentials, as their user project.", quotaProject)
+	} else if quotaProject != "" {
+		logger.Infof("GCS requests name the billing project %q as their user project, not %q, the quota project of the credentials.", billingProject, quotaProject)
+	}
+
 	// The default protocol for the Go Storage control client's folders API is gRPC.
 	// gcsfuse will initially mirror this behavior due to the client's lack of HTTP support.
 	var controlClient StorageControlClient
@@ -520,7 +543,7 @@ func NewStorageHandle(ctx context.Context, clientConfig storageutil.StorageClien
 		// This client is used during mount initialization and subsequent bucket type lookups
 		// for GetStorageLayout operations only, and has stall retries enabled by default on GetStorageLayout calls.
 		controlClient = NewStorageControlClient(rawStorageControlClient, &clientConfig,
-			WithBillingProject(billingProject),
+			WithBillingProject(resolveUserProject(billingProject, quotaProject)),
 		)
 	} else if clientConfig.EnableHNS {
 		logger.Infof("Skipping storage control client creation for custom-endpoint %q.", clientConfig.CustomEndpoint)
@@ -530,8 +553,20 @@ func NewStorageHandle(ctx context.Context, clientConfig storageutil.StorageClien
 		rawStorageControlClient: rawStorageControlClient,
 		storageControlClient:    controlClient,
 		clientConfig:            clientConfig,
+		quotaProject:            quotaProject,
 	}
 	return
+}
+
+// resolveUserProject returns the project that requests name as their user
+// project, which is the project that GCS bills and charges quota to. It is the
+// billing project if there is one, or else the quota project of the
+// credentials.
+func resolveUserProject(billingProject, quotaProject string) string {
+	if billingProject != "" {
+		return billingProject
+	}
+	return quotaProject
 }
 
 func (sh *storageClient) getClient(ctx context.Context, isBucketRapid bool, bucketName string, billingProject string) (*storage.Client, error) {
@@ -612,14 +647,15 @@ func (sh *storageClient) BucketHandle(ctx context.Context, bucketName string, bi
 		return nil, fmt.Errorf("storageLayout call failed: %s", err)
 	}
 
-	client, err = sh.getClient(ctx, bucketType.IsRapid(), bucketName, billingProject)
+	userProject := resolveUserProject(billingProject, sh.quotaProject)
+	client, err = sh.getClient(ctx, bucketType.IsRapid(), bucketName, userProject)
 	if err != nil {
 		return nil, err
 	}
 
 	storageBucketHandle := client.Bucket(bucketName)
-	if billingProject != "" {
-		storageBucketHandle = storageBucketHandle.UserProject(billingProject)
+	if userProject != "" {
+		storageBucketHandle = storageBucketHandle.UserProject(userProject)
 	}
 	if sh.storageControlClient == nil && sh.clientConfig.EnableMountRetries {
 		err = sh.verifyNonHNSBucketAccess(ctx, storageBucketHandle, bucketName)
@@ -632,7 +668,7 @@ func (sh *storageClient) BucketHandle(ctx context.Context, bucketName string, bi
 	if sh.rawStorageControlClient != nil {
 		controlClient = NewStorageControlClient(sh.rawStorageControlClient, &sh.clientConfig,
 			WithRetriesOnFolderAPI(),
-			WithBillingProject(billingProject),
+			WithBillingProject(userProject),
 		)
 	}
 
@@ -649,7 +685,7 @@ func (sh *storageClient) BucketHandle(ctx context.Context, bucketName string, bi
 		bucketName:               bucketName,
 		controlClient:            controlClient,
 		bucketType:               bucketType,
-		billingProject:           billingProject,
+		billingProject:           userProject,
 		writeConfig:              sh.clientConfig.WriteConfig,
 		disableGrpcReadChecksums: disableGrpcReadChecksums,
 	}

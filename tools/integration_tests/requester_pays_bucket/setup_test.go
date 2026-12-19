@@ -60,6 +60,11 @@ type env struct {
 	storageClient *storage.Client
 	ctx           context.Context
 	bucketName    string
+	cfg           *test_suite.TestConfig
+	bucketType    string
+	// runQuotaProjectTests is true while TestMain runs the quota project tests.
+	// Those tests create their own mounts, so nothing is mounted for the package then.
+	runQuotaProjectTests bool
 }
 
 var (
@@ -157,9 +162,20 @@ func TestMain(m *testing.M) {
 	bucketType := setup.TestEnvironment(testEnv.ctx, &cfg.RequesterPaysBucket[0])
 	flags := setup.BuildFlagSets(cfg.RequesterPaysBucket[0], bucketType, "")
 	setup.SetUpTestDirForTestBucket(&cfg.RequesterPaysBucket[0])
+	testEnv.cfg = &cfg.RequesterPaysBucket[0]
+	testEnv.bucketType = bucketType
 
 	log.Println("Running static mounting tests...")
 	successCode := static_mounting.RunTestsWithConfigFile(&cfg.RequesterPaysBucket[0], flags, m)
+
+	if successCode == 0 {
+		// The quota project tests create their own mounts, so run them once here,
+		// while nothing is mounted for the package.
+		log.Printf("Running quota project tests ...")
+		testEnv.runQuotaProjectTests = true
+		successCode = setup.ExecuteTest(m)
+		testEnv.runQuotaProjectTests = false
+	}
 
 	if successCode == 0 {
 		log.Printf("Running only-dir mounting tests ...")
