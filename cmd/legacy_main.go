@@ -28,6 +28,7 @@ import (
 	"os/signal"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -423,6 +424,18 @@ func logGCSFuseMountInformation(mountInfo *mountInfo) {
 	logger.Info("GCSFuse Config", "Full Config", mountInfo.config)
 }
 
+// daemonArgs prepares the CLI arguments for the daemonized child process by
+// appending "--foreground" after user flags (or immediately before the "--"
+// terminator when dashTailLen > 0, as determined by Cobra's ArgsLenAtDash)
+// so it overrides any user-supplied --foreground=false.
+func daemonArgs(origArgs []string, dashTailLen int) []string {
+	args := slices.Clone(origArgs)
+	if dashTailLen > 0 && dashTailLen <= len(args) {
+		return slices.Insert(args, len(args)-dashTailLen, "--foreground")
+	}
+	return append(args, "--foreground")
+}
+
 func Mount(mountInfo *mountInfo, bucketName, mountPoint string) (err error) {
 	newConfig := mountInfo.config
 
@@ -476,6 +489,14 @@ func Mount(mountInfo *mountInfo, bucketName, mountPoint string) (err error) {
 	// If we haven't been asked to run in foreground mode, we should run a daemon
 	// with the foreground flag set and wait for it to mount.
 	if !newConfig.Foreground {
+		if _, inBg := os.LookupEnv(logger.GCSFuseInBackgroundMode); inBg {
+			err = fmt.Errorf("refusing to recursively daemonize when %s is already set", logger.GCSFuseInBackgroundMode)
+			if err2 := daemonize.SignalOutcome(err); err2 != nil {
+				logger.Errorf("Failed to signal error to parent-process from daemon: %v", err2)
+			}
+			return err
+		}
+
 		// Find the executable.
 		var path string
 		path, err = osext.Executable()
@@ -484,10 +505,9 @@ func Mount(mountInfo *mountInfo, bucketName, mountPoint string) (err error) {
 			return
 		}
 
-		// Set up arguments. Be sure to use foreground mode, and to send along the
-		// potentially-modified mount point.
-		args := append([]string{"--foreground"}, os.Args[1:]...)
-		args[len(args)-1] = mountPoint
+		// Set up arguments. Be sure to use foreground mode. Relative mount points
+		// are resolved in the child via GCSFUSE_PARENT_PROCESS_DIR and HOME.
+		args := daemonArgs(os.Args[1:], mountInfo.dashTailLen)
 
 		env := forwardedEnvVars()
 

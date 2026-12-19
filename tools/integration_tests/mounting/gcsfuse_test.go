@@ -526,6 +526,49 @@ func (t *GcsfuseTest) ForegroundMode() {
 	AssertEq(nil, err)
 }
 
+func (t *GcsfuseTest) ExplicitForegroundFalse() {
+	testCases := []struct {
+		name string
+		args []string
+	}{
+		{
+			name: "double_hyphen_foreground_false",
+			args: []string{"--foreground=false", canned.FakeBucketName, t.dir},
+		},
+		{
+			name: "single_hyphen_foreground_false",
+			args: []string{"-foreground=false", canned.FakeBucketName, t.dir},
+		},
+		{
+			name: "repeated_foreground_ending_in_false",
+			args: []string{"--foreground=true", "--foreground=false", canned.FakeBucketName, t.dir},
+		},
+		{
+			name: "foreground_false_with_dash_dash",
+			args: []string{"--foreground=false", "--", canned.FakeBucketName, t.dir},
+		},
+		{
+			name: "trailing_foreground_false_after_mount_point",
+			args: []string{canned.FakeBucketName, t.dir, "--foreground=false"},
+		},
+	}
+
+	for _, tc := range testCases {
+		err := t.runGcsfuse(tc.args)
+		AssertEq(nil, err, "case %s", tc.name)
+
+		// The file system should be available.
+		fi, err := os.Lstat(path.Join(t.dir, canned.TopLevelFile))
+		AssertEq(nil, err, "case %s", tc.name)
+		ExpectEq(os.FileMode(0644), fi.Mode(), "case %s", tc.name)
+		ExpectEq(len(canned.TopLevelFile_Contents), fi.Size(), "case %s", tc.name)
+
+		// Unmounting should work fine.
+		err = util.Unmount(t.dir)
+		AssertEq(nil, err, "case %s", tc.name)
+	}
+}
+
 func (t *GcsfuseTest) VersionFlags() {
 	testCases := []struct {
 		args []string
