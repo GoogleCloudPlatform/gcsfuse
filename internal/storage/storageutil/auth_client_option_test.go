@@ -22,6 +22,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"google.golang.org/api/option"
 )
 
@@ -73,8 +74,24 @@ func Test_GetClientAuthOptionsAndTokenSource_TokenUrlWithMountRetries(t *testing
 
 	assert.NoError(t, err)
 	assert.NotNil(t, tokenSrc)
-	assert.IsType(t, &retryingTokenSource{}, tokenSrc)
+	// Bounded credential retries are the outermost layer; mount retries are inside.
+	require.IsType(t, &credRetryingTokenSource{}, tokenSrc)
+	assert.IsType(t, &retryingTokenSource{}, tokenSrc.(*credRetryingTokenSource).base)
 	assert.Len(t, clientOpts, 1)
+}
+
+func Test_GetClientAuthOptionsAndTokenSource_TokenUrlWrappedWithCredentialRetries(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintln(w, `{"access_token":"dummy-token","token_type":"Bearer"}`)
+	}))
+	defer server.Close()
+	config := &StorageClientConfig{TokenUrl: server.URL}
+
+	_, tokenSrc, err := GetClientAuthOptionsAndTokenSource(context.TODO(), config)
+
+	assert.NoError(t, err)
+	assert.IsType(t, &credRetryingTokenSource{}, tokenSrc)
 }
 
 func Test_GetClientAuthOptionsAndTokenSource_FallbackToKeyFileSuccess(t *testing.T) {

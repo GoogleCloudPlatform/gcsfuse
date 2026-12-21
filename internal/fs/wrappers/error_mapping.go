@@ -24,6 +24,7 @@ import (
 	"cloud.google.com/go/storage"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/fs/gcsfuse_errors"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/logger"
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/storageutil"
 	"github.com/jacobsa/fuse/fuseops"
 	"github.com/jacobsa/fuse/fuseutil"
 	"google.golang.org/api/googleapi"
@@ -73,6 +74,13 @@ func errno(err error) error {
 
 	// Cannot authenticate or Permission denied.
 	if strings.Contains(err.Error(), "oauth2: cannot fetch token") {
+		return syscall.EACCES
+	}
+
+	// Credential-fetch failures from cloud.google.com/go/auth (credential
+	// helper, STS, IAMCredentials) after bounded retries. Same treatment as the
+	// legacy oauth2 path above and as gRPC Unauthenticated below.
+	if storageutil.IsCredentialFetchError(err) {
 		return syscall.EACCES
 	}
 

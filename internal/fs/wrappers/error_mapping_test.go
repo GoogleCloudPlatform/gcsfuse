@@ -15,13 +15,16 @@
 package wrappers
 
 import (
+	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"syscall"
 	"testing"
 
 	"github.com/googleapis/gax-go/v2/apierror"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/fs/gcsfuse_errors"
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/storageutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
 	"google.golang.org/api/googleapi"
@@ -111,4 +114,39 @@ func (testSuite *ErrorMapping) TestFileNotFoundError() {
 	gotErrno := errno(notFoundErr)
 
 	assert.Equal(testSuite.T(), syscall.ENOENT, gotErrno)
+}
+
+func (testSuite *ErrorMapping) TestCredentialFetchErrorHttpPath() {
+	credErr := &storageutil.CredentialFetchError{
+		Attempts: 5,
+		Err:      fmt.Errorf("credentials: executable command failed with exit code 1: exit status 1"),
+	}
+	httpErr := &url.Error{Op: "Get", URL: "https://storage.googleapis.com/storage/v1/b/bucket/o/obj", Err: credErr}
+
+	gotErrno := errno(fmt.Errorf("StatObject: %w", httpErr))
+
+	assert.Equal(testSuite.T(), syscall.EACCES, gotErrno)
+}
+
+func (testSuite *ErrorMapping) TestCredentialFetchErrorWrappedWithV() {
+	credErr := &storageutil.CredentialFetchError{Attempts: 5, Err: fmt.Errorf("credentials: status code 403: denied")}
+
+	gotErrno := errno(fmt.Errorf("StatObject: %v", credErr))
+
+	assert.Equal(testSuite.T(), syscall.EACCES, gotErrno)
+}
+
+func (testSuite *ErrorMapping) TestUntaggedGoAuthErrorStillEIO() {
+	// Untagged errors (not produced by the credential retry wrappers) keep the default mapping.
+	gotErrno := errno(fmt.Errorf("credentials: status code 503: unavailable"))
+
+	assert.Equal(testSuite.T(), DefaultFSError, gotErrno)
+}
+
+func (testSuite *ErrorMapping) TestInterruptedCredentialFetchIsEINTR() {
+	err := fmt.Errorf("credential fetch interrupted: %w (last credential error: %v)", context.Canceled, "exit status 1")
+
+	gotErrno := errno(err)
+
+	assert.Equal(testSuite.T(), syscall.EINTR, gotErrno)
 }

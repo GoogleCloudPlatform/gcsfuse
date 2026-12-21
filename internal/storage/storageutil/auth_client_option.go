@@ -45,6 +45,10 @@ func GetClientAuthOptionsAndTokenSource(ctx context.Context, config *StorageClie
 			}
 		}
 
+		// Bounded credential-fetch retries; exhausted failures are tagged as
+		// CredentialFetchError so API-level retry loops don't retry them again.
+		tokenSrc = newCredRetryingTokenSource(tokenSrc)
+
 		clientOpts := []option.ClientOption{option.WithTokenSource(tokenSrc)}
 		return clientOpts, tokenSrc, nil
 	}
@@ -62,6 +66,10 @@ func GetClientAuthOptionsAndTokenSource(ctx context.Context, config *StorageClie
 			retryConfig: retryConfig,
 		}
 	}
+	// Bounded credential-fetch retries (helper / STS / IAMCredentials failures),
+	// independent of --max-retry-attempts. Exhausted failures are tagged as
+	// CredentialFetchError so API-level retry loops don't retry them again.
+	tokenProvider = newCredRetryingTokenProvider(tokenProvider)
 
 	tokenSrc := oauth2adapt.TokenSourceFromTokenProvider(tokenProvider)
 
