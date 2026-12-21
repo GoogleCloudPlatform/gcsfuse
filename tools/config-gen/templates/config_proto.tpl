@@ -23,9 +23,9 @@ option go_package = "github.com/googlecloudplatform/gcsfuse/v4/cfg/pb";
 
 // Next available tag ID: 4
 message ConfigPayload {
+  // Tags 2 (app_name) and 3 (mount_id) are reserved; both are sent in User-Agent.
+  reserved 2, 3;
   Config config = 1;
-  string app_name = 2;
-  string mount_id = 3;
 }
 
 // Next available tag ID: {{.NextProtoTag}}
