@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"cloud.google.com/go/auth"
+	"github.com/google/uuid"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/logger"
 	"golang.org/x/oauth2"
 	"google.golang.org/grpc/codes"
@@ -112,16 +113,16 @@ func isPermanentCredentialError(err error) bool {
 	return false
 }
 
-// credentialRetryPolicy configures the bounded credential-fetch retries.
-type credentialRetryPolicy struct {
-	maxAttempts int
-	backoff     exponentialBackoffConfig
-}
-
-func defaultCredentialRetryPolicy() credentialRetryPolicy {
-	return credentialRetryPolicy{
-		maxAttempts: DefaultCredentialFetchMaxAttempts,
-		backoff: exponentialBackoffConfig{
+// defaultCredentialRetryConfig returns the bounded retry config used for
+// credential fetches. It reuses the generic RetryConfig /
+// ExecuteWithCustomShouldRetry machinery, but with its own small attempt limit
+// (independent of --max-retry-attempts) and backoff.
+func defaultCredentialRetryConfig() *RetryConfig {
+	return &RetryConfig{
+		// Per-attempt limit; matches the default credential-helper timeout.
+		RetryDeadline: DefaultRetryDeadline,
+		MaxAttempts:   DefaultCredentialFetchMaxAttempts,
+		BackoffConfig: exponentialBackoffConfig{
 			initial:    DefaultCredentialFetchInitialBackoff,
 			max:        DefaultCredentialFetchMaxBackoff,
 			multiplier: DefaultCredentialFetchBackoffMultiple,
@@ -129,70 +130,61 @@ func defaultCredentialRetryPolicy() credentialRetryPolicy {
 	}
 }
 
-// fetchWithCredentialRetry runs fetch up to policy.maxAttempts times with
-// jittered exponential backoff. Exhausted (or permanent) failures are returned
-// as *CredentialFetchError. If ctx is cancelled while waiting, the context
-// error is returned (wrapped) so that callers map it to EINTR, not EACCES.
-func fetchWithCredentialRetry[T any](ctx context.Context, policy credentialRetryPolicy, fetch func(context.Context) (T, error)) (T, error) {
-	var zero T
-	maxAttempts := max(1, policy.maxAttempts)
-	backoff := newExponentialBackoff(&policy.backoff)
-
-	var lastErr error
-	attempt := 1
-	for ; ; attempt++ {
-		result, err := fetch(ctx)
-		if err == nil {
-			if attempt > 1 {
-				logger.Infof("Credential fetch succeeded on attempt %d", attempt)
-			}
-			return result, nil
-		}
-		lastErr = err
-
-		if attempt >= maxAttempts || isPermanentCredentialError(err) {
-			break
-		}
-
-		logger.Warnf("Credential fetch attempt %d/%d failed, retrying: %v", attempt, maxAttempts, err)
-		if waitErr := backoff.waitWithJitter(ctx); waitErr != nil {
-			return zero, fmt.Errorf("credential fetch interrupted: %w (last credential error: %v)", waitErr, lastErr)
-		}
+// fetchWithCredentialRetry runs fetch with bounded retries via
+// ExecuteWithCustomShouldRetry. Typed permanent auth errors are not retried.
+// Exhausted (or permanent) failures are returned as *CredentialFetchError. If
+// the caller's ctx is cancelled, the (wrapped) context error is returned
+// untagged so that callers map it to EINTR, not EACCES.
+func fetchWithCredentialRetry[T any](ctx context.Context, config *RetryConfig, operationName string, fetch func(context.Context) (T, error)) (T, error) {
+	attempts := 0
+	apiCall := func(attemptCtx context.Context) (T, error) {
+		attempts++
+		return fetch(attemptCtx)
+	}
+	shouldRetry := func(err error) bool {
+		return !isPermanentCredentialError(err)
 	}
 
-	logger.Errorf("Credential fetch failed after %d attempt(s): %v", attempt, lastErr)
-	return zero, &CredentialFetchError{Attempts: attempt, Err: lastErr}
+	result, err := ExecuteWithCustomShouldRetry(ctx, config, operationName, "credential-fetch", uuid.NewString(), apiCall, shouldRetry)
+	if err == nil {
+		return result, nil
+	}
+	if ctx.Err() != nil {
+		return result, err
+	}
+	logger.Errorf("Credential fetch failed after %d attempt(s): %v", attempts, err)
+	return result, &CredentialFetchError{Attempts: attempts, Err: err}
 }
 
 // credRetryingTokenProvider wraps an auth.TokenProvider with bounded
 // credential-fetch retries and tags exhausted failures as CredentialFetchError.
 type credRetryingTokenProvider struct {
-	base   auth.TokenProvider
-	policy credentialRetryPolicy
+	base        auth.TokenProvider
+	retryConfig *RetryConfig
 }
 
 func newCredRetryingTokenProvider(base auth.TokenProvider) *credRetryingTokenProvider {
-	return &credRetryingTokenProvider{base: base, policy: defaultCredentialRetryPolicy()}
+	return &credRetryingTokenProvider{base: base, retryConfig: defaultCredentialRetryConfig()}
 }
 
 func (p *credRetryingTokenProvider) Token(ctx context.Context) (*auth.Token, error) {
-	return fetchWithCredentialRetry(ctx, p.policy, p.base.Token)
+	return fetchWithCredentialRetry(ctx, p.retryConfig, "CredentialTokenProvider.Token", p.base.Token)
 }
 
 // credRetryingTokenSource is the oauth2.TokenSource equivalent of
 // credRetryingTokenProvider (used for the --token-url flow).
 type credRetryingTokenSource struct {
-	base   oauth2.TokenSource
-	policy credentialRetryPolicy
+	base        oauth2.TokenSource
+	retryConfig *RetryConfig
 }
 
 func newCredRetryingTokenSource(base oauth2.TokenSource) *credRetryingTokenSource {
-	return &credRetryingTokenSource{base: base, policy: defaultCredentialRetryPolicy()}
+	return &credRetryingTokenSource{base: base, retryConfig: defaultCredentialRetryConfig()}
 }
 
 func (s *credRetryingTokenSource) Token() (*oauth2.Token, error) {
-	// oauth2.TokenSource has no context; the policy itself is bounded.
-	return fetchWithCredentialRetry(context.Background(), s.policy, func(context.Context) (*oauth2.Token, error) {
+	// oauth2.TokenSource has no context; the retry config itself is bounded.
+	return fetchWithCredentialRetry(context.Background(), s.retryConfig, "CredentialTokenSource.Token", func(context.Context) (*oauth2.Token, error) {
 		return s.base.Token()
 	})
 }

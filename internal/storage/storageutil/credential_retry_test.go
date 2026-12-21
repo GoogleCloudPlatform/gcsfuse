@@ -33,15 +33,8 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-func fastCredentialRetryPolicy(maxAttempts int) credentialRetryPolicy {
-	return credentialRetryPolicy{
-		maxAttempts: maxAttempts,
-		backoff: exponentialBackoffConfig{
-			initial:    time.Microsecond,
-			max:        10 * time.Microsecond,
-			multiplier: 2,
-		},
-	}
+func fastCredentialRetryConfig(maxAttempts int) *RetryConfig {
+	return NewRetryConfigForTesting(time.Second, time.Microsecond, 10*time.Microsecond, 2, maxAttempts)
 }
 
 // Mirrors the error built by cloud.google.com/go/auth for a credential helper
@@ -132,7 +125,7 @@ func TestCredRetryingTokenProvider(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			mock := &mockTokenProvider{errs: tc.errs}
-			p := &credRetryingTokenProvider{base: mock, policy: fastCredentialRetryPolicy(tc.maxAttempts)}
+			p := &credRetryingTokenProvider{base: mock, retryConfig: fastCredentialRetryConfig(tc.maxAttempts)}
 
 			tok, err := p.Token(context.Background())
 
@@ -159,29 +152,38 @@ func TestCredRetryingTokenProvider(t *testing.T) {
 	}
 }
 
-func TestCredRetryingTokenProvider_ContextCancelledDuringBackoff(t *testing.T) {
+// cancellingTokenProvider fails and cancels the caller's context on the first call.
+type cancellingTokenProvider struct {
+	cancel context.CancelFunc
+	err    error
+	calls  int
+}
+
+func (c *cancellingTokenProvider) Token(context.Context) (*auth.Token, error) {
+	c.calls++
+	c.cancel()
+	return nil, c.err
+}
+
+func TestCredRetryingTokenProvider_ContextCancelledDuringRetry(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	mock := &mockTokenProvider{errs: []error{helperExitError(t), helperExitError(t)}}
+	base := &cancellingTokenProvider{cancel: cancel, err: helperExitError(t)}
 	p := &credRetryingTokenProvider{
-		base: mock,
-		policy: credentialRetryPolicy{
-			maxAttempts: 5,
-			backoff:     exponentialBackoffConfig{initial: time.Hour, max: time.Hour, multiplier: 2},
-		},
+		base:        base,
+		retryConfig: NewRetryConfigForTesting(time.Second, time.Hour, time.Hour, 2, 5),
 	}
-	cancel()
 
 	_, err := p.Token(ctx)
 
 	require.Error(t, err)
 	assert.ErrorIs(t, err, context.Canceled)
 	assert.False(t, IsCredentialFetchError(err), "interrupted fetch must map to EINTR, not EACCES")
-	assert.Equal(t, 1, mock.calls)
+	assert.Equal(t, 1, base.calls)
 }
 
 func TestCredRetryingTokenSource(t *testing.T) {
 	mock := &mockTokenSource{errs: []error{errors.New("oauth2: cannot fetch token: 503"), nil}}
-	s := &credRetryingTokenSource{base: mock, policy: fastCredentialRetryPolicy(3)}
+	s := &credRetryingTokenSource{base: mock, retryConfig: fastCredentialRetryConfig(3)}
 
 	tok, err := s.Token()
 
@@ -190,7 +192,7 @@ func TestCredRetryingTokenSource(t *testing.T) {
 	assert.Equal(t, 2, mock.calls)
 
 	failing := &mockTokenSource{errs: []error{errors.New("e1"), errors.New("e2"), errors.New("e3")}}
-	s = &credRetryingTokenSource{base: failing, policy: fastCredentialRetryPolicy(2)}
+	s = &credRetryingTokenSource{base: failing, retryConfig: fastCredentialRetryConfig(2)}
 
 	_, err = s.Token()
 
@@ -200,10 +202,10 @@ func TestCredRetryingTokenSource(t *testing.T) {
 }
 
 func TestDefaultCredentialRetryPolicyFitsPerAttemptDeadline(t *testing.T) {
-	p := defaultCredentialRetryPolicy()
-	b := newExponentialBackoff(&p.backoff)
+	c := defaultCredentialRetryConfig()
+	b := newExponentialBackoff(&c.BackoffConfig)
 	var total time.Duration
-	for i := 1; i < p.maxAttempts; i++ {
+	for i := 1; i < c.MaxAttempts; i++ {
 		total += b.nextDuration()
 	}
 	assert.Less(t, total, DefaultRetryDeadline, "credential backoff budget must stay below the per-attempt deadline")
