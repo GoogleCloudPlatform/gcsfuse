@@ -1608,6 +1608,18 @@ params:
         - group: "high-performance"
           value: 1600
 
+  - config-path: "write.global-mem-limit-mb"
+    proto-tag: 166
+    flag-name: "write-global-mem-limit-mb"
+    type: "int"
+    usage: >-
+      Specifies the soft mount-wide memory limit in MiB for gRPC parallel uploads.
+      Each active upload is guaranteed one block, so memory usage can exceed this limit when many files upload concurrently.
+      The value should be >= 0 or -1 (for unlimited).
+    # TODO(b/584557180): -1 is a placeholder value; update once experiments complete and the optimal value is determined.
+    default: -1
+    hide-flag: true
+
   - config-path: "write.max-blocks-per-file"
     proto-tag: 158
     flag-name: "write-max-blocks-per-file"

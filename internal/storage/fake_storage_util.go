@@ -63,12 +63,14 @@ func (f *fakeStorage) CreateStorageHandle() (sh StorageHandle) {
 	if f.mockClient == nil {
 		f.mockClient = new(MockStorageControlClient)
 	}
+	writeConfig := &cfg.WriteConfig{}
 	sh = &storageClient{
 		httpClient:               f.fakeStorageServer.Client(),
 		grpcClient:               f.fakeStorageServer.Client(),
 		grpcClientWithBidiConfig: f.fakeStorageServer.Client(),
 		storageControlClient:     f.mockClient,
-		clientConfig:             storageutil.StorageClientConfig{ClientProtocol: f.protocol, WriteConfig: &cfg.WriteConfig{}},
+		clientConfig:             storageutil.StorageClientConfig{ClientProtocol: f.protocol, WriteConfig: writeConfig},
+		parallelUploadByteBudget: newParallelUploadByteBudget(writeConfig),
 	}
 	return
 }

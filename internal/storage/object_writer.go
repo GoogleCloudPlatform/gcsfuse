@@ -21,6 +21,7 @@ package storage
 
 import (
 	"cloud.google.com/go/storage"
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/block"
 )
 
 // ObjectWriter is a wrapper over storage.Writer and implements
@@ -28,6 +29,9 @@ import (
 // It is used to write content to GCS object via resumable upload API.
 type ObjectWriter struct {
 	*storage.Writer
+	// bufferPool is destroyed after Writer.Close or Writer.Abort returns so all
+	// in-flight buffers have been put back.
+	bufferPool *block.MmapBufferPool
 }
 
 func (e *ObjectWriter) ObjectName() string {
@@ -36,4 +40,20 @@ func (e *ObjectWriter) ObjectName() string {
 
 func (e *ObjectWriter) Attrs() *storage.ObjectAttrs {
 	return e.Writer.Attrs()
+}
+
+func (e *ObjectWriter) Close() error {
+	err := e.Writer.Close()
+	if e.bufferPool != nil {
+		e.bufferPool.Destroy()
+	}
+	return err
+}
+
+func (e *ObjectWriter) Abort() error {
+	err := e.Writer.Abort()
+	if e.bufferPool != nil {
+		e.bufferPool.Destroy()
+	}
+	return err
 }

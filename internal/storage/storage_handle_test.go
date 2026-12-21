@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -36,6 +37,7 @@ import (
 	"github.com/googlecloudplatform/gcsfuse/v4/cfg"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/gcs"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/storageutil"
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/util"
 	"github.com/googlecloudplatform/gcsfuse/v4/metrics"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -307,6 +309,42 @@ func (testSuite *StorageHandleTest) TestBucketHandle_ControlClientIsWrappedWithB
 	billingProjectWrapper, ok := controlClient.(*storageControlClientWithBillingProject)
 	require.True(testSuite.T(), ok, "Expected a billing project wrapper")
 	assert.Equal(testSuite.T(), projectID, billingProjectWrapper.billingProject)
+}
+
+func TestNewParallelUploadByteBudget(t *testing.T) {
+	tests := []struct {
+		name     string
+		wc       *cfg.WriteConfig
+		expected int64
+	}{
+		{name: "nil_config", wc: nil, expected: math.MaxInt64},
+		{name: "unlimited", wc: &cfg.WriteConfig{GlobalMemLimitMb: -1}, expected: math.MaxInt64},
+		{name: "zero", wc: &cfg.WriteConfig{GlobalMemLimitMb: 0}, expected: 0},
+		{name: "positive", wc: &cfg.WriteConfig{GlobalMemLimitMb: 128}, expected: 128 * util.MiB},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			budget := newParallelUploadByteBudget(tc.wc)
+
+			assert.Equal(t, tc.expected, budget.Load())
+		})
+	}
+}
+
+func (testSuite *StorageHandleTest) TestBucketHandle_SharesParallelUploadByteBudget() {
+	mockClient := new(MockStorageControlClient)
+	mockClient.On("GetStorageLayout", mock.Anything, mock.Anything, mock.Anything).Return(&controlpb.StorageLayout{}, nil)
+	fs := NewFakeStorageWithMockClient(mockClient, cfg.HTTP2)
+	defer fs.ShutDown()
+	sh := fs.CreateStorageHandle()
+
+	bh1, err1 := sh.BucketHandle(testSuite.ctx, "bucket-1", "")
+	bh2, err2 := sh.BucketHandle(testSuite.ctx, "bucket-2", "")
+
+	require.NoError(testSuite.T(), err1)
+	require.NoError(testSuite.T(), err2)
+	assert.Same(testSuite.T(), bh1.parallelUploadByteBudget, bh2.parallelUploadByteBudget)
 }
 
 func (testSuite *StorageHandleTest) TestLookupBucketType_RapidCacheInfo() {

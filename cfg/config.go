@@ -901,6 +901,8 @@ type WriteConfig struct {
 
 	GlobalMaxBlocks int64 `yaml:"global-max-blocks"`
 
+	GlobalMemLimitMb int64 `yaml:"global-mem-limit-mb"`
+
 	MaxBlocksPerFile int64 `yaml:"max-blocks-per-file"`
 
 	RapidWrite RapidWriteStrategy `yaml:"rapid-write"`
@@ -1616,6 +1618,12 @@ func BuildFlagSet(flagSet *pflag.FlagSet) error {
 
 	flagSet.IntP("write-global-max-blocks", "", 4, "Specifies the maximum number of blocks available for streaming writes across all files. The value should be >= 0 or -1 (for infinite blocks). A value of 0 disables streaming writes.")
 
+	flagSet.IntP("write-global-mem-limit-mb", "", -1, "Specifies the soft mount-wide memory limit in MiB for gRPC parallel uploads. Each active upload is guaranteed one block, so memory usage can exceed this limit when many files upload concurrently. The value should be >= 0 or -1 (for unlimited).")
+
+	if err := flagSet.MarkHidden("write-global-mem-limit-mb"); err != nil {
+		return err
+	}
+
 	flagSet.IntP("write-max-blocks-per-file", "", 1, "Specifies the maximum number of blocks to be used by a single file for streaming writes. The value should be >= 1 or -1 (for a CPU-based limit).")
 
 	if err := flagSet.MarkHidden("write-max-blocks-per-file"); err != nil {
@@ -2272,6 +2280,10 @@ func BindFlags(v *viper.Viper, flagSet *pflag.FlagSet) error {
 	}
 
 	if err := v.BindPFlag("write.global-max-blocks", flagSet.Lookup("write-global-max-blocks")); err != nil {
+		return err
+	}
+
+	if err := v.BindPFlag("write.global-mem-limit-mb", flagSet.Lookup("write-global-mem-limit-mb")); err != nil {
 		return err
 	}
 
