@@ -474,7 +474,9 @@ func (t *GcsfuseTest) RelativeMountPointWithTrailingSpaceInParentDir() {
 	mountDir := filepath.Join(parentDir, "mnt")
 	err := os.MkdirAll(mountDir, 0755)
 	AssertEq(nil, err)
-	defer os.RemoveAll(parentDir)
+	defer func() {
+		ExpectEq(nil, os.RemoveAll(parentDir))
+	}()
 
 	cmd := t.gcsfuseCommand([]string{
 		canned.FakeBucketName,
@@ -485,7 +487,9 @@ func (t *GcsfuseTest) RelativeMountPointWithTrailingSpaceInParentDir() {
 
 	output, err := cmd.CombinedOutput()
 	AssertEq(nil, err, "output:\n%s", output)
-	defer util.Unmount(mountDir)
+	defer func() {
+		ExpectEq(nil, util.Unmount(mountDir))
+	}()
 
 	// The file system should be available.
 	fi, err := os.Lstat(filepath.Join(mountDir, canned.TopLevelFile))
