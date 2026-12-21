@@ -529,26 +529,466 @@ var (
 	gcsReadCountReadTypeUnknownAttrSet                                                                     = metric.WithAttributeSet(attribute.NewSet(attribute.String("read_type", "Unknown")))
 	gcsReaderCountIoMethodClosedAttrSet                                                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("io_method", "closed")))
 	gcsReaderCountIoMethodOpenedAttrSet                                                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("io_method", "opened")))
-	gcsRequestCountGcsMethodAbortUploadAttrSet                                                             = metric.WithAttributeSet(attribute.NewSet(attribute.String("gcs_method", "AbortUpload")))
-	gcsRequestCountGcsMethodComposeObjectsAttrSet                                                          = metric.WithAttributeSet(attribute.NewSet(attribute.String("gcs_method", "ComposeObjects")))
-	gcsRequestCountGcsMethodCopyObjectAttrSet                                                              = metric.WithAttributeSet(attribute.NewSet(attribute.String("gcs_method", "CopyObject")))
-	gcsRequestCountGcsMethodCreateAppendableObjectWriterAttrSet                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("gcs_method", "CreateAppendableObjectWriter")))
-	gcsRequestCountGcsMethodCreateFolderAttrSet                                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("gcs_method", "CreateFolder")))
-	gcsRequestCountGcsMethodCreateObjectAttrSet                                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("gcs_method", "CreateObject")))
-	gcsRequestCountGcsMethodCreateObjectChunkWriterAttrSet                                                 = metric.WithAttributeSet(attribute.NewSet(attribute.String("gcs_method", "CreateObjectChunkWriter")))
-	gcsRequestCountGcsMethodDeleteFolderAttrSet                                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("gcs_method", "DeleteFolder")))
-	gcsRequestCountGcsMethodDeleteObjectAttrSet                                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("gcs_method", "DeleteObject")))
-	gcsRequestCountGcsMethodFinalizeUploadAttrSet                                                          = metric.WithAttributeSet(attribute.NewSet(attribute.String("gcs_method", "FinalizeUpload")))
-	gcsRequestCountGcsMethodFlushPendingWritesAttrSet                                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("gcs_method", "FlushPendingWrites")))
-	gcsRequestCountGcsMethodGetFolderAttrSet                                                               = metric.WithAttributeSet(attribute.NewSet(attribute.String("gcs_method", "GetFolder")))
-	gcsRequestCountGcsMethodListObjectsAttrSet                                                             = metric.WithAttributeSet(attribute.NewSet(attribute.String("gcs_method", "ListObjects")))
-	gcsRequestCountGcsMethodMoveObjectAttrSet                                                              = metric.WithAttributeSet(attribute.NewSet(attribute.String("gcs_method", "MoveObject")))
-	gcsRequestCountGcsMethodMultiRangeDownloaderAddAttrSet                                                 = metric.WithAttributeSet(attribute.NewSet(attribute.String("gcs_method", "MultiRangeDownloader::Add")))
-	gcsRequestCountGcsMethodNewMultiRangeDownloaderAttrSet                                                 = metric.WithAttributeSet(attribute.NewSet(attribute.String("gcs_method", "NewMultiRangeDownloader")))
-	gcsRequestCountGcsMethodNewReaderAttrSet                                                               = metric.WithAttributeSet(attribute.NewSet(attribute.String("gcs_method", "NewReader")))
-	gcsRequestCountGcsMethodRenameFolderAttrSet                                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("gcs_method", "RenameFolder")))
-	gcsRequestCountGcsMethodStatObjectAttrSet                                                              = metric.WithAttributeSet(attribute.NewSet(attribute.String("gcs_method", "StatObject")))
-	gcsRequestCountGcsMethodUpdateObjectAttrSet                                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("gcs_method", "UpdateObject")))
+	gcsRequestCountErrorTypeABORTEDGcsMethodAbortUploadAttrSet                                             = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ABORTED"), attribute.String("gcs_method", "AbortUpload")))
+	gcsRequestCountErrorTypeABORTEDGcsMethodComposeObjectsAttrSet                                          = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ABORTED"), attribute.String("gcs_method", "ComposeObjects")))
+	gcsRequestCountErrorTypeABORTEDGcsMethodCopyObjectAttrSet                                              = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ABORTED"), attribute.String("gcs_method", "CopyObject")))
+	gcsRequestCountErrorTypeABORTEDGcsMethodCreateAppendableObjectWriterAttrSet                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ABORTED"), attribute.String("gcs_method", "CreateAppendableObjectWriter")))
+	gcsRequestCountErrorTypeABORTEDGcsMethodCreateFolderAttrSet                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ABORTED"), attribute.String("gcs_method", "CreateFolder")))
+	gcsRequestCountErrorTypeABORTEDGcsMethodCreateObjectAttrSet                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ABORTED"), attribute.String("gcs_method", "CreateObject")))
+	gcsRequestCountErrorTypeABORTEDGcsMethodCreateObjectChunkWriterAttrSet                                 = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ABORTED"), attribute.String("gcs_method", "CreateObjectChunkWriter")))
+	gcsRequestCountErrorTypeABORTEDGcsMethodDeleteFolderAttrSet                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ABORTED"), attribute.String("gcs_method", "DeleteFolder")))
+	gcsRequestCountErrorTypeABORTEDGcsMethodDeleteObjectAttrSet                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ABORTED"), attribute.String("gcs_method", "DeleteObject")))
+	gcsRequestCountErrorTypeABORTEDGcsMethodFinalizeUploadAttrSet                                          = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ABORTED"), attribute.String("gcs_method", "FinalizeUpload")))
+	gcsRequestCountErrorTypeABORTEDGcsMethodFlushPendingWritesAttrSet                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ABORTED"), attribute.String("gcs_method", "FlushPendingWrites")))
+	gcsRequestCountErrorTypeABORTEDGcsMethodGetFolderAttrSet                                               = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ABORTED"), attribute.String("gcs_method", "GetFolder")))
+	gcsRequestCountErrorTypeABORTEDGcsMethodListObjectsAttrSet                                             = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ABORTED"), attribute.String("gcs_method", "ListObjects")))
+	gcsRequestCountErrorTypeABORTEDGcsMethodMoveObjectAttrSet                                              = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ABORTED"), attribute.String("gcs_method", "MoveObject")))
+	gcsRequestCountErrorTypeABORTEDGcsMethodMultiRangeDownloaderAddAttrSet                                 = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ABORTED"), attribute.String("gcs_method", "MultiRangeDownloader::Add")))
+	gcsRequestCountErrorTypeABORTEDGcsMethodNewMultiRangeDownloaderAttrSet                                 = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ABORTED"), attribute.String("gcs_method", "NewMultiRangeDownloader")))
+	gcsRequestCountErrorTypeABORTEDGcsMethodNewReaderAttrSet                                               = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ABORTED"), attribute.String("gcs_method", "NewReader")))
+	gcsRequestCountErrorTypeABORTEDGcsMethodRenameFolderAttrSet                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ABORTED"), attribute.String("gcs_method", "RenameFolder")))
+	gcsRequestCountErrorTypeABORTEDGcsMethodStatObjectAttrSet                                              = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ABORTED"), attribute.String("gcs_method", "StatObject")))
+	gcsRequestCountErrorTypeABORTEDGcsMethodUpdateObjectAttrSet                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ABORTED"), attribute.String("gcs_method", "UpdateObject")))
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodAbortUploadAttrSet                                       = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ALREADY_EXISTS"), attribute.String("gcs_method", "AbortUpload")))
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodComposeObjectsAttrSet                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ALREADY_EXISTS"), attribute.String("gcs_method", "ComposeObjects")))
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCopyObjectAttrSet                                        = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ALREADY_EXISTS"), attribute.String("gcs_method", "CopyObject")))
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCreateAppendableObjectWriterAttrSet                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ALREADY_EXISTS"), attribute.String("gcs_method", "CreateAppendableObjectWriter")))
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCreateFolderAttrSet                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ALREADY_EXISTS"), attribute.String("gcs_method", "CreateFolder")))
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCreateObjectAttrSet                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ALREADY_EXISTS"), attribute.String("gcs_method", "CreateObject")))
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCreateObjectChunkWriterAttrSet                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ALREADY_EXISTS"), attribute.String("gcs_method", "CreateObjectChunkWriter")))
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodDeleteFolderAttrSet                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ALREADY_EXISTS"), attribute.String("gcs_method", "DeleteFolder")))
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodDeleteObjectAttrSet                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ALREADY_EXISTS"), attribute.String("gcs_method", "DeleteObject")))
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodFinalizeUploadAttrSet                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ALREADY_EXISTS"), attribute.String("gcs_method", "FinalizeUpload")))
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodFlushPendingWritesAttrSet                                = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ALREADY_EXISTS"), attribute.String("gcs_method", "FlushPendingWrites")))
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodGetFolderAttrSet                                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ALREADY_EXISTS"), attribute.String("gcs_method", "GetFolder")))
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodListObjectsAttrSet                                       = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ALREADY_EXISTS"), attribute.String("gcs_method", "ListObjects")))
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodMoveObjectAttrSet                                        = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ALREADY_EXISTS"), attribute.String("gcs_method", "MoveObject")))
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodMultiRangeDownloaderAddAttrSet                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ALREADY_EXISTS"), attribute.String("gcs_method", "MultiRangeDownloader::Add")))
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodNewMultiRangeDownloaderAttrSet                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ALREADY_EXISTS"), attribute.String("gcs_method", "NewMultiRangeDownloader")))
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodNewReaderAttrSet                                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ALREADY_EXISTS"), attribute.String("gcs_method", "NewReader")))
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodRenameFolderAttrSet                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ALREADY_EXISTS"), attribute.String("gcs_method", "RenameFolder")))
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodStatObjectAttrSet                                        = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ALREADY_EXISTS"), attribute.String("gcs_method", "StatObject")))
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodUpdateObjectAttrSet                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "ALREADY_EXISTS"), attribute.String("gcs_method", "UpdateObject")))
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodAbortUploadAttrSet                                 = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "AUTHENTICATION_ERROR"), attribute.String("gcs_method", "AbortUpload")))
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodComposeObjectsAttrSet                              = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "AUTHENTICATION_ERROR"), attribute.String("gcs_method", "ComposeObjects")))
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCopyObjectAttrSet                                  = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "AUTHENTICATION_ERROR"), attribute.String("gcs_method", "CopyObject")))
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCreateAppendableObjectWriterAttrSet                = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "AUTHENTICATION_ERROR"), attribute.String("gcs_method", "CreateAppendableObjectWriter")))
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCreateFolderAttrSet                                = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "AUTHENTICATION_ERROR"), attribute.String("gcs_method", "CreateFolder")))
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCreateObjectAttrSet                                = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "AUTHENTICATION_ERROR"), attribute.String("gcs_method", "CreateObject")))
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCreateObjectChunkWriterAttrSet                     = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "AUTHENTICATION_ERROR"), attribute.String("gcs_method", "CreateObjectChunkWriter")))
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodDeleteFolderAttrSet                                = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "AUTHENTICATION_ERROR"), attribute.String("gcs_method", "DeleteFolder")))
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodDeleteObjectAttrSet                                = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "AUTHENTICATION_ERROR"), attribute.String("gcs_method", "DeleteObject")))
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodFinalizeUploadAttrSet                              = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "AUTHENTICATION_ERROR"), attribute.String("gcs_method", "FinalizeUpload")))
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodFlushPendingWritesAttrSet                          = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "AUTHENTICATION_ERROR"), attribute.String("gcs_method", "FlushPendingWrites")))
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodGetFolderAttrSet                                   = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "AUTHENTICATION_ERROR"), attribute.String("gcs_method", "GetFolder")))
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodListObjectsAttrSet                                 = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "AUTHENTICATION_ERROR"), attribute.String("gcs_method", "ListObjects")))
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodMoveObjectAttrSet                                  = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "AUTHENTICATION_ERROR"), attribute.String("gcs_method", "MoveObject")))
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodMultiRangeDownloaderAddAttrSet                     = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "AUTHENTICATION_ERROR"), attribute.String("gcs_method", "MultiRangeDownloader::Add")))
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodNewMultiRangeDownloaderAttrSet                     = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "AUTHENTICATION_ERROR"), attribute.String("gcs_method", "NewMultiRangeDownloader")))
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodNewReaderAttrSet                                   = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "AUTHENTICATION_ERROR"), attribute.String("gcs_method", "NewReader")))
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodRenameFolderAttrSet                                = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "AUTHENTICATION_ERROR"), attribute.String("gcs_method", "RenameFolder")))
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodStatObjectAttrSet                                  = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "AUTHENTICATION_ERROR"), attribute.String("gcs_method", "StatObject")))
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodUpdateObjectAttrSet                                = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "AUTHENTICATION_ERROR"), attribute.String("gcs_method", "UpdateObject")))
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodAbortUploadAttrSet                                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CANCELLED"), attribute.String("gcs_method", "AbortUpload")))
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodComposeObjectsAttrSet                                        = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CANCELLED"), attribute.String("gcs_method", "ComposeObjects")))
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodCopyObjectAttrSet                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CANCELLED"), attribute.String("gcs_method", "CopyObject")))
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodCreateAppendableObjectWriterAttrSet                          = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CANCELLED"), attribute.String("gcs_method", "CreateAppendableObjectWriter")))
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodCreateFolderAttrSet                                          = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CANCELLED"), attribute.String("gcs_method", "CreateFolder")))
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodCreateObjectAttrSet                                          = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CANCELLED"), attribute.String("gcs_method", "CreateObject")))
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodCreateObjectChunkWriterAttrSet                               = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CANCELLED"), attribute.String("gcs_method", "CreateObjectChunkWriter")))
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodDeleteFolderAttrSet                                          = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CANCELLED"), attribute.String("gcs_method", "DeleteFolder")))
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodDeleteObjectAttrSet                                          = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CANCELLED"), attribute.String("gcs_method", "DeleteObject")))
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodFinalizeUploadAttrSet                                        = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CANCELLED"), attribute.String("gcs_method", "FinalizeUpload")))
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodFlushPendingWritesAttrSet                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CANCELLED"), attribute.String("gcs_method", "FlushPendingWrites")))
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodGetFolderAttrSet                                             = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CANCELLED"), attribute.String("gcs_method", "GetFolder")))
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodListObjectsAttrSet                                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CANCELLED"), attribute.String("gcs_method", "ListObjects")))
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodMoveObjectAttrSet                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CANCELLED"), attribute.String("gcs_method", "MoveObject")))
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodMultiRangeDownloaderAddAttrSet                               = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CANCELLED"), attribute.String("gcs_method", "MultiRangeDownloader::Add")))
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodNewMultiRangeDownloaderAttrSet                               = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CANCELLED"), attribute.String("gcs_method", "NewMultiRangeDownloader")))
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodNewReaderAttrSet                                             = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CANCELLED"), attribute.String("gcs_method", "NewReader")))
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodRenameFolderAttrSet                                          = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CANCELLED"), attribute.String("gcs_method", "RenameFolder")))
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodStatObjectAttrSet                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CANCELLED"), attribute.String("gcs_method", "StatObject")))
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodUpdateObjectAttrSet                                          = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CANCELLED"), attribute.String("gcs_method", "UpdateObject")))
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodAbortUploadAttrSet                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "AbortUpload")))
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodComposeObjectsAttrSet                                 = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "ComposeObjects")))
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCopyObjectAttrSet                                     = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "CopyObject")))
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCreateAppendableObjectWriterAttrSet                   = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "CreateAppendableObjectWriter")))
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCreateFolderAttrSet                                   = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "CreateFolder")))
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCreateObjectAttrSet                                   = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "CreateObject")))
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCreateObjectChunkWriterAttrSet                        = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "CreateObjectChunkWriter")))
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodDeleteFolderAttrSet                                   = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "DeleteFolder")))
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodDeleteObjectAttrSet                                   = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "DeleteObject")))
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodFinalizeUploadAttrSet                                 = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "FinalizeUpload")))
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodFlushPendingWritesAttrSet                             = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "FlushPendingWrites")))
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodGetFolderAttrSet                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "GetFolder")))
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodListObjectsAttrSet                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "ListObjects")))
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodMoveObjectAttrSet                                     = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "MoveObject")))
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodMultiRangeDownloaderAddAttrSet                        = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "MultiRangeDownloader::Add")))
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodNewMultiRangeDownloaderAttrSet                        = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "NewMultiRangeDownloader")))
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodNewReaderAttrSet                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "NewReader")))
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodRenameFolderAttrSet                                   = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "RenameFolder")))
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodStatObjectAttrSet                                     = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "StatObject")))
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodUpdateObjectAttrSet                                   = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CHECKSUM_MISMATCH"), attribute.String("gcs_method", "UpdateObject")))
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodAbortUploadAttrSet                                     = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "AbortUpload")))
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodComposeObjectsAttrSet                                  = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "ComposeObjects")))
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCopyObjectAttrSet                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "CopyObject")))
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCreateAppendableObjectWriterAttrSet                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "CreateAppendableObjectWriter")))
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCreateFolderAttrSet                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "CreateFolder")))
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCreateObjectAttrSet                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "CreateObject")))
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCreateObjectChunkWriterAttrSet                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "CreateObjectChunkWriter")))
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodDeleteFolderAttrSet                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "DeleteFolder")))
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodDeleteObjectAttrSet                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "DeleteObject")))
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodFinalizeUploadAttrSet                                  = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "FinalizeUpload")))
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodFlushPendingWritesAttrSet                              = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "FlushPendingWrites")))
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodGetFolderAttrSet                                       = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "GetFolder")))
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodListObjectsAttrSet                                     = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "ListObjects")))
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodMoveObjectAttrSet                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "MoveObject")))
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodMultiRangeDownloaderAddAttrSet                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "MultiRangeDownloader::Add")))
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodNewMultiRangeDownloaderAttrSet                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "NewMultiRangeDownloader")))
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodNewReaderAttrSet                                       = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "NewReader")))
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodRenameFolderAttrSet                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "RenameFolder")))
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodStatObjectAttrSet                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "StatObject")))
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodUpdateObjectAttrSet                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "CONNECTION_ERROR"), attribute.String("gcs_method", "UpdateObject")))
+	gcsRequestCountErrorTypeDATALOSSGcsMethodAbortUploadAttrSet                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DATA_LOSS"), attribute.String("gcs_method", "AbortUpload")))
+	gcsRequestCountErrorTypeDATALOSSGcsMethodComposeObjectsAttrSet                                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DATA_LOSS"), attribute.String("gcs_method", "ComposeObjects")))
+	gcsRequestCountErrorTypeDATALOSSGcsMethodCopyObjectAttrSet                                             = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DATA_LOSS"), attribute.String("gcs_method", "CopyObject")))
+	gcsRequestCountErrorTypeDATALOSSGcsMethodCreateAppendableObjectWriterAttrSet                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DATA_LOSS"), attribute.String("gcs_method", "CreateAppendableObjectWriter")))
+	gcsRequestCountErrorTypeDATALOSSGcsMethodCreateFolderAttrSet                                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DATA_LOSS"), attribute.String("gcs_method", "CreateFolder")))
+	gcsRequestCountErrorTypeDATALOSSGcsMethodCreateObjectAttrSet                                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DATA_LOSS"), attribute.String("gcs_method", "CreateObject")))
+	gcsRequestCountErrorTypeDATALOSSGcsMethodCreateObjectChunkWriterAttrSet                                = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DATA_LOSS"), attribute.String("gcs_method", "CreateObjectChunkWriter")))
+	gcsRequestCountErrorTypeDATALOSSGcsMethodDeleteFolderAttrSet                                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DATA_LOSS"), attribute.String("gcs_method", "DeleteFolder")))
+	gcsRequestCountErrorTypeDATALOSSGcsMethodDeleteObjectAttrSet                                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DATA_LOSS"), attribute.String("gcs_method", "DeleteObject")))
+	gcsRequestCountErrorTypeDATALOSSGcsMethodFinalizeUploadAttrSet                                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DATA_LOSS"), attribute.String("gcs_method", "FinalizeUpload")))
+	gcsRequestCountErrorTypeDATALOSSGcsMethodFlushPendingWritesAttrSet                                     = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DATA_LOSS"), attribute.String("gcs_method", "FlushPendingWrites")))
+	gcsRequestCountErrorTypeDATALOSSGcsMethodGetFolderAttrSet                                              = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DATA_LOSS"), attribute.String("gcs_method", "GetFolder")))
+	gcsRequestCountErrorTypeDATALOSSGcsMethodListObjectsAttrSet                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DATA_LOSS"), attribute.String("gcs_method", "ListObjects")))
+	gcsRequestCountErrorTypeDATALOSSGcsMethodMoveObjectAttrSet                                             = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DATA_LOSS"), attribute.String("gcs_method", "MoveObject")))
+	gcsRequestCountErrorTypeDATALOSSGcsMethodMultiRangeDownloaderAddAttrSet                                = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DATA_LOSS"), attribute.String("gcs_method", "MultiRangeDownloader::Add")))
+	gcsRequestCountErrorTypeDATALOSSGcsMethodNewMultiRangeDownloaderAttrSet                                = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DATA_LOSS"), attribute.String("gcs_method", "NewMultiRangeDownloader")))
+	gcsRequestCountErrorTypeDATALOSSGcsMethodNewReaderAttrSet                                              = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DATA_LOSS"), attribute.String("gcs_method", "NewReader")))
+	gcsRequestCountErrorTypeDATALOSSGcsMethodRenameFolderAttrSet                                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DATA_LOSS"), attribute.String("gcs_method", "RenameFolder")))
+	gcsRequestCountErrorTypeDATALOSSGcsMethodStatObjectAttrSet                                             = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DATA_LOSS"), attribute.String("gcs_method", "StatObject")))
+	gcsRequestCountErrorTypeDATALOSSGcsMethodUpdateObjectAttrSet                                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DATA_LOSS"), attribute.String("gcs_method", "UpdateObject")))
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodAbortUploadAttrSet                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DEADLINE_EXCEEDED"), attribute.String("gcs_method", "AbortUpload")))
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodComposeObjectsAttrSet                                 = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DEADLINE_EXCEEDED"), attribute.String("gcs_method", "ComposeObjects")))
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCopyObjectAttrSet                                     = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DEADLINE_EXCEEDED"), attribute.String("gcs_method", "CopyObject")))
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCreateAppendableObjectWriterAttrSet                   = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DEADLINE_EXCEEDED"), attribute.String("gcs_method", "CreateAppendableObjectWriter")))
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCreateFolderAttrSet                                   = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DEADLINE_EXCEEDED"), attribute.String("gcs_method", "CreateFolder")))
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCreateObjectAttrSet                                   = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DEADLINE_EXCEEDED"), attribute.String("gcs_method", "CreateObject")))
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCreateObjectChunkWriterAttrSet                        = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DEADLINE_EXCEEDED"), attribute.String("gcs_method", "CreateObjectChunkWriter")))
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodDeleteFolderAttrSet                                   = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DEADLINE_EXCEEDED"), attribute.String("gcs_method", "DeleteFolder")))
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodDeleteObjectAttrSet                                   = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DEADLINE_EXCEEDED"), attribute.String("gcs_method", "DeleteObject")))
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodFinalizeUploadAttrSet                                 = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DEADLINE_EXCEEDED"), attribute.String("gcs_method", "FinalizeUpload")))
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodFlushPendingWritesAttrSet                             = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DEADLINE_EXCEEDED"), attribute.String("gcs_method", "FlushPendingWrites")))
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodGetFolderAttrSet                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DEADLINE_EXCEEDED"), attribute.String("gcs_method", "GetFolder")))
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodListObjectsAttrSet                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DEADLINE_EXCEEDED"), attribute.String("gcs_method", "ListObjects")))
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodMoveObjectAttrSet                                     = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DEADLINE_EXCEEDED"), attribute.String("gcs_method", "MoveObject")))
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodMultiRangeDownloaderAddAttrSet                        = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DEADLINE_EXCEEDED"), attribute.String("gcs_method", "MultiRangeDownloader::Add")))
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodNewMultiRangeDownloaderAttrSet                        = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DEADLINE_EXCEEDED"), attribute.String("gcs_method", "NewMultiRangeDownloader")))
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodNewReaderAttrSet                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DEADLINE_EXCEEDED"), attribute.String("gcs_method", "NewReader")))
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodRenameFolderAttrSet                                   = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DEADLINE_EXCEEDED"), attribute.String("gcs_method", "RenameFolder")))
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodStatObjectAttrSet                                     = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DEADLINE_EXCEEDED"), attribute.String("gcs_method", "StatObject")))
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodUpdateObjectAttrSet                                   = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DEADLINE_EXCEEDED"), attribute.String("gcs_method", "UpdateObject")))
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodAbortUploadAttrSet                                          = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "AbortUpload")))
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodComposeObjectsAttrSet                                       = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "ComposeObjects")))
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodCopyObjectAttrSet                                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "CopyObject")))
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodCreateAppendableObjectWriterAttrSet                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "CreateAppendableObjectWriter")))
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodCreateFolderAttrSet                                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "CreateFolder")))
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodCreateObjectAttrSet                                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "CreateObject")))
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodCreateObjectChunkWriterAttrSet                              = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "CreateObjectChunkWriter")))
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodDeleteFolderAttrSet                                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "DeleteFolder")))
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodDeleteObjectAttrSet                                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "DeleteObject")))
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodFinalizeUploadAttrSet                                       = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "FinalizeUpload")))
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodFlushPendingWritesAttrSet                                   = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "FlushPendingWrites")))
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodGetFolderAttrSet                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "GetFolder")))
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodListObjectsAttrSet                                          = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "ListObjects")))
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodMoveObjectAttrSet                                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "MoveObject")))
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodMultiRangeDownloaderAddAttrSet                              = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "MultiRangeDownloader::Add")))
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodNewMultiRangeDownloaderAttrSet                              = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "NewMultiRangeDownloader")))
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodNewReaderAttrSet                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "NewReader")))
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodRenameFolderAttrSet                                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "RenameFolder")))
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodStatObjectAttrSet                                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "StatObject")))
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodUpdateObjectAttrSet                                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "DNS_FAILURE"), attribute.String("gcs_method", "UpdateObject")))
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodAbortUploadAttrSet                                  = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "FAILED_PRECONDITION"), attribute.String("gcs_method", "AbortUpload")))
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodComposeObjectsAttrSet                               = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "FAILED_PRECONDITION"), attribute.String("gcs_method", "ComposeObjects")))
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCopyObjectAttrSet                                   = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "FAILED_PRECONDITION"), attribute.String("gcs_method", "CopyObject")))
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCreateAppendableObjectWriterAttrSet                 = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "FAILED_PRECONDITION"), attribute.String("gcs_method", "CreateAppendableObjectWriter")))
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCreateFolderAttrSet                                 = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "FAILED_PRECONDITION"), attribute.String("gcs_method", "CreateFolder")))
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCreateObjectAttrSet                                 = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "FAILED_PRECONDITION"), attribute.String("gcs_method", "CreateObject")))
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCreateObjectChunkWriterAttrSet                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "FAILED_PRECONDITION"), attribute.String("gcs_method", "CreateObjectChunkWriter")))
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodDeleteFolderAttrSet                                 = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "FAILED_PRECONDITION"), attribute.String("gcs_method", "DeleteFolder")))
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodDeleteObjectAttrSet                                 = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "FAILED_PRECONDITION"), attribute.String("gcs_method", "DeleteObject")))
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodFinalizeUploadAttrSet                               = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "FAILED_PRECONDITION"), attribute.String("gcs_method", "FinalizeUpload")))
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodFlushPendingWritesAttrSet                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "FAILED_PRECONDITION"), attribute.String("gcs_method", "FlushPendingWrites")))
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodGetFolderAttrSet                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "FAILED_PRECONDITION"), attribute.String("gcs_method", "GetFolder")))
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodListObjectsAttrSet                                  = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "FAILED_PRECONDITION"), attribute.String("gcs_method", "ListObjects")))
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodMoveObjectAttrSet                                   = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "FAILED_PRECONDITION"), attribute.String("gcs_method", "MoveObject")))
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodMultiRangeDownloaderAddAttrSet                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "FAILED_PRECONDITION"), attribute.String("gcs_method", "MultiRangeDownloader::Add")))
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodNewMultiRangeDownloaderAttrSet                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "FAILED_PRECONDITION"), attribute.String("gcs_method", "NewMultiRangeDownloader")))
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodNewReaderAttrSet                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "FAILED_PRECONDITION"), attribute.String("gcs_method", "NewReader")))
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodRenameFolderAttrSet                                 = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "FAILED_PRECONDITION"), attribute.String("gcs_method", "RenameFolder")))
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodStatObjectAttrSet                                   = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "FAILED_PRECONDITION"), attribute.String("gcs_method", "StatObject")))
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodUpdateObjectAttrSet                                 = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "FAILED_PRECONDITION"), attribute.String("gcs_method", "UpdateObject")))
+	gcsRequestCountErrorTypeINTERNALGcsMethodAbortUploadAttrSet                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INTERNAL"), attribute.String("gcs_method", "AbortUpload")))
+	gcsRequestCountErrorTypeINTERNALGcsMethodComposeObjectsAttrSet                                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INTERNAL"), attribute.String("gcs_method", "ComposeObjects")))
+	gcsRequestCountErrorTypeINTERNALGcsMethodCopyObjectAttrSet                                             = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INTERNAL"), attribute.String("gcs_method", "CopyObject")))
+	gcsRequestCountErrorTypeINTERNALGcsMethodCreateAppendableObjectWriterAttrSet                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INTERNAL"), attribute.String("gcs_method", "CreateAppendableObjectWriter")))
+	gcsRequestCountErrorTypeINTERNALGcsMethodCreateFolderAttrSet                                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INTERNAL"), attribute.String("gcs_method", "CreateFolder")))
+	gcsRequestCountErrorTypeINTERNALGcsMethodCreateObjectAttrSet                                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INTERNAL"), attribute.String("gcs_method", "CreateObject")))
+	gcsRequestCountErrorTypeINTERNALGcsMethodCreateObjectChunkWriterAttrSet                                = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INTERNAL"), attribute.String("gcs_method", "CreateObjectChunkWriter")))
+	gcsRequestCountErrorTypeINTERNALGcsMethodDeleteFolderAttrSet                                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INTERNAL"), attribute.String("gcs_method", "DeleteFolder")))
+	gcsRequestCountErrorTypeINTERNALGcsMethodDeleteObjectAttrSet                                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INTERNAL"), attribute.String("gcs_method", "DeleteObject")))
+	gcsRequestCountErrorTypeINTERNALGcsMethodFinalizeUploadAttrSet                                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INTERNAL"), attribute.String("gcs_method", "FinalizeUpload")))
+	gcsRequestCountErrorTypeINTERNALGcsMethodFlushPendingWritesAttrSet                                     = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INTERNAL"), attribute.String("gcs_method", "FlushPendingWrites")))
+	gcsRequestCountErrorTypeINTERNALGcsMethodGetFolderAttrSet                                              = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INTERNAL"), attribute.String("gcs_method", "GetFolder")))
+	gcsRequestCountErrorTypeINTERNALGcsMethodListObjectsAttrSet                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INTERNAL"), attribute.String("gcs_method", "ListObjects")))
+	gcsRequestCountErrorTypeINTERNALGcsMethodMoveObjectAttrSet                                             = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INTERNAL"), attribute.String("gcs_method", "MoveObject")))
+	gcsRequestCountErrorTypeINTERNALGcsMethodMultiRangeDownloaderAddAttrSet                                = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INTERNAL"), attribute.String("gcs_method", "MultiRangeDownloader::Add")))
+	gcsRequestCountErrorTypeINTERNALGcsMethodNewMultiRangeDownloaderAttrSet                                = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INTERNAL"), attribute.String("gcs_method", "NewMultiRangeDownloader")))
+	gcsRequestCountErrorTypeINTERNALGcsMethodNewReaderAttrSet                                              = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INTERNAL"), attribute.String("gcs_method", "NewReader")))
+	gcsRequestCountErrorTypeINTERNALGcsMethodRenameFolderAttrSet                                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INTERNAL"), attribute.String("gcs_method", "RenameFolder")))
+	gcsRequestCountErrorTypeINTERNALGcsMethodStatObjectAttrSet                                             = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INTERNAL"), attribute.String("gcs_method", "StatObject")))
+	gcsRequestCountErrorTypeINTERNALGcsMethodUpdateObjectAttrSet                                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INTERNAL"), attribute.String("gcs_method", "UpdateObject")))
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodAbortUploadAttrSet                                     = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INVALID_ARGUMENT"), attribute.String("gcs_method", "AbortUpload")))
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodComposeObjectsAttrSet                                  = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INVALID_ARGUMENT"), attribute.String("gcs_method", "ComposeObjects")))
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCopyObjectAttrSet                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INVALID_ARGUMENT"), attribute.String("gcs_method", "CopyObject")))
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCreateAppendableObjectWriterAttrSet                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INVALID_ARGUMENT"), attribute.String("gcs_method", "CreateAppendableObjectWriter")))
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCreateFolderAttrSet                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INVALID_ARGUMENT"), attribute.String("gcs_method", "CreateFolder")))
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCreateObjectAttrSet                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INVALID_ARGUMENT"), attribute.String("gcs_method", "CreateObject")))
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCreateObjectChunkWriterAttrSet                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INVALID_ARGUMENT"), attribute.String("gcs_method", "CreateObjectChunkWriter")))
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodDeleteFolderAttrSet                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INVALID_ARGUMENT"), attribute.String("gcs_method", "DeleteFolder")))
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodDeleteObjectAttrSet                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INVALID_ARGUMENT"), attribute.String("gcs_method", "DeleteObject")))
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodFinalizeUploadAttrSet                                  = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INVALID_ARGUMENT"), attribute.String("gcs_method", "FinalizeUpload")))
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodFlushPendingWritesAttrSet                              = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INVALID_ARGUMENT"), attribute.String("gcs_method", "FlushPendingWrites")))
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodGetFolderAttrSet                                       = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INVALID_ARGUMENT"), attribute.String("gcs_method", "GetFolder")))
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodListObjectsAttrSet                                     = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INVALID_ARGUMENT"), attribute.String("gcs_method", "ListObjects")))
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodMoveObjectAttrSet                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INVALID_ARGUMENT"), attribute.String("gcs_method", "MoveObject")))
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodMultiRangeDownloaderAddAttrSet                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INVALID_ARGUMENT"), attribute.String("gcs_method", "MultiRangeDownloader::Add")))
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodNewMultiRangeDownloaderAttrSet                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INVALID_ARGUMENT"), attribute.String("gcs_method", "NewMultiRangeDownloader")))
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodNewReaderAttrSet                                       = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INVALID_ARGUMENT"), attribute.String("gcs_method", "NewReader")))
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodRenameFolderAttrSet                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INVALID_ARGUMENT"), attribute.String("gcs_method", "RenameFolder")))
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodStatObjectAttrSet                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INVALID_ARGUMENT"), attribute.String("gcs_method", "StatObject")))
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodUpdateObjectAttrSet                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "INVALID_ARGUMENT"), attribute.String("gcs_method", "UpdateObject")))
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodAbortUploadAttrSet                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "NOT_FOUND"), attribute.String("gcs_method", "AbortUpload")))
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodComposeObjectsAttrSet                                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "NOT_FOUND"), attribute.String("gcs_method", "ComposeObjects")))
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodCopyObjectAttrSet                                             = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "NOT_FOUND"), attribute.String("gcs_method", "CopyObject")))
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodCreateAppendableObjectWriterAttrSet                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "NOT_FOUND"), attribute.String("gcs_method", "CreateAppendableObjectWriter")))
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodCreateFolderAttrSet                                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "NOT_FOUND"), attribute.String("gcs_method", "CreateFolder")))
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodCreateObjectAttrSet                                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "NOT_FOUND"), attribute.String("gcs_method", "CreateObject")))
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodCreateObjectChunkWriterAttrSet                                = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "NOT_FOUND"), attribute.String("gcs_method", "CreateObjectChunkWriter")))
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodDeleteFolderAttrSet                                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "NOT_FOUND"), attribute.String("gcs_method", "DeleteFolder")))
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodDeleteObjectAttrSet                                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "NOT_FOUND"), attribute.String("gcs_method", "DeleteObject")))
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodFinalizeUploadAttrSet                                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "NOT_FOUND"), attribute.String("gcs_method", "FinalizeUpload")))
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodFlushPendingWritesAttrSet                                     = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "NOT_FOUND"), attribute.String("gcs_method", "FlushPendingWrites")))
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodGetFolderAttrSet                                              = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "NOT_FOUND"), attribute.String("gcs_method", "GetFolder")))
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodListObjectsAttrSet                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "NOT_FOUND"), attribute.String("gcs_method", "ListObjects")))
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodMoveObjectAttrSet                                             = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "NOT_FOUND"), attribute.String("gcs_method", "MoveObject")))
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodMultiRangeDownloaderAddAttrSet                                = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "NOT_FOUND"), attribute.String("gcs_method", "MultiRangeDownloader::Add")))
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodNewMultiRangeDownloaderAttrSet                                = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "NOT_FOUND"), attribute.String("gcs_method", "NewMultiRangeDownloader")))
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodNewReaderAttrSet                                              = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "NOT_FOUND"), attribute.String("gcs_method", "NewReader")))
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodRenameFolderAttrSet                                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "NOT_FOUND"), attribute.String("gcs_method", "RenameFolder")))
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodStatObjectAttrSet                                             = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "NOT_FOUND"), attribute.String("gcs_method", "StatObject")))
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodUpdateObjectAttrSet                                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "NOT_FOUND"), attribute.String("gcs_method", "UpdateObject")))
+	gcsRequestCountErrorTypeOKGcsMethodAbortUploadAttrSet                                                  = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OK"), attribute.String("gcs_method", "AbortUpload")))
+	gcsRequestCountErrorTypeOKGcsMethodComposeObjectsAttrSet                                               = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OK"), attribute.String("gcs_method", "ComposeObjects")))
+	gcsRequestCountErrorTypeOKGcsMethodCopyObjectAttrSet                                                   = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OK"), attribute.String("gcs_method", "CopyObject")))
+	gcsRequestCountErrorTypeOKGcsMethodCreateAppendableObjectWriterAttrSet                                 = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OK"), attribute.String("gcs_method", "CreateAppendableObjectWriter")))
+	gcsRequestCountErrorTypeOKGcsMethodCreateFolderAttrSet                                                 = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OK"), attribute.String("gcs_method", "CreateFolder")))
+	gcsRequestCountErrorTypeOKGcsMethodCreateObjectAttrSet                                                 = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OK"), attribute.String("gcs_method", "CreateObject")))
+	gcsRequestCountErrorTypeOKGcsMethodCreateObjectChunkWriterAttrSet                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OK"), attribute.String("gcs_method", "CreateObjectChunkWriter")))
+	gcsRequestCountErrorTypeOKGcsMethodDeleteFolderAttrSet                                                 = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OK"), attribute.String("gcs_method", "DeleteFolder")))
+	gcsRequestCountErrorTypeOKGcsMethodDeleteObjectAttrSet                                                 = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OK"), attribute.String("gcs_method", "DeleteObject")))
+	gcsRequestCountErrorTypeOKGcsMethodFinalizeUploadAttrSet                                               = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OK"), attribute.String("gcs_method", "FinalizeUpload")))
+	gcsRequestCountErrorTypeOKGcsMethodFlushPendingWritesAttrSet                                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OK"), attribute.String("gcs_method", "FlushPendingWrites")))
+	gcsRequestCountErrorTypeOKGcsMethodGetFolderAttrSet                                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OK"), attribute.String("gcs_method", "GetFolder")))
+	gcsRequestCountErrorTypeOKGcsMethodListObjectsAttrSet                                                  = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OK"), attribute.String("gcs_method", "ListObjects")))
+	gcsRequestCountErrorTypeOKGcsMethodMoveObjectAttrSet                                                   = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OK"), attribute.String("gcs_method", "MoveObject")))
+	gcsRequestCountErrorTypeOKGcsMethodMultiRangeDownloaderAddAttrSet                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OK"), attribute.String("gcs_method", "MultiRangeDownloader::Add")))
+	gcsRequestCountErrorTypeOKGcsMethodNewMultiRangeDownloaderAttrSet                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OK"), attribute.String("gcs_method", "NewMultiRangeDownloader")))
+	gcsRequestCountErrorTypeOKGcsMethodNewReaderAttrSet                                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OK"), attribute.String("gcs_method", "NewReader")))
+	gcsRequestCountErrorTypeOKGcsMethodRenameFolderAttrSet                                                 = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OK"), attribute.String("gcs_method", "RenameFolder")))
+	gcsRequestCountErrorTypeOKGcsMethodStatObjectAttrSet                                                   = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OK"), attribute.String("gcs_method", "StatObject")))
+	gcsRequestCountErrorTypeOKGcsMethodUpdateObjectAttrSet                                                 = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OK"), attribute.String("gcs_method", "UpdateObject")))
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodAbortUploadAttrSet                                          = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OUT_OF_RANGE"), attribute.String("gcs_method", "AbortUpload")))
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodComposeObjectsAttrSet                                       = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OUT_OF_RANGE"), attribute.String("gcs_method", "ComposeObjects")))
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCopyObjectAttrSet                                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OUT_OF_RANGE"), attribute.String("gcs_method", "CopyObject")))
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCreateAppendableObjectWriterAttrSet                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OUT_OF_RANGE"), attribute.String("gcs_method", "CreateAppendableObjectWriter")))
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCreateFolderAttrSet                                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OUT_OF_RANGE"), attribute.String("gcs_method", "CreateFolder")))
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCreateObjectAttrSet                                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OUT_OF_RANGE"), attribute.String("gcs_method", "CreateObject")))
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCreateObjectChunkWriterAttrSet                              = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OUT_OF_RANGE"), attribute.String("gcs_method", "CreateObjectChunkWriter")))
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodDeleteFolderAttrSet                                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OUT_OF_RANGE"), attribute.String("gcs_method", "DeleteFolder")))
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodDeleteObjectAttrSet                                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OUT_OF_RANGE"), attribute.String("gcs_method", "DeleteObject")))
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodFinalizeUploadAttrSet                                       = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OUT_OF_RANGE"), attribute.String("gcs_method", "FinalizeUpload")))
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodFlushPendingWritesAttrSet                                   = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OUT_OF_RANGE"), attribute.String("gcs_method", "FlushPendingWrites")))
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodGetFolderAttrSet                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OUT_OF_RANGE"), attribute.String("gcs_method", "GetFolder")))
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodListObjectsAttrSet                                          = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OUT_OF_RANGE"), attribute.String("gcs_method", "ListObjects")))
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodMoveObjectAttrSet                                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OUT_OF_RANGE"), attribute.String("gcs_method", "MoveObject")))
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodMultiRangeDownloaderAddAttrSet                              = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OUT_OF_RANGE"), attribute.String("gcs_method", "MultiRangeDownloader::Add")))
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodNewMultiRangeDownloaderAttrSet                              = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OUT_OF_RANGE"), attribute.String("gcs_method", "NewMultiRangeDownloader")))
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodNewReaderAttrSet                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OUT_OF_RANGE"), attribute.String("gcs_method", "NewReader")))
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodRenameFolderAttrSet                                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OUT_OF_RANGE"), attribute.String("gcs_method", "RenameFolder")))
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodStatObjectAttrSet                                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OUT_OF_RANGE"), attribute.String("gcs_method", "StatObject")))
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodUpdateObjectAttrSet                                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "OUT_OF_RANGE"), attribute.String("gcs_method", "UpdateObject")))
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodAbortUploadAttrSet                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "PERMISSION_DENIED"), attribute.String("gcs_method", "AbortUpload")))
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodComposeObjectsAttrSet                                 = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "PERMISSION_DENIED"), attribute.String("gcs_method", "ComposeObjects")))
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCopyObjectAttrSet                                     = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "PERMISSION_DENIED"), attribute.String("gcs_method", "CopyObject")))
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCreateAppendableObjectWriterAttrSet                   = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "PERMISSION_DENIED"), attribute.String("gcs_method", "CreateAppendableObjectWriter")))
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCreateFolderAttrSet                                   = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "PERMISSION_DENIED"), attribute.String("gcs_method", "CreateFolder")))
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCreateObjectAttrSet                                   = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "PERMISSION_DENIED"), attribute.String("gcs_method", "CreateObject")))
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCreateObjectChunkWriterAttrSet                        = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "PERMISSION_DENIED"), attribute.String("gcs_method", "CreateObjectChunkWriter")))
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodDeleteFolderAttrSet                                   = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "PERMISSION_DENIED"), attribute.String("gcs_method", "DeleteFolder")))
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodDeleteObjectAttrSet                                   = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "PERMISSION_DENIED"), attribute.String("gcs_method", "DeleteObject")))
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodFinalizeUploadAttrSet                                 = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "PERMISSION_DENIED"), attribute.String("gcs_method", "FinalizeUpload")))
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodFlushPendingWritesAttrSet                             = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "PERMISSION_DENIED"), attribute.String("gcs_method", "FlushPendingWrites")))
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodGetFolderAttrSet                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "PERMISSION_DENIED"), attribute.String("gcs_method", "GetFolder")))
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodListObjectsAttrSet                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "PERMISSION_DENIED"), attribute.String("gcs_method", "ListObjects")))
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodMoveObjectAttrSet                                     = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "PERMISSION_DENIED"), attribute.String("gcs_method", "MoveObject")))
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodMultiRangeDownloaderAddAttrSet                        = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "PERMISSION_DENIED"), attribute.String("gcs_method", "MultiRangeDownloader::Add")))
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodNewMultiRangeDownloaderAttrSet                        = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "PERMISSION_DENIED"), attribute.String("gcs_method", "NewMultiRangeDownloader")))
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodNewReaderAttrSet                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "PERMISSION_DENIED"), attribute.String("gcs_method", "NewReader")))
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodRenameFolderAttrSet                                   = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "PERMISSION_DENIED"), attribute.String("gcs_method", "RenameFolder")))
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodStatObjectAttrSet                                     = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "PERMISSION_DENIED"), attribute.String("gcs_method", "StatObject")))
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodUpdateObjectAttrSet                                   = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "PERMISSION_DENIED"), attribute.String("gcs_method", "UpdateObject")))
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodAbortUploadAttrSet                                   = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "RESOURCE_EXHAUSTED"), attribute.String("gcs_method", "AbortUpload")))
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodComposeObjectsAttrSet                                = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "RESOURCE_EXHAUSTED"), attribute.String("gcs_method", "ComposeObjects")))
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCopyObjectAttrSet                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "RESOURCE_EXHAUSTED"), attribute.String("gcs_method", "CopyObject")))
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCreateAppendableObjectWriterAttrSet                  = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "RESOURCE_EXHAUSTED"), attribute.String("gcs_method", "CreateAppendableObjectWriter")))
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCreateFolderAttrSet                                  = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "RESOURCE_EXHAUSTED"), attribute.String("gcs_method", "CreateFolder")))
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCreateObjectAttrSet                                  = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "RESOURCE_EXHAUSTED"), attribute.String("gcs_method", "CreateObject")))
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCreateObjectChunkWriterAttrSet                       = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "RESOURCE_EXHAUSTED"), attribute.String("gcs_method", "CreateObjectChunkWriter")))
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodDeleteFolderAttrSet                                  = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "RESOURCE_EXHAUSTED"), attribute.String("gcs_method", "DeleteFolder")))
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodDeleteObjectAttrSet                                  = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "RESOURCE_EXHAUSTED"), attribute.String("gcs_method", "DeleteObject")))
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodFinalizeUploadAttrSet                                = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "RESOURCE_EXHAUSTED"), attribute.String("gcs_method", "FinalizeUpload")))
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodFlushPendingWritesAttrSet                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "RESOURCE_EXHAUSTED"), attribute.String("gcs_method", "FlushPendingWrites")))
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodGetFolderAttrSet                                     = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "RESOURCE_EXHAUSTED"), attribute.String("gcs_method", "GetFolder")))
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodListObjectsAttrSet                                   = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "RESOURCE_EXHAUSTED"), attribute.String("gcs_method", "ListObjects")))
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodMoveObjectAttrSet                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "RESOURCE_EXHAUSTED"), attribute.String("gcs_method", "MoveObject")))
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodMultiRangeDownloaderAddAttrSet                       = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "RESOURCE_EXHAUSTED"), attribute.String("gcs_method", "MultiRangeDownloader::Add")))
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodNewMultiRangeDownloaderAttrSet                       = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "RESOURCE_EXHAUSTED"), attribute.String("gcs_method", "NewMultiRangeDownloader")))
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodNewReaderAttrSet                                     = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "RESOURCE_EXHAUSTED"), attribute.String("gcs_method", "NewReader")))
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodRenameFolderAttrSet                                  = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "RESOURCE_EXHAUSTED"), attribute.String("gcs_method", "RenameFolder")))
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodStatObjectAttrSet                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "RESOURCE_EXHAUSTED"), attribute.String("gcs_method", "StatObject")))
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodUpdateObjectAttrSet                                  = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "RESOURCE_EXHAUSTED"), attribute.String("gcs_method", "UpdateObject")))
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodAbortUploadAttrSet                                             = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TIMEOUT"), attribute.String("gcs_method", "AbortUpload")))
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodComposeObjectsAttrSet                                          = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TIMEOUT"), attribute.String("gcs_method", "ComposeObjects")))
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodCopyObjectAttrSet                                              = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TIMEOUT"), attribute.String("gcs_method", "CopyObject")))
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodCreateAppendableObjectWriterAttrSet                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TIMEOUT"), attribute.String("gcs_method", "CreateAppendableObjectWriter")))
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodCreateFolderAttrSet                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TIMEOUT"), attribute.String("gcs_method", "CreateFolder")))
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodCreateObjectAttrSet                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TIMEOUT"), attribute.String("gcs_method", "CreateObject")))
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodCreateObjectChunkWriterAttrSet                                 = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TIMEOUT"), attribute.String("gcs_method", "CreateObjectChunkWriter")))
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodDeleteFolderAttrSet                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TIMEOUT"), attribute.String("gcs_method", "DeleteFolder")))
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodDeleteObjectAttrSet                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TIMEOUT"), attribute.String("gcs_method", "DeleteObject")))
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodFinalizeUploadAttrSet                                          = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TIMEOUT"), attribute.String("gcs_method", "FinalizeUpload")))
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodFlushPendingWritesAttrSet                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TIMEOUT"), attribute.String("gcs_method", "FlushPendingWrites")))
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodGetFolderAttrSet                                               = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TIMEOUT"), attribute.String("gcs_method", "GetFolder")))
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodListObjectsAttrSet                                             = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TIMEOUT"), attribute.String("gcs_method", "ListObjects")))
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodMoveObjectAttrSet                                              = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TIMEOUT"), attribute.String("gcs_method", "MoveObject")))
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodMultiRangeDownloaderAddAttrSet                                 = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TIMEOUT"), attribute.String("gcs_method", "MultiRangeDownloader::Add")))
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodNewMultiRangeDownloaderAttrSet                                 = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TIMEOUT"), attribute.String("gcs_method", "NewMultiRangeDownloader")))
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodNewReaderAttrSet                                               = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TIMEOUT"), attribute.String("gcs_method", "NewReader")))
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodRenameFolderAttrSet                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TIMEOUT"), attribute.String("gcs_method", "RenameFolder")))
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodStatObjectAttrSet                                              = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TIMEOUT"), attribute.String("gcs_method", "StatObject")))
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodUpdateObjectAttrSet                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TIMEOUT"), attribute.String("gcs_method", "UpdateObject")))
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodAbortUploadAttrSet                                          = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "AbortUpload")))
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodComposeObjectsAttrSet                                       = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "ComposeObjects")))
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodCopyObjectAttrSet                                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "CopyObject")))
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodCreateAppendableObjectWriterAttrSet                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "CreateAppendableObjectWriter")))
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodCreateFolderAttrSet                                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "CreateFolder")))
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodCreateObjectAttrSet                                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "CreateObject")))
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodCreateObjectChunkWriterAttrSet                              = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "CreateObjectChunkWriter")))
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodDeleteFolderAttrSet                                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "DeleteFolder")))
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodDeleteObjectAttrSet                                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "DeleteObject")))
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodFinalizeUploadAttrSet                                       = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "FinalizeUpload")))
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodFlushPendingWritesAttrSet                                   = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "FlushPendingWrites")))
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodGetFolderAttrSet                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "GetFolder")))
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodListObjectsAttrSet                                          = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "ListObjects")))
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodMoveObjectAttrSet                                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "MoveObject")))
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodMultiRangeDownloaderAddAttrSet                              = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "MultiRangeDownloader::Add")))
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodNewMultiRangeDownloaderAttrSet                              = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "NewMultiRangeDownloader")))
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodNewReaderAttrSet                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "NewReader")))
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodRenameFolderAttrSet                                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "RenameFolder")))
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodStatObjectAttrSet                                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "StatObject")))
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodUpdateObjectAttrSet                                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "TLS_FAILURE"), attribute.String("gcs_method", "UpdateObject")))
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodAbortUploadAttrSet                                     = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAUTHENTICATED"), attribute.String("gcs_method", "AbortUpload")))
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodComposeObjectsAttrSet                                  = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAUTHENTICATED"), attribute.String("gcs_method", "ComposeObjects")))
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCopyObjectAttrSet                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAUTHENTICATED"), attribute.String("gcs_method", "CopyObject")))
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCreateAppendableObjectWriterAttrSet                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAUTHENTICATED"), attribute.String("gcs_method", "CreateAppendableObjectWriter")))
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCreateFolderAttrSet                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAUTHENTICATED"), attribute.String("gcs_method", "CreateFolder")))
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCreateObjectAttrSet                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAUTHENTICATED"), attribute.String("gcs_method", "CreateObject")))
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCreateObjectChunkWriterAttrSet                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAUTHENTICATED"), attribute.String("gcs_method", "CreateObjectChunkWriter")))
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodDeleteFolderAttrSet                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAUTHENTICATED"), attribute.String("gcs_method", "DeleteFolder")))
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodDeleteObjectAttrSet                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAUTHENTICATED"), attribute.String("gcs_method", "DeleteObject")))
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodFinalizeUploadAttrSet                                  = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAUTHENTICATED"), attribute.String("gcs_method", "FinalizeUpload")))
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodFlushPendingWritesAttrSet                              = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAUTHENTICATED"), attribute.String("gcs_method", "FlushPendingWrites")))
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodGetFolderAttrSet                                       = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAUTHENTICATED"), attribute.String("gcs_method", "GetFolder")))
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodListObjectsAttrSet                                     = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAUTHENTICATED"), attribute.String("gcs_method", "ListObjects")))
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodMoveObjectAttrSet                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAUTHENTICATED"), attribute.String("gcs_method", "MoveObject")))
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodMultiRangeDownloaderAddAttrSet                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAUTHENTICATED"), attribute.String("gcs_method", "MultiRangeDownloader::Add")))
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodNewMultiRangeDownloaderAttrSet                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAUTHENTICATED"), attribute.String("gcs_method", "NewMultiRangeDownloader")))
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodNewReaderAttrSet                                       = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAUTHENTICATED"), attribute.String("gcs_method", "NewReader")))
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodRenameFolderAttrSet                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAUTHENTICATED"), attribute.String("gcs_method", "RenameFolder")))
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodStatObjectAttrSet                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAUTHENTICATED"), attribute.String("gcs_method", "StatObject")))
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodUpdateObjectAttrSet                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAUTHENTICATED"), attribute.String("gcs_method", "UpdateObject")))
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodAbortUploadAttrSet                                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAVAILABLE"), attribute.String("gcs_method", "AbortUpload")))
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodComposeObjectsAttrSet                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAVAILABLE"), attribute.String("gcs_method", "ComposeObjects")))
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCopyObjectAttrSet                                          = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAVAILABLE"), attribute.String("gcs_method", "CopyObject")))
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCreateAppendableObjectWriterAttrSet                        = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAVAILABLE"), attribute.String("gcs_method", "CreateAppendableObjectWriter")))
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCreateFolderAttrSet                                        = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAVAILABLE"), attribute.String("gcs_method", "CreateFolder")))
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCreateObjectAttrSet                                        = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAVAILABLE"), attribute.String("gcs_method", "CreateObject")))
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCreateObjectChunkWriterAttrSet                             = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAVAILABLE"), attribute.String("gcs_method", "CreateObjectChunkWriter")))
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodDeleteFolderAttrSet                                        = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAVAILABLE"), attribute.String("gcs_method", "DeleteFolder")))
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodDeleteObjectAttrSet                                        = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAVAILABLE"), attribute.String("gcs_method", "DeleteObject")))
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodFinalizeUploadAttrSet                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAVAILABLE"), attribute.String("gcs_method", "FinalizeUpload")))
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodFlushPendingWritesAttrSet                                  = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAVAILABLE"), attribute.String("gcs_method", "FlushPendingWrites")))
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodGetFolderAttrSet                                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAVAILABLE"), attribute.String("gcs_method", "GetFolder")))
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodListObjectsAttrSet                                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAVAILABLE"), attribute.String("gcs_method", "ListObjects")))
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodMoveObjectAttrSet                                          = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAVAILABLE"), attribute.String("gcs_method", "MoveObject")))
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodMultiRangeDownloaderAddAttrSet                             = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAVAILABLE"), attribute.String("gcs_method", "MultiRangeDownloader::Add")))
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodNewMultiRangeDownloaderAttrSet                             = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAVAILABLE"), attribute.String("gcs_method", "NewMultiRangeDownloader")))
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodNewReaderAttrSet                                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAVAILABLE"), attribute.String("gcs_method", "NewReader")))
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodRenameFolderAttrSet                                        = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAVAILABLE"), attribute.String("gcs_method", "RenameFolder")))
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodStatObjectAttrSet                                          = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAVAILABLE"), attribute.String("gcs_method", "StatObject")))
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodUpdateObjectAttrSet                                        = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNAVAILABLE"), attribute.String("gcs_method", "UpdateObject")))
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodAbortUploadAttrSet                                       = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNIMPLEMENTED"), attribute.String("gcs_method", "AbortUpload")))
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodComposeObjectsAttrSet                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNIMPLEMENTED"), attribute.String("gcs_method", "ComposeObjects")))
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCopyObjectAttrSet                                        = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNIMPLEMENTED"), attribute.String("gcs_method", "CopyObject")))
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCreateAppendableObjectWriterAttrSet                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNIMPLEMENTED"), attribute.String("gcs_method", "CreateAppendableObjectWriter")))
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCreateFolderAttrSet                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNIMPLEMENTED"), attribute.String("gcs_method", "CreateFolder")))
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCreateObjectAttrSet                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNIMPLEMENTED"), attribute.String("gcs_method", "CreateObject")))
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCreateObjectChunkWriterAttrSet                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNIMPLEMENTED"), attribute.String("gcs_method", "CreateObjectChunkWriter")))
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodDeleteFolderAttrSet                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNIMPLEMENTED"), attribute.String("gcs_method", "DeleteFolder")))
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodDeleteObjectAttrSet                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNIMPLEMENTED"), attribute.String("gcs_method", "DeleteObject")))
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodFinalizeUploadAttrSet                                    = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNIMPLEMENTED"), attribute.String("gcs_method", "FinalizeUpload")))
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodFlushPendingWritesAttrSet                                = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNIMPLEMENTED"), attribute.String("gcs_method", "FlushPendingWrites")))
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodGetFolderAttrSet                                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNIMPLEMENTED"), attribute.String("gcs_method", "GetFolder")))
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodListObjectsAttrSet                                       = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNIMPLEMENTED"), attribute.String("gcs_method", "ListObjects")))
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodMoveObjectAttrSet                                        = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNIMPLEMENTED"), attribute.String("gcs_method", "MoveObject")))
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodMultiRangeDownloaderAddAttrSet                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNIMPLEMENTED"), attribute.String("gcs_method", "MultiRangeDownloader::Add")))
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodNewMultiRangeDownloaderAttrSet                           = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNIMPLEMENTED"), attribute.String("gcs_method", "NewMultiRangeDownloader")))
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodNewReaderAttrSet                                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNIMPLEMENTED"), attribute.String("gcs_method", "NewReader")))
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodRenameFolderAttrSet                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNIMPLEMENTED"), attribute.String("gcs_method", "RenameFolder")))
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodStatObjectAttrSet                                        = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNIMPLEMENTED"), attribute.String("gcs_method", "StatObject")))
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodUpdateObjectAttrSet                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNIMPLEMENTED"), attribute.String("gcs_method", "UpdateObject")))
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodAbortUploadAttrSet                                             = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNKNOWN"), attribute.String("gcs_method", "AbortUpload")))
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodComposeObjectsAttrSet                                          = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNKNOWN"), attribute.String("gcs_method", "ComposeObjects")))
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodCopyObjectAttrSet                                              = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNKNOWN"), attribute.String("gcs_method", "CopyObject")))
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodCreateAppendableObjectWriterAttrSet                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNKNOWN"), attribute.String("gcs_method", "CreateAppendableObjectWriter")))
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodCreateFolderAttrSet                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNKNOWN"), attribute.String("gcs_method", "CreateFolder")))
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodCreateObjectAttrSet                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNKNOWN"), attribute.String("gcs_method", "CreateObject")))
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodCreateObjectChunkWriterAttrSet                                 = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNKNOWN"), attribute.String("gcs_method", "CreateObjectChunkWriter")))
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodDeleteFolderAttrSet                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNKNOWN"), attribute.String("gcs_method", "DeleteFolder")))
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodDeleteObjectAttrSet                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNKNOWN"), attribute.String("gcs_method", "DeleteObject")))
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodFinalizeUploadAttrSet                                          = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNKNOWN"), attribute.String("gcs_method", "FinalizeUpload")))
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodFlushPendingWritesAttrSet                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNKNOWN"), attribute.String("gcs_method", "FlushPendingWrites")))
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodGetFolderAttrSet                                               = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNKNOWN"), attribute.String("gcs_method", "GetFolder")))
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodListObjectsAttrSet                                             = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNKNOWN"), attribute.String("gcs_method", "ListObjects")))
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodMoveObjectAttrSet                                              = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNKNOWN"), attribute.String("gcs_method", "MoveObject")))
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodMultiRangeDownloaderAddAttrSet                                 = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNKNOWN"), attribute.String("gcs_method", "MultiRangeDownloader::Add")))
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodNewMultiRangeDownloaderAttrSet                                 = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNKNOWN"), attribute.String("gcs_method", "NewMultiRangeDownloader")))
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodNewReaderAttrSet                                               = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNKNOWN"), attribute.String("gcs_method", "NewReader")))
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodRenameFolderAttrSet                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNKNOWN"), attribute.String("gcs_method", "RenameFolder")))
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodStatObjectAttrSet                                              = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNKNOWN"), attribute.String("gcs_method", "StatObject")))
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodUpdateObjectAttrSet                                            = metric.WithAttributeSet(attribute.NewSet(attribute.String("error_type", "UNKNOWN"), attribute.String("gcs_method", "UpdateObject")))
 	gcsRequestLatenciesGcsMethodAbortUploadAttrSet                                                         = metric.WithAttributeSet(attribute.NewSet(attribute.String("gcs_method", "AbortUpload")))
 	gcsRequestLatenciesGcsMethodComposeObjectsAttrSet                                                      = metric.WithAttributeSet(attribute.NewSet(attribute.String("gcs_method", "ComposeObjects")))
 	gcsRequestLatenciesGcsMethodCopyObjectAttrSet                                                          = metric.WithAttributeSet(attribute.NewSet(attribute.String("gcs_method", "CopyObject")))
@@ -1076,26 +1516,466 @@ type otelMetrics struct {
 	gcsReadCountReadTypeUnknownAtomic                                                                     *atomic.Int64
 	gcsReaderCountIoMethodClosedAtomic                                                                    *atomic.Int64
 	gcsReaderCountIoMethodOpenedAtomic                                                                    *atomic.Int64
-	gcsRequestCountGcsMethodAbortUploadAtomic                                                             *atomic.Int64
-	gcsRequestCountGcsMethodComposeObjectsAtomic                                                          *atomic.Int64
-	gcsRequestCountGcsMethodCopyObjectAtomic                                                              *atomic.Int64
-	gcsRequestCountGcsMethodCreateAppendableObjectWriterAtomic                                            *atomic.Int64
-	gcsRequestCountGcsMethodCreateFolderAtomic                                                            *atomic.Int64
-	gcsRequestCountGcsMethodCreateObjectAtomic                                                            *atomic.Int64
-	gcsRequestCountGcsMethodCreateObjectChunkWriterAtomic                                                 *atomic.Int64
-	gcsRequestCountGcsMethodDeleteFolderAtomic                                                            *atomic.Int64
-	gcsRequestCountGcsMethodDeleteObjectAtomic                                                            *atomic.Int64
-	gcsRequestCountGcsMethodFinalizeUploadAtomic                                                          *atomic.Int64
-	gcsRequestCountGcsMethodFlushPendingWritesAtomic                                                      *atomic.Int64
-	gcsRequestCountGcsMethodGetFolderAtomic                                                               *atomic.Int64
-	gcsRequestCountGcsMethodListObjectsAtomic                                                             *atomic.Int64
-	gcsRequestCountGcsMethodMoveObjectAtomic                                                              *atomic.Int64
-	gcsRequestCountGcsMethodMultiRangeDownloaderAddAtomic                                                 *atomic.Int64
-	gcsRequestCountGcsMethodNewMultiRangeDownloaderAtomic                                                 *atomic.Int64
-	gcsRequestCountGcsMethodNewReaderAtomic                                                               *atomic.Int64
-	gcsRequestCountGcsMethodRenameFolderAtomic                                                            *atomic.Int64
-	gcsRequestCountGcsMethodStatObjectAtomic                                                              *atomic.Int64
-	gcsRequestCountGcsMethodUpdateObjectAtomic                                                            *atomic.Int64
+	gcsRequestCountErrorTypeABORTEDGcsMethodAbortUploadAtomic                                             *atomic.Int64
+	gcsRequestCountErrorTypeABORTEDGcsMethodComposeObjectsAtomic                                          *atomic.Int64
+	gcsRequestCountErrorTypeABORTEDGcsMethodCopyObjectAtomic                                              *atomic.Int64
+	gcsRequestCountErrorTypeABORTEDGcsMethodCreateAppendableObjectWriterAtomic                            *atomic.Int64
+	gcsRequestCountErrorTypeABORTEDGcsMethodCreateFolderAtomic                                            *atomic.Int64
+	gcsRequestCountErrorTypeABORTEDGcsMethodCreateObjectAtomic                                            *atomic.Int64
+	gcsRequestCountErrorTypeABORTEDGcsMethodCreateObjectChunkWriterAtomic                                 *atomic.Int64
+	gcsRequestCountErrorTypeABORTEDGcsMethodDeleteFolderAtomic                                            *atomic.Int64
+	gcsRequestCountErrorTypeABORTEDGcsMethodDeleteObjectAtomic                                            *atomic.Int64
+	gcsRequestCountErrorTypeABORTEDGcsMethodFinalizeUploadAtomic                                          *atomic.Int64
+	gcsRequestCountErrorTypeABORTEDGcsMethodFlushPendingWritesAtomic                                      *atomic.Int64
+	gcsRequestCountErrorTypeABORTEDGcsMethodGetFolderAtomic                                               *atomic.Int64
+	gcsRequestCountErrorTypeABORTEDGcsMethodListObjectsAtomic                                             *atomic.Int64
+	gcsRequestCountErrorTypeABORTEDGcsMethodMoveObjectAtomic                                              *atomic.Int64
+	gcsRequestCountErrorTypeABORTEDGcsMethodMultiRangeDownloaderAddAtomic                                 *atomic.Int64
+	gcsRequestCountErrorTypeABORTEDGcsMethodNewMultiRangeDownloaderAtomic                                 *atomic.Int64
+	gcsRequestCountErrorTypeABORTEDGcsMethodNewReaderAtomic                                               *atomic.Int64
+	gcsRequestCountErrorTypeABORTEDGcsMethodRenameFolderAtomic                                            *atomic.Int64
+	gcsRequestCountErrorTypeABORTEDGcsMethodStatObjectAtomic                                              *atomic.Int64
+	gcsRequestCountErrorTypeABORTEDGcsMethodUpdateObjectAtomic                                            *atomic.Int64
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodAbortUploadAtomic                                       *atomic.Int64
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodComposeObjectsAtomic                                    *atomic.Int64
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCopyObjectAtomic                                        *atomic.Int64
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCreateAppendableObjectWriterAtomic                      *atomic.Int64
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCreateFolderAtomic                                      *atomic.Int64
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCreateObjectAtomic                                      *atomic.Int64
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCreateObjectChunkWriterAtomic                           *atomic.Int64
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodDeleteFolderAtomic                                      *atomic.Int64
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodDeleteObjectAtomic                                      *atomic.Int64
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodFinalizeUploadAtomic                                    *atomic.Int64
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodFlushPendingWritesAtomic                                *atomic.Int64
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodGetFolderAtomic                                         *atomic.Int64
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodListObjectsAtomic                                       *atomic.Int64
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodMoveObjectAtomic                                        *atomic.Int64
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodMultiRangeDownloaderAddAtomic                           *atomic.Int64
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodNewMultiRangeDownloaderAtomic                           *atomic.Int64
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodNewReaderAtomic                                         *atomic.Int64
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodRenameFolderAtomic                                      *atomic.Int64
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodStatObjectAtomic                                        *atomic.Int64
+	gcsRequestCountErrorTypeALREADYEXISTSGcsMethodUpdateObjectAtomic                                      *atomic.Int64
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodAbortUploadAtomic                                 *atomic.Int64
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodComposeObjectsAtomic                              *atomic.Int64
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCopyObjectAtomic                                  *atomic.Int64
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCreateAppendableObjectWriterAtomic                *atomic.Int64
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCreateFolderAtomic                                *atomic.Int64
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCreateObjectAtomic                                *atomic.Int64
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCreateObjectChunkWriterAtomic                     *atomic.Int64
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodDeleteFolderAtomic                                *atomic.Int64
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodDeleteObjectAtomic                                *atomic.Int64
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodFinalizeUploadAtomic                              *atomic.Int64
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodFlushPendingWritesAtomic                          *atomic.Int64
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodGetFolderAtomic                                   *atomic.Int64
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodListObjectsAtomic                                 *atomic.Int64
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodMoveObjectAtomic                                  *atomic.Int64
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodMultiRangeDownloaderAddAtomic                     *atomic.Int64
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodNewMultiRangeDownloaderAtomic                     *atomic.Int64
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodNewReaderAtomic                                   *atomic.Int64
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodRenameFolderAtomic                                *atomic.Int64
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodStatObjectAtomic                                  *atomic.Int64
+	gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodUpdateObjectAtomic                                *atomic.Int64
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodAbortUploadAtomic                                           *atomic.Int64
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodComposeObjectsAtomic                                        *atomic.Int64
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodCopyObjectAtomic                                            *atomic.Int64
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodCreateAppendableObjectWriterAtomic                          *atomic.Int64
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodCreateFolderAtomic                                          *atomic.Int64
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodCreateObjectAtomic                                          *atomic.Int64
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodCreateObjectChunkWriterAtomic                               *atomic.Int64
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodDeleteFolderAtomic                                          *atomic.Int64
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodDeleteObjectAtomic                                          *atomic.Int64
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodFinalizeUploadAtomic                                        *atomic.Int64
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodFlushPendingWritesAtomic                                    *atomic.Int64
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodGetFolderAtomic                                             *atomic.Int64
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodListObjectsAtomic                                           *atomic.Int64
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodMoveObjectAtomic                                            *atomic.Int64
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodMultiRangeDownloaderAddAtomic                               *atomic.Int64
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodNewMultiRangeDownloaderAtomic                               *atomic.Int64
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodNewReaderAtomic                                             *atomic.Int64
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodRenameFolderAtomic                                          *atomic.Int64
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodStatObjectAtomic                                            *atomic.Int64
+	gcsRequestCountErrorTypeCANCELLEDGcsMethodUpdateObjectAtomic                                          *atomic.Int64
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodAbortUploadAtomic                                    *atomic.Int64
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodComposeObjectsAtomic                                 *atomic.Int64
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCopyObjectAtomic                                     *atomic.Int64
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCreateAppendableObjectWriterAtomic                   *atomic.Int64
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCreateFolderAtomic                                   *atomic.Int64
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCreateObjectAtomic                                   *atomic.Int64
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCreateObjectChunkWriterAtomic                        *atomic.Int64
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodDeleteFolderAtomic                                   *atomic.Int64
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodDeleteObjectAtomic                                   *atomic.Int64
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodFinalizeUploadAtomic                                 *atomic.Int64
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodFlushPendingWritesAtomic                             *atomic.Int64
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodGetFolderAtomic                                      *atomic.Int64
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodListObjectsAtomic                                    *atomic.Int64
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodMoveObjectAtomic                                     *atomic.Int64
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodMultiRangeDownloaderAddAtomic                        *atomic.Int64
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodNewMultiRangeDownloaderAtomic                        *atomic.Int64
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodNewReaderAtomic                                      *atomic.Int64
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodRenameFolderAtomic                                   *atomic.Int64
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodStatObjectAtomic                                     *atomic.Int64
+	gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodUpdateObjectAtomic                                   *atomic.Int64
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodAbortUploadAtomic                                     *atomic.Int64
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodComposeObjectsAtomic                                  *atomic.Int64
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCopyObjectAtomic                                      *atomic.Int64
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCreateAppendableObjectWriterAtomic                    *atomic.Int64
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCreateFolderAtomic                                    *atomic.Int64
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCreateObjectAtomic                                    *atomic.Int64
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCreateObjectChunkWriterAtomic                         *atomic.Int64
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodDeleteFolderAtomic                                    *atomic.Int64
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodDeleteObjectAtomic                                    *atomic.Int64
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodFinalizeUploadAtomic                                  *atomic.Int64
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodFlushPendingWritesAtomic                              *atomic.Int64
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodGetFolderAtomic                                       *atomic.Int64
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodListObjectsAtomic                                     *atomic.Int64
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodMoveObjectAtomic                                      *atomic.Int64
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodMultiRangeDownloaderAddAtomic                         *atomic.Int64
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodNewMultiRangeDownloaderAtomic                         *atomic.Int64
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodNewReaderAtomic                                       *atomic.Int64
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodRenameFolderAtomic                                    *atomic.Int64
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodStatObjectAtomic                                      *atomic.Int64
+	gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodUpdateObjectAtomic                                    *atomic.Int64
+	gcsRequestCountErrorTypeDATALOSSGcsMethodAbortUploadAtomic                                            *atomic.Int64
+	gcsRequestCountErrorTypeDATALOSSGcsMethodComposeObjectsAtomic                                         *atomic.Int64
+	gcsRequestCountErrorTypeDATALOSSGcsMethodCopyObjectAtomic                                             *atomic.Int64
+	gcsRequestCountErrorTypeDATALOSSGcsMethodCreateAppendableObjectWriterAtomic                           *atomic.Int64
+	gcsRequestCountErrorTypeDATALOSSGcsMethodCreateFolderAtomic                                           *atomic.Int64
+	gcsRequestCountErrorTypeDATALOSSGcsMethodCreateObjectAtomic                                           *atomic.Int64
+	gcsRequestCountErrorTypeDATALOSSGcsMethodCreateObjectChunkWriterAtomic                                *atomic.Int64
+	gcsRequestCountErrorTypeDATALOSSGcsMethodDeleteFolderAtomic                                           *atomic.Int64
+	gcsRequestCountErrorTypeDATALOSSGcsMethodDeleteObjectAtomic                                           *atomic.Int64
+	gcsRequestCountErrorTypeDATALOSSGcsMethodFinalizeUploadAtomic                                         *atomic.Int64
+	gcsRequestCountErrorTypeDATALOSSGcsMethodFlushPendingWritesAtomic                                     *atomic.Int64
+	gcsRequestCountErrorTypeDATALOSSGcsMethodGetFolderAtomic                                              *atomic.Int64
+	gcsRequestCountErrorTypeDATALOSSGcsMethodListObjectsAtomic                                            *atomic.Int64
+	gcsRequestCountErrorTypeDATALOSSGcsMethodMoveObjectAtomic                                             *atomic.Int64
+	gcsRequestCountErrorTypeDATALOSSGcsMethodMultiRangeDownloaderAddAtomic                                *atomic.Int64
+	gcsRequestCountErrorTypeDATALOSSGcsMethodNewMultiRangeDownloaderAtomic                                *atomic.Int64
+	gcsRequestCountErrorTypeDATALOSSGcsMethodNewReaderAtomic                                              *atomic.Int64
+	gcsRequestCountErrorTypeDATALOSSGcsMethodRenameFolderAtomic                                           *atomic.Int64
+	gcsRequestCountErrorTypeDATALOSSGcsMethodStatObjectAtomic                                             *atomic.Int64
+	gcsRequestCountErrorTypeDATALOSSGcsMethodUpdateObjectAtomic                                           *atomic.Int64
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodAbortUploadAtomic                                    *atomic.Int64
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodComposeObjectsAtomic                                 *atomic.Int64
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCopyObjectAtomic                                     *atomic.Int64
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCreateAppendableObjectWriterAtomic                   *atomic.Int64
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCreateFolderAtomic                                   *atomic.Int64
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCreateObjectAtomic                                   *atomic.Int64
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCreateObjectChunkWriterAtomic                        *atomic.Int64
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodDeleteFolderAtomic                                   *atomic.Int64
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodDeleteObjectAtomic                                   *atomic.Int64
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodFinalizeUploadAtomic                                 *atomic.Int64
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodFlushPendingWritesAtomic                             *atomic.Int64
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodGetFolderAtomic                                      *atomic.Int64
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodListObjectsAtomic                                    *atomic.Int64
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodMoveObjectAtomic                                     *atomic.Int64
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodMultiRangeDownloaderAddAtomic                        *atomic.Int64
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodNewMultiRangeDownloaderAtomic                        *atomic.Int64
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodNewReaderAtomic                                      *atomic.Int64
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodRenameFolderAtomic                                   *atomic.Int64
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodStatObjectAtomic                                     *atomic.Int64
+	gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodUpdateObjectAtomic                                   *atomic.Int64
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodAbortUploadAtomic                                          *atomic.Int64
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodComposeObjectsAtomic                                       *atomic.Int64
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodCopyObjectAtomic                                           *atomic.Int64
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodCreateAppendableObjectWriterAtomic                         *atomic.Int64
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodCreateFolderAtomic                                         *atomic.Int64
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodCreateObjectAtomic                                         *atomic.Int64
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodCreateObjectChunkWriterAtomic                              *atomic.Int64
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodDeleteFolderAtomic                                         *atomic.Int64
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodDeleteObjectAtomic                                         *atomic.Int64
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodFinalizeUploadAtomic                                       *atomic.Int64
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodFlushPendingWritesAtomic                                   *atomic.Int64
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodGetFolderAtomic                                            *atomic.Int64
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodListObjectsAtomic                                          *atomic.Int64
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodMoveObjectAtomic                                           *atomic.Int64
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodMultiRangeDownloaderAddAtomic                              *atomic.Int64
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodNewMultiRangeDownloaderAtomic                              *atomic.Int64
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodNewReaderAtomic                                            *atomic.Int64
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodRenameFolderAtomic                                         *atomic.Int64
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodStatObjectAtomic                                           *atomic.Int64
+	gcsRequestCountErrorTypeDNSFAILUREGcsMethodUpdateObjectAtomic                                         *atomic.Int64
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodAbortUploadAtomic                                  *atomic.Int64
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodComposeObjectsAtomic                               *atomic.Int64
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCopyObjectAtomic                                   *atomic.Int64
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCreateAppendableObjectWriterAtomic                 *atomic.Int64
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCreateFolderAtomic                                 *atomic.Int64
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCreateObjectAtomic                                 *atomic.Int64
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCreateObjectChunkWriterAtomic                      *atomic.Int64
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodDeleteFolderAtomic                                 *atomic.Int64
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodDeleteObjectAtomic                                 *atomic.Int64
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodFinalizeUploadAtomic                               *atomic.Int64
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodFlushPendingWritesAtomic                           *atomic.Int64
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodGetFolderAtomic                                    *atomic.Int64
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodListObjectsAtomic                                  *atomic.Int64
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodMoveObjectAtomic                                   *atomic.Int64
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodMultiRangeDownloaderAddAtomic                      *atomic.Int64
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodNewMultiRangeDownloaderAtomic                      *atomic.Int64
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodNewReaderAtomic                                    *atomic.Int64
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodRenameFolderAtomic                                 *atomic.Int64
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodStatObjectAtomic                                   *atomic.Int64
+	gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodUpdateObjectAtomic                                 *atomic.Int64
+	gcsRequestCountErrorTypeINTERNALGcsMethodAbortUploadAtomic                                            *atomic.Int64
+	gcsRequestCountErrorTypeINTERNALGcsMethodComposeObjectsAtomic                                         *atomic.Int64
+	gcsRequestCountErrorTypeINTERNALGcsMethodCopyObjectAtomic                                             *atomic.Int64
+	gcsRequestCountErrorTypeINTERNALGcsMethodCreateAppendableObjectWriterAtomic                           *atomic.Int64
+	gcsRequestCountErrorTypeINTERNALGcsMethodCreateFolderAtomic                                           *atomic.Int64
+	gcsRequestCountErrorTypeINTERNALGcsMethodCreateObjectAtomic                                           *atomic.Int64
+	gcsRequestCountErrorTypeINTERNALGcsMethodCreateObjectChunkWriterAtomic                                *atomic.Int64
+	gcsRequestCountErrorTypeINTERNALGcsMethodDeleteFolderAtomic                                           *atomic.Int64
+	gcsRequestCountErrorTypeINTERNALGcsMethodDeleteObjectAtomic                                           *atomic.Int64
+	gcsRequestCountErrorTypeINTERNALGcsMethodFinalizeUploadAtomic                                         *atomic.Int64
+	gcsRequestCountErrorTypeINTERNALGcsMethodFlushPendingWritesAtomic                                     *atomic.Int64
+	gcsRequestCountErrorTypeINTERNALGcsMethodGetFolderAtomic                                              *atomic.Int64
+	gcsRequestCountErrorTypeINTERNALGcsMethodListObjectsAtomic                                            *atomic.Int64
+	gcsRequestCountErrorTypeINTERNALGcsMethodMoveObjectAtomic                                             *atomic.Int64
+	gcsRequestCountErrorTypeINTERNALGcsMethodMultiRangeDownloaderAddAtomic                                *atomic.Int64
+	gcsRequestCountErrorTypeINTERNALGcsMethodNewMultiRangeDownloaderAtomic                                *atomic.Int64
+	gcsRequestCountErrorTypeINTERNALGcsMethodNewReaderAtomic                                              *atomic.Int64
+	gcsRequestCountErrorTypeINTERNALGcsMethodRenameFolderAtomic                                           *atomic.Int64
+	gcsRequestCountErrorTypeINTERNALGcsMethodStatObjectAtomic                                             *atomic.Int64
+	gcsRequestCountErrorTypeINTERNALGcsMethodUpdateObjectAtomic                                           *atomic.Int64
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodAbortUploadAtomic                                     *atomic.Int64
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodComposeObjectsAtomic                                  *atomic.Int64
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCopyObjectAtomic                                      *atomic.Int64
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCreateAppendableObjectWriterAtomic                    *atomic.Int64
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCreateFolderAtomic                                    *atomic.Int64
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCreateObjectAtomic                                    *atomic.Int64
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCreateObjectChunkWriterAtomic                         *atomic.Int64
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodDeleteFolderAtomic                                    *atomic.Int64
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodDeleteObjectAtomic                                    *atomic.Int64
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodFinalizeUploadAtomic                                  *atomic.Int64
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodFlushPendingWritesAtomic                              *atomic.Int64
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodGetFolderAtomic                                       *atomic.Int64
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodListObjectsAtomic                                     *atomic.Int64
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodMoveObjectAtomic                                      *atomic.Int64
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodMultiRangeDownloaderAddAtomic                         *atomic.Int64
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodNewMultiRangeDownloaderAtomic                         *atomic.Int64
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodNewReaderAtomic                                       *atomic.Int64
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodRenameFolderAtomic                                    *atomic.Int64
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodStatObjectAtomic                                      *atomic.Int64
+	gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodUpdateObjectAtomic                                    *atomic.Int64
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodAbortUploadAtomic                                            *atomic.Int64
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodComposeObjectsAtomic                                         *atomic.Int64
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodCopyObjectAtomic                                             *atomic.Int64
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodCreateAppendableObjectWriterAtomic                           *atomic.Int64
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodCreateFolderAtomic                                           *atomic.Int64
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodCreateObjectAtomic                                           *atomic.Int64
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodCreateObjectChunkWriterAtomic                                *atomic.Int64
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodDeleteFolderAtomic                                           *atomic.Int64
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodDeleteObjectAtomic                                           *atomic.Int64
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodFinalizeUploadAtomic                                         *atomic.Int64
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodFlushPendingWritesAtomic                                     *atomic.Int64
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodGetFolderAtomic                                              *atomic.Int64
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodListObjectsAtomic                                            *atomic.Int64
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodMoveObjectAtomic                                             *atomic.Int64
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodMultiRangeDownloaderAddAtomic                                *atomic.Int64
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodNewMultiRangeDownloaderAtomic                                *atomic.Int64
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodNewReaderAtomic                                              *atomic.Int64
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodRenameFolderAtomic                                           *atomic.Int64
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodStatObjectAtomic                                             *atomic.Int64
+	gcsRequestCountErrorTypeNOTFOUNDGcsMethodUpdateObjectAtomic                                           *atomic.Int64
+	gcsRequestCountErrorTypeOKGcsMethodAbortUploadAtomic                                                  *atomic.Int64
+	gcsRequestCountErrorTypeOKGcsMethodComposeObjectsAtomic                                               *atomic.Int64
+	gcsRequestCountErrorTypeOKGcsMethodCopyObjectAtomic                                                   *atomic.Int64
+	gcsRequestCountErrorTypeOKGcsMethodCreateAppendableObjectWriterAtomic                                 *atomic.Int64
+	gcsRequestCountErrorTypeOKGcsMethodCreateFolderAtomic                                                 *atomic.Int64
+	gcsRequestCountErrorTypeOKGcsMethodCreateObjectAtomic                                                 *atomic.Int64
+	gcsRequestCountErrorTypeOKGcsMethodCreateObjectChunkWriterAtomic                                      *atomic.Int64
+	gcsRequestCountErrorTypeOKGcsMethodDeleteFolderAtomic                                                 *atomic.Int64
+	gcsRequestCountErrorTypeOKGcsMethodDeleteObjectAtomic                                                 *atomic.Int64
+	gcsRequestCountErrorTypeOKGcsMethodFinalizeUploadAtomic                                               *atomic.Int64
+	gcsRequestCountErrorTypeOKGcsMethodFlushPendingWritesAtomic                                           *atomic.Int64
+	gcsRequestCountErrorTypeOKGcsMethodGetFolderAtomic                                                    *atomic.Int64
+	gcsRequestCountErrorTypeOKGcsMethodListObjectsAtomic                                                  *atomic.Int64
+	gcsRequestCountErrorTypeOKGcsMethodMoveObjectAtomic                                                   *atomic.Int64
+	gcsRequestCountErrorTypeOKGcsMethodMultiRangeDownloaderAddAtomic                                      *atomic.Int64
+	gcsRequestCountErrorTypeOKGcsMethodNewMultiRangeDownloaderAtomic                                      *atomic.Int64
+	gcsRequestCountErrorTypeOKGcsMethodNewReaderAtomic                                                    *atomic.Int64
+	gcsRequestCountErrorTypeOKGcsMethodRenameFolderAtomic                                                 *atomic.Int64
+	gcsRequestCountErrorTypeOKGcsMethodStatObjectAtomic                                                   *atomic.Int64
+	gcsRequestCountErrorTypeOKGcsMethodUpdateObjectAtomic                                                 *atomic.Int64
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodAbortUploadAtomic                                          *atomic.Int64
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodComposeObjectsAtomic                                       *atomic.Int64
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCopyObjectAtomic                                           *atomic.Int64
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCreateAppendableObjectWriterAtomic                         *atomic.Int64
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCreateFolderAtomic                                         *atomic.Int64
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCreateObjectAtomic                                         *atomic.Int64
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCreateObjectChunkWriterAtomic                              *atomic.Int64
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodDeleteFolderAtomic                                         *atomic.Int64
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodDeleteObjectAtomic                                         *atomic.Int64
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodFinalizeUploadAtomic                                       *atomic.Int64
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodFlushPendingWritesAtomic                                   *atomic.Int64
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodGetFolderAtomic                                            *atomic.Int64
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodListObjectsAtomic                                          *atomic.Int64
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodMoveObjectAtomic                                           *atomic.Int64
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodMultiRangeDownloaderAddAtomic                              *atomic.Int64
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodNewMultiRangeDownloaderAtomic                              *atomic.Int64
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodNewReaderAtomic                                            *atomic.Int64
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodRenameFolderAtomic                                         *atomic.Int64
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodStatObjectAtomic                                           *atomic.Int64
+	gcsRequestCountErrorTypeOUTOFRANGEGcsMethodUpdateObjectAtomic                                         *atomic.Int64
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodAbortUploadAtomic                                    *atomic.Int64
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodComposeObjectsAtomic                                 *atomic.Int64
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCopyObjectAtomic                                     *atomic.Int64
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCreateAppendableObjectWriterAtomic                   *atomic.Int64
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCreateFolderAtomic                                   *atomic.Int64
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCreateObjectAtomic                                   *atomic.Int64
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCreateObjectChunkWriterAtomic                        *atomic.Int64
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodDeleteFolderAtomic                                   *atomic.Int64
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodDeleteObjectAtomic                                   *atomic.Int64
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodFinalizeUploadAtomic                                 *atomic.Int64
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodFlushPendingWritesAtomic                             *atomic.Int64
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodGetFolderAtomic                                      *atomic.Int64
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodListObjectsAtomic                                    *atomic.Int64
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodMoveObjectAtomic                                     *atomic.Int64
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodMultiRangeDownloaderAddAtomic                        *atomic.Int64
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodNewMultiRangeDownloaderAtomic                        *atomic.Int64
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodNewReaderAtomic                                      *atomic.Int64
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodRenameFolderAtomic                                   *atomic.Int64
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodStatObjectAtomic                                     *atomic.Int64
+	gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodUpdateObjectAtomic                                   *atomic.Int64
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodAbortUploadAtomic                                   *atomic.Int64
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodComposeObjectsAtomic                                *atomic.Int64
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCopyObjectAtomic                                    *atomic.Int64
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCreateAppendableObjectWriterAtomic                  *atomic.Int64
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCreateFolderAtomic                                  *atomic.Int64
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCreateObjectAtomic                                  *atomic.Int64
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCreateObjectChunkWriterAtomic                       *atomic.Int64
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodDeleteFolderAtomic                                  *atomic.Int64
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodDeleteObjectAtomic                                  *atomic.Int64
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodFinalizeUploadAtomic                                *atomic.Int64
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodFlushPendingWritesAtomic                            *atomic.Int64
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodGetFolderAtomic                                     *atomic.Int64
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodListObjectsAtomic                                   *atomic.Int64
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodMoveObjectAtomic                                    *atomic.Int64
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodMultiRangeDownloaderAddAtomic                       *atomic.Int64
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodNewMultiRangeDownloaderAtomic                       *atomic.Int64
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodNewReaderAtomic                                     *atomic.Int64
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodRenameFolderAtomic                                  *atomic.Int64
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodStatObjectAtomic                                    *atomic.Int64
+	gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodUpdateObjectAtomic                                  *atomic.Int64
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodAbortUploadAtomic                                             *atomic.Int64
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodComposeObjectsAtomic                                          *atomic.Int64
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodCopyObjectAtomic                                              *atomic.Int64
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodCreateAppendableObjectWriterAtomic                            *atomic.Int64
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodCreateFolderAtomic                                            *atomic.Int64
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodCreateObjectAtomic                                            *atomic.Int64
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodCreateObjectChunkWriterAtomic                                 *atomic.Int64
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodDeleteFolderAtomic                                            *atomic.Int64
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodDeleteObjectAtomic                                            *atomic.Int64
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodFinalizeUploadAtomic                                          *atomic.Int64
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodFlushPendingWritesAtomic                                      *atomic.Int64
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodGetFolderAtomic                                               *atomic.Int64
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodListObjectsAtomic                                             *atomic.Int64
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodMoveObjectAtomic                                              *atomic.Int64
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodMultiRangeDownloaderAddAtomic                                 *atomic.Int64
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodNewMultiRangeDownloaderAtomic                                 *atomic.Int64
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodNewReaderAtomic                                               *atomic.Int64
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodRenameFolderAtomic                                            *atomic.Int64
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodStatObjectAtomic                                              *atomic.Int64
+	gcsRequestCountErrorTypeTIMEOUTGcsMethodUpdateObjectAtomic                                            *atomic.Int64
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodAbortUploadAtomic                                          *atomic.Int64
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodComposeObjectsAtomic                                       *atomic.Int64
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodCopyObjectAtomic                                           *atomic.Int64
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodCreateAppendableObjectWriterAtomic                         *atomic.Int64
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodCreateFolderAtomic                                         *atomic.Int64
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodCreateObjectAtomic                                         *atomic.Int64
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodCreateObjectChunkWriterAtomic                              *atomic.Int64
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodDeleteFolderAtomic                                         *atomic.Int64
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodDeleteObjectAtomic                                         *atomic.Int64
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodFinalizeUploadAtomic                                       *atomic.Int64
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodFlushPendingWritesAtomic                                   *atomic.Int64
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodGetFolderAtomic                                            *atomic.Int64
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodListObjectsAtomic                                          *atomic.Int64
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodMoveObjectAtomic                                           *atomic.Int64
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodMultiRangeDownloaderAddAtomic                              *atomic.Int64
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodNewMultiRangeDownloaderAtomic                              *atomic.Int64
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodNewReaderAtomic                                            *atomic.Int64
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodRenameFolderAtomic                                         *atomic.Int64
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodStatObjectAtomic                                           *atomic.Int64
+	gcsRequestCountErrorTypeTLSFAILUREGcsMethodUpdateObjectAtomic                                         *atomic.Int64
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodAbortUploadAtomic                                     *atomic.Int64
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodComposeObjectsAtomic                                  *atomic.Int64
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCopyObjectAtomic                                      *atomic.Int64
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCreateAppendableObjectWriterAtomic                    *atomic.Int64
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCreateFolderAtomic                                    *atomic.Int64
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCreateObjectAtomic                                    *atomic.Int64
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCreateObjectChunkWriterAtomic                         *atomic.Int64
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodDeleteFolderAtomic                                    *atomic.Int64
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodDeleteObjectAtomic                                    *atomic.Int64
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodFinalizeUploadAtomic                                  *atomic.Int64
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodFlushPendingWritesAtomic                              *atomic.Int64
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodGetFolderAtomic                                       *atomic.Int64
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodListObjectsAtomic                                     *atomic.Int64
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodMoveObjectAtomic                                      *atomic.Int64
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodMultiRangeDownloaderAddAtomic                         *atomic.Int64
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodNewMultiRangeDownloaderAtomic                         *atomic.Int64
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodNewReaderAtomic                                       *atomic.Int64
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodRenameFolderAtomic                                    *atomic.Int64
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodStatObjectAtomic                                      *atomic.Int64
+	gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodUpdateObjectAtomic                                    *atomic.Int64
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodAbortUploadAtomic                                         *atomic.Int64
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodComposeObjectsAtomic                                      *atomic.Int64
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCopyObjectAtomic                                          *atomic.Int64
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCreateAppendableObjectWriterAtomic                        *atomic.Int64
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCreateFolderAtomic                                        *atomic.Int64
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCreateObjectAtomic                                        *atomic.Int64
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCreateObjectChunkWriterAtomic                             *atomic.Int64
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodDeleteFolderAtomic                                        *atomic.Int64
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodDeleteObjectAtomic                                        *atomic.Int64
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodFinalizeUploadAtomic                                      *atomic.Int64
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodFlushPendingWritesAtomic                                  *atomic.Int64
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodGetFolderAtomic                                           *atomic.Int64
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodListObjectsAtomic                                         *atomic.Int64
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodMoveObjectAtomic                                          *atomic.Int64
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodMultiRangeDownloaderAddAtomic                             *atomic.Int64
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodNewMultiRangeDownloaderAtomic                             *atomic.Int64
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodNewReaderAtomic                                           *atomic.Int64
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodRenameFolderAtomic                                        *atomic.Int64
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodStatObjectAtomic                                          *atomic.Int64
+	gcsRequestCountErrorTypeUNAVAILABLEGcsMethodUpdateObjectAtomic                                        *atomic.Int64
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodAbortUploadAtomic                                       *atomic.Int64
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodComposeObjectsAtomic                                    *atomic.Int64
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCopyObjectAtomic                                        *atomic.Int64
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCreateAppendableObjectWriterAtomic                      *atomic.Int64
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCreateFolderAtomic                                      *atomic.Int64
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCreateObjectAtomic                                      *atomic.Int64
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCreateObjectChunkWriterAtomic                           *atomic.Int64
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodDeleteFolderAtomic                                      *atomic.Int64
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodDeleteObjectAtomic                                      *atomic.Int64
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodFinalizeUploadAtomic                                    *atomic.Int64
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodFlushPendingWritesAtomic                                *atomic.Int64
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodGetFolderAtomic                                         *atomic.Int64
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodListObjectsAtomic                                       *atomic.Int64
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodMoveObjectAtomic                                        *atomic.Int64
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodMultiRangeDownloaderAddAtomic                           *atomic.Int64
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodNewMultiRangeDownloaderAtomic                           *atomic.Int64
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodNewReaderAtomic                                         *atomic.Int64
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodRenameFolderAtomic                                      *atomic.Int64
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodStatObjectAtomic                                        *atomic.Int64
+	gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodUpdateObjectAtomic                                      *atomic.Int64
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodAbortUploadAtomic                                             *atomic.Int64
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodComposeObjectsAtomic                                          *atomic.Int64
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodCopyObjectAtomic                                              *atomic.Int64
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodCreateAppendableObjectWriterAtomic                            *atomic.Int64
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodCreateFolderAtomic                                            *atomic.Int64
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodCreateObjectAtomic                                            *atomic.Int64
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodCreateObjectChunkWriterAtomic                                 *atomic.Int64
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodDeleteFolderAtomic                                            *atomic.Int64
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodDeleteObjectAtomic                                            *atomic.Int64
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodFinalizeUploadAtomic                                          *atomic.Int64
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodFlushPendingWritesAtomic                                      *atomic.Int64
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodGetFolderAtomic                                               *atomic.Int64
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodListObjectsAtomic                                             *atomic.Int64
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodMoveObjectAtomic                                              *atomic.Int64
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodMultiRangeDownloaderAddAtomic                                 *atomic.Int64
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodNewMultiRangeDownloaderAtomic                                 *atomic.Int64
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodNewReaderAtomic                                               *atomic.Int64
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodRenameFolderAtomic                                            *atomic.Int64
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodStatObjectAtomic                                              *atomic.Int64
+	gcsRequestCountErrorTypeUNKNOWNGcsMethodUpdateObjectAtomic                                            *atomic.Int64
 	gcsRetryCountRetryErrorCategoryOTHERERRORSAtomic                                                      *atomic.Int64
 	gcsRetryCountRetryErrorCategorySTALLEDREADREQUESTAtomic                                               *atomic.Int64
 	metadataCacheReadCountCacheHitTrueEntryStatusLookupDetailFoundAtomic                                  *atomic.Int64
@@ -2428,54 +3308,1072 @@ func (o *otelMetrics) GcsReaderCount(
 }
 
 func (o *otelMetrics) GcsRequestCount(
-	inc int64, gcsMethod GcsMethod) {
+	inc int64, errorType ErrorType, gcsMethod GcsMethod) {
 	if inc < 0 {
 		logger.Errorf("Counter metric gcs/request_count received a negative increment: %d", inc)
 		return
 	}
-	switch gcsMethod {
-	case GcsMethodAbortUploadAttr:
-		o.gcsRequestCountGcsMethodAbortUploadAtomic.Add(inc)
-	case GcsMethodComposeObjectsAttr:
-		o.gcsRequestCountGcsMethodComposeObjectsAtomic.Add(inc)
-	case GcsMethodCopyObjectAttr:
-		o.gcsRequestCountGcsMethodCopyObjectAtomic.Add(inc)
-	case GcsMethodCreateAppendableObjectWriterAttr:
-		o.gcsRequestCountGcsMethodCreateAppendableObjectWriterAtomic.Add(inc)
-	case GcsMethodCreateFolderAttr:
-		o.gcsRequestCountGcsMethodCreateFolderAtomic.Add(inc)
-	case GcsMethodCreateObjectAttr:
-		o.gcsRequestCountGcsMethodCreateObjectAtomic.Add(inc)
-	case GcsMethodCreateObjectChunkWriterAttr:
-		o.gcsRequestCountGcsMethodCreateObjectChunkWriterAtomic.Add(inc)
-	case GcsMethodDeleteFolderAttr:
-		o.gcsRequestCountGcsMethodDeleteFolderAtomic.Add(inc)
-	case GcsMethodDeleteObjectAttr:
-		o.gcsRequestCountGcsMethodDeleteObjectAtomic.Add(inc)
-	case GcsMethodFinalizeUploadAttr:
-		o.gcsRequestCountGcsMethodFinalizeUploadAtomic.Add(inc)
-	case GcsMethodFlushPendingWritesAttr:
-		o.gcsRequestCountGcsMethodFlushPendingWritesAtomic.Add(inc)
-	case GcsMethodGetFolderAttr:
-		o.gcsRequestCountGcsMethodGetFolderAtomic.Add(inc)
-	case GcsMethodListObjectsAttr:
-		o.gcsRequestCountGcsMethodListObjectsAtomic.Add(inc)
-	case GcsMethodMoveObjectAttr:
-		o.gcsRequestCountGcsMethodMoveObjectAtomic.Add(inc)
-	case GcsMethodMultiRangeDownloaderAddAttr:
-		o.gcsRequestCountGcsMethodMultiRangeDownloaderAddAtomic.Add(inc)
-	case GcsMethodNewMultiRangeDownloaderAttr:
-		o.gcsRequestCountGcsMethodNewMultiRangeDownloaderAtomic.Add(inc)
-	case GcsMethodNewReaderAttr:
-		o.gcsRequestCountGcsMethodNewReaderAtomic.Add(inc)
-	case GcsMethodRenameFolderAttr:
-		o.gcsRequestCountGcsMethodRenameFolderAtomic.Add(inc)
-	case GcsMethodStatObjectAttr:
-		o.gcsRequestCountGcsMethodStatObjectAtomic.Add(inc)
-	case GcsMethodUpdateObjectAttr:
-		o.gcsRequestCountGcsMethodUpdateObjectAtomic.Add(inc)
+	switch errorType {
+	case ErrorTypeABORTEDAttr:
+		switch gcsMethod {
+		case GcsMethodAbortUploadAttr:
+			o.gcsRequestCountErrorTypeABORTEDGcsMethodAbortUploadAtomic.Add(inc)
+		case GcsMethodComposeObjectsAttr:
+			o.gcsRequestCountErrorTypeABORTEDGcsMethodComposeObjectsAtomic.Add(inc)
+		case GcsMethodCopyObjectAttr:
+			o.gcsRequestCountErrorTypeABORTEDGcsMethodCopyObjectAtomic.Add(inc)
+		case GcsMethodCreateAppendableObjectWriterAttr:
+			o.gcsRequestCountErrorTypeABORTEDGcsMethodCreateAppendableObjectWriterAtomic.Add(inc)
+		case GcsMethodCreateFolderAttr:
+			o.gcsRequestCountErrorTypeABORTEDGcsMethodCreateFolderAtomic.Add(inc)
+		case GcsMethodCreateObjectAttr:
+			o.gcsRequestCountErrorTypeABORTEDGcsMethodCreateObjectAtomic.Add(inc)
+		case GcsMethodCreateObjectChunkWriterAttr:
+			o.gcsRequestCountErrorTypeABORTEDGcsMethodCreateObjectChunkWriterAtomic.Add(inc)
+		case GcsMethodDeleteFolderAttr:
+			o.gcsRequestCountErrorTypeABORTEDGcsMethodDeleteFolderAtomic.Add(inc)
+		case GcsMethodDeleteObjectAttr:
+			o.gcsRequestCountErrorTypeABORTEDGcsMethodDeleteObjectAtomic.Add(inc)
+		case GcsMethodFinalizeUploadAttr:
+			o.gcsRequestCountErrorTypeABORTEDGcsMethodFinalizeUploadAtomic.Add(inc)
+		case GcsMethodFlushPendingWritesAttr:
+			o.gcsRequestCountErrorTypeABORTEDGcsMethodFlushPendingWritesAtomic.Add(inc)
+		case GcsMethodGetFolderAttr:
+			o.gcsRequestCountErrorTypeABORTEDGcsMethodGetFolderAtomic.Add(inc)
+		case GcsMethodListObjectsAttr:
+			o.gcsRequestCountErrorTypeABORTEDGcsMethodListObjectsAtomic.Add(inc)
+		case GcsMethodMoveObjectAttr:
+			o.gcsRequestCountErrorTypeABORTEDGcsMethodMoveObjectAtomic.Add(inc)
+		case GcsMethodMultiRangeDownloaderAddAttr:
+			o.gcsRequestCountErrorTypeABORTEDGcsMethodMultiRangeDownloaderAddAtomic.Add(inc)
+		case GcsMethodNewMultiRangeDownloaderAttr:
+			o.gcsRequestCountErrorTypeABORTEDGcsMethodNewMultiRangeDownloaderAtomic.Add(inc)
+		case GcsMethodNewReaderAttr:
+			o.gcsRequestCountErrorTypeABORTEDGcsMethodNewReaderAtomic.Add(inc)
+		case GcsMethodRenameFolderAttr:
+			o.gcsRequestCountErrorTypeABORTEDGcsMethodRenameFolderAtomic.Add(inc)
+		case GcsMethodStatObjectAttr:
+			o.gcsRequestCountErrorTypeABORTEDGcsMethodStatObjectAtomic.Add(inc)
+		case GcsMethodUpdateObjectAttr:
+			o.gcsRequestCountErrorTypeABORTEDGcsMethodUpdateObjectAtomic.Add(inc)
+		default:
+			updateUnrecognizedAttribute(string(gcsMethod))
+			return
+		}
+	case ErrorTypeALREADYEXISTSAttr:
+		switch gcsMethod {
+		case GcsMethodAbortUploadAttr:
+			o.gcsRequestCountErrorTypeALREADYEXISTSGcsMethodAbortUploadAtomic.Add(inc)
+		case GcsMethodComposeObjectsAttr:
+			o.gcsRequestCountErrorTypeALREADYEXISTSGcsMethodComposeObjectsAtomic.Add(inc)
+		case GcsMethodCopyObjectAttr:
+			o.gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCopyObjectAtomic.Add(inc)
+		case GcsMethodCreateAppendableObjectWriterAttr:
+			o.gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCreateAppendableObjectWriterAtomic.Add(inc)
+		case GcsMethodCreateFolderAttr:
+			o.gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCreateFolderAtomic.Add(inc)
+		case GcsMethodCreateObjectAttr:
+			o.gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCreateObjectAtomic.Add(inc)
+		case GcsMethodCreateObjectChunkWriterAttr:
+			o.gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCreateObjectChunkWriterAtomic.Add(inc)
+		case GcsMethodDeleteFolderAttr:
+			o.gcsRequestCountErrorTypeALREADYEXISTSGcsMethodDeleteFolderAtomic.Add(inc)
+		case GcsMethodDeleteObjectAttr:
+			o.gcsRequestCountErrorTypeALREADYEXISTSGcsMethodDeleteObjectAtomic.Add(inc)
+		case GcsMethodFinalizeUploadAttr:
+			o.gcsRequestCountErrorTypeALREADYEXISTSGcsMethodFinalizeUploadAtomic.Add(inc)
+		case GcsMethodFlushPendingWritesAttr:
+			o.gcsRequestCountErrorTypeALREADYEXISTSGcsMethodFlushPendingWritesAtomic.Add(inc)
+		case GcsMethodGetFolderAttr:
+			o.gcsRequestCountErrorTypeALREADYEXISTSGcsMethodGetFolderAtomic.Add(inc)
+		case GcsMethodListObjectsAttr:
+			o.gcsRequestCountErrorTypeALREADYEXISTSGcsMethodListObjectsAtomic.Add(inc)
+		case GcsMethodMoveObjectAttr:
+			o.gcsRequestCountErrorTypeALREADYEXISTSGcsMethodMoveObjectAtomic.Add(inc)
+		case GcsMethodMultiRangeDownloaderAddAttr:
+			o.gcsRequestCountErrorTypeALREADYEXISTSGcsMethodMultiRangeDownloaderAddAtomic.Add(inc)
+		case GcsMethodNewMultiRangeDownloaderAttr:
+			o.gcsRequestCountErrorTypeALREADYEXISTSGcsMethodNewMultiRangeDownloaderAtomic.Add(inc)
+		case GcsMethodNewReaderAttr:
+			o.gcsRequestCountErrorTypeALREADYEXISTSGcsMethodNewReaderAtomic.Add(inc)
+		case GcsMethodRenameFolderAttr:
+			o.gcsRequestCountErrorTypeALREADYEXISTSGcsMethodRenameFolderAtomic.Add(inc)
+		case GcsMethodStatObjectAttr:
+			o.gcsRequestCountErrorTypeALREADYEXISTSGcsMethodStatObjectAtomic.Add(inc)
+		case GcsMethodUpdateObjectAttr:
+			o.gcsRequestCountErrorTypeALREADYEXISTSGcsMethodUpdateObjectAtomic.Add(inc)
+		default:
+			updateUnrecognizedAttribute(string(gcsMethod))
+			return
+		}
+	case ErrorTypeAUTHENTICATIONERRORAttr:
+		switch gcsMethod {
+		case GcsMethodAbortUploadAttr:
+			o.gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodAbortUploadAtomic.Add(inc)
+		case GcsMethodComposeObjectsAttr:
+			o.gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodComposeObjectsAtomic.Add(inc)
+		case GcsMethodCopyObjectAttr:
+			o.gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCopyObjectAtomic.Add(inc)
+		case GcsMethodCreateAppendableObjectWriterAttr:
+			o.gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCreateAppendableObjectWriterAtomic.Add(inc)
+		case GcsMethodCreateFolderAttr:
+			o.gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCreateFolderAtomic.Add(inc)
+		case GcsMethodCreateObjectAttr:
+			o.gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCreateObjectAtomic.Add(inc)
+		case GcsMethodCreateObjectChunkWriterAttr:
+			o.gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCreateObjectChunkWriterAtomic.Add(inc)
+		case GcsMethodDeleteFolderAttr:
+			o.gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodDeleteFolderAtomic.Add(inc)
+		case GcsMethodDeleteObjectAttr:
+			o.gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodDeleteObjectAtomic.Add(inc)
+		case GcsMethodFinalizeUploadAttr:
+			o.gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodFinalizeUploadAtomic.Add(inc)
+		case GcsMethodFlushPendingWritesAttr:
+			o.gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodFlushPendingWritesAtomic.Add(inc)
+		case GcsMethodGetFolderAttr:
+			o.gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodGetFolderAtomic.Add(inc)
+		case GcsMethodListObjectsAttr:
+			o.gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodListObjectsAtomic.Add(inc)
+		case GcsMethodMoveObjectAttr:
+			o.gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodMoveObjectAtomic.Add(inc)
+		case GcsMethodMultiRangeDownloaderAddAttr:
+			o.gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodMultiRangeDownloaderAddAtomic.Add(inc)
+		case GcsMethodNewMultiRangeDownloaderAttr:
+			o.gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodNewMultiRangeDownloaderAtomic.Add(inc)
+		case GcsMethodNewReaderAttr:
+			o.gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodNewReaderAtomic.Add(inc)
+		case GcsMethodRenameFolderAttr:
+			o.gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodRenameFolderAtomic.Add(inc)
+		case GcsMethodStatObjectAttr:
+			o.gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodStatObjectAtomic.Add(inc)
+		case GcsMethodUpdateObjectAttr:
+			o.gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodUpdateObjectAtomic.Add(inc)
+		default:
+			updateUnrecognizedAttribute(string(gcsMethod))
+			return
+		}
+	case ErrorTypeCANCELLEDAttr:
+		switch gcsMethod {
+		case GcsMethodAbortUploadAttr:
+			o.gcsRequestCountErrorTypeCANCELLEDGcsMethodAbortUploadAtomic.Add(inc)
+		case GcsMethodComposeObjectsAttr:
+			o.gcsRequestCountErrorTypeCANCELLEDGcsMethodComposeObjectsAtomic.Add(inc)
+		case GcsMethodCopyObjectAttr:
+			o.gcsRequestCountErrorTypeCANCELLEDGcsMethodCopyObjectAtomic.Add(inc)
+		case GcsMethodCreateAppendableObjectWriterAttr:
+			o.gcsRequestCountErrorTypeCANCELLEDGcsMethodCreateAppendableObjectWriterAtomic.Add(inc)
+		case GcsMethodCreateFolderAttr:
+			o.gcsRequestCountErrorTypeCANCELLEDGcsMethodCreateFolderAtomic.Add(inc)
+		case GcsMethodCreateObjectAttr:
+			o.gcsRequestCountErrorTypeCANCELLEDGcsMethodCreateObjectAtomic.Add(inc)
+		case GcsMethodCreateObjectChunkWriterAttr:
+			o.gcsRequestCountErrorTypeCANCELLEDGcsMethodCreateObjectChunkWriterAtomic.Add(inc)
+		case GcsMethodDeleteFolderAttr:
+			o.gcsRequestCountErrorTypeCANCELLEDGcsMethodDeleteFolderAtomic.Add(inc)
+		case GcsMethodDeleteObjectAttr:
+			o.gcsRequestCountErrorTypeCANCELLEDGcsMethodDeleteObjectAtomic.Add(inc)
+		case GcsMethodFinalizeUploadAttr:
+			o.gcsRequestCountErrorTypeCANCELLEDGcsMethodFinalizeUploadAtomic.Add(inc)
+		case GcsMethodFlushPendingWritesAttr:
+			o.gcsRequestCountErrorTypeCANCELLEDGcsMethodFlushPendingWritesAtomic.Add(inc)
+		case GcsMethodGetFolderAttr:
+			o.gcsRequestCountErrorTypeCANCELLEDGcsMethodGetFolderAtomic.Add(inc)
+		case GcsMethodListObjectsAttr:
+			o.gcsRequestCountErrorTypeCANCELLEDGcsMethodListObjectsAtomic.Add(inc)
+		case GcsMethodMoveObjectAttr:
+			o.gcsRequestCountErrorTypeCANCELLEDGcsMethodMoveObjectAtomic.Add(inc)
+		case GcsMethodMultiRangeDownloaderAddAttr:
+			o.gcsRequestCountErrorTypeCANCELLEDGcsMethodMultiRangeDownloaderAddAtomic.Add(inc)
+		case GcsMethodNewMultiRangeDownloaderAttr:
+			o.gcsRequestCountErrorTypeCANCELLEDGcsMethodNewMultiRangeDownloaderAtomic.Add(inc)
+		case GcsMethodNewReaderAttr:
+			o.gcsRequestCountErrorTypeCANCELLEDGcsMethodNewReaderAtomic.Add(inc)
+		case GcsMethodRenameFolderAttr:
+			o.gcsRequestCountErrorTypeCANCELLEDGcsMethodRenameFolderAtomic.Add(inc)
+		case GcsMethodStatObjectAttr:
+			o.gcsRequestCountErrorTypeCANCELLEDGcsMethodStatObjectAtomic.Add(inc)
+		case GcsMethodUpdateObjectAttr:
+			o.gcsRequestCountErrorTypeCANCELLEDGcsMethodUpdateObjectAtomic.Add(inc)
+		default:
+			updateUnrecognizedAttribute(string(gcsMethod))
+			return
+		}
+	case ErrorTypeCHECKSUMMISMATCHAttr:
+		switch gcsMethod {
+		case GcsMethodAbortUploadAttr:
+			o.gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodAbortUploadAtomic.Add(inc)
+		case GcsMethodComposeObjectsAttr:
+			o.gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodComposeObjectsAtomic.Add(inc)
+		case GcsMethodCopyObjectAttr:
+			o.gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCopyObjectAtomic.Add(inc)
+		case GcsMethodCreateAppendableObjectWriterAttr:
+			o.gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCreateAppendableObjectWriterAtomic.Add(inc)
+		case GcsMethodCreateFolderAttr:
+			o.gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCreateFolderAtomic.Add(inc)
+		case GcsMethodCreateObjectAttr:
+			o.gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCreateObjectAtomic.Add(inc)
+		case GcsMethodCreateObjectChunkWriterAttr:
+			o.gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCreateObjectChunkWriterAtomic.Add(inc)
+		case GcsMethodDeleteFolderAttr:
+			o.gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodDeleteFolderAtomic.Add(inc)
+		case GcsMethodDeleteObjectAttr:
+			o.gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodDeleteObjectAtomic.Add(inc)
+		case GcsMethodFinalizeUploadAttr:
+			o.gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodFinalizeUploadAtomic.Add(inc)
+		case GcsMethodFlushPendingWritesAttr:
+			o.gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodFlushPendingWritesAtomic.Add(inc)
+		case GcsMethodGetFolderAttr:
+			o.gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodGetFolderAtomic.Add(inc)
+		case GcsMethodListObjectsAttr:
+			o.gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodListObjectsAtomic.Add(inc)
+		case GcsMethodMoveObjectAttr:
+			o.gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodMoveObjectAtomic.Add(inc)
+		case GcsMethodMultiRangeDownloaderAddAttr:
+			o.gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodMultiRangeDownloaderAddAtomic.Add(inc)
+		case GcsMethodNewMultiRangeDownloaderAttr:
+			o.gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodNewMultiRangeDownloaderAtomic.Add(inc)
+		case GcsMethodNewReaderAttr:
+			o.gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodNewReaderAtomic.Add(inc)
+		case GcsMethodRenameFolderAttr:
+			o.gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodRenameFolderAtomic.Add(inc)
+		case GcsMethodStatObjectAttr:
+			o.gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodStatObjectAtomic.Add(inc)
+		case GcsMethodUpdateObjectAttr:
+			o.gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodUpdateObjectAtomic.Add(inc)
+		default:
+			updateUnrecognizedAttribute(string(gcsMethod))
+			return
+		}
+	case ErrorTypeCONNECTIONERRORAttr:
+		switch gcsMethod {
+		case GcsMethodAbortUploadAttr:
+			o.gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodAbortUploadAtomic.Add(inc)
+		case GcsMethodComposeObjectsAttr:
+			o.gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodComposeObjectsAtomic.Add(inc)
+		case GcsMethodCopyObjectAttr:
+			o.gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCopyObjectAtomic.Add(inc)
+		case GcsMethodCreateAppendableObjectWriterAttr:
+			o.gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCreateAppendableObjectWriterAtomic.Add(inc)
+		case GcsMethodCreateFolderAttr:
+			o.gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCreateFolderAtomic.Add(inc)
+		case GcsMethodCreateObjectAttr:
+			o.gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCreateObjectAtomic.Add(inc)
+		case GcsMethodCreateObjectChunkWriterAttr:
+			o.gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCreateObjectChunkWriterAtomic.Add(inc)
+		case GcsMethodDeleteFolderAttr:
+			o.gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodDeleteFolderAtomic.Add(inc)
+		case GcsMethodDeleteObjectAttr:
+			o.gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodDeleteObjectAtomic.Add(inc)
+		case GcsMethodFinalizeUploadAttr:
+			o.gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodFinalizeUploadAtomic.Add(inc)
+		case GcsMethodFlushPendingWritesAttr:
+			o.gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodFlushPendingWritesAtomic.Add(inc)
+		case GcsMethodGetFolderAttr:
+			o.gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodGetFolderAtomic.Add(inc)
+		case GcsMethodListObjectsAttr:
+			o.gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodListObjectsAtomic.Add(inc)
+		case GcsMethodMoveObjectAttr:
+			o.gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodMoveObjectAtomic.Add(inc)
+		case GcsMethodMultiRangeDownloaderAddAttr:
+			o.gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodMultiRangeDownloaderAddAtomic.Add(inc)
+		case GcsMethodNewMultiRangeDownloaderAttr:
+			o.gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodNewMultiRangeDownloaderAtomic.Add(inc)
+		case GcsMethodNewReaderAttr:
+			o.gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodNewReaderAtomic.Add(inc)
+		case GcsMethodRenameFolderAttr:
+			o.gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodRenameFolderAtomic.Add(inc)
+		case GcsMethodStatObjectAttr:
+			o.gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodStatObjectAtomic.Add(inc)
+		case GcsMethodUpdateObjectAttr:
+			o.gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodUpdateObjectAtomic.Add(inc)
+		default:
+			updateUnrecognizedAttribute(string(gcsMethod))
+			return
+		}
+	case ErrorTypeDATALOSSAttr:
+		switch gcsMethod {
+		case GcsMethodAbortUploadAttr:
+			o.gcsRequestCountErrorTypeDATALOSSGcsMethodAbortUploadAtomic.Add(inc)
+		case GcsMethodComposeObjectsAttr:
+			o.gcsRequestCountErrorTypeDATALOSSGcsMethodComposeObjectsAtomic.Add(inc)
+		case GcsMethodCopyObjectAttr:
+			o.gcsRequestCountErrorTypeDATALOSSGcsMethodCopyObjectAtomic.Add(inc)
+		case GcsMethodCreateAppendableObjectWriterAttr:
+			o.gcsRequestCountErrorTypeDATALOSSGcsMethodCreateAppendableObjectWriterAtomic.Add(inc)
+		case GcsMethodCreateFolderAttr:
+			o.gcsRequestCountErrorTypeDATALOSSGcsMethodCreateFolderAtomic.Add(inc)
+		case GcsMethodCreateObjectAttr:
+			o.gcsRequestCountErrorTypeDATALOSSGcsMethodCreateObjectAtomic.Add(inc)
+		case GcsMethodCreateObjectChunkWriterAttr:
+			o.gcsRequestCountErrorTypeDATALOSSGcsMethodCreateObjectChunkWriterAtomic.Add(inc)
+		case GcsMethodDeleteFolderAttr:
+			o.gcsRequestCountErrorTypeDATALOSSGcsMethodDeleteFolderAtomic.Add(inc)
+		case GcsMethodDeleteObjectAttr:
+			o.gcsRequestCountErrorTypeDATALOSSGcsMethodDeleteObjectAtomic.Add(inc)
+		case GcsMethodFinalizeUploadAttr:
+			o.gcsRequestCountErrorTypeDATALOSSGcsMethodFinalizeUploadAtomic.Add(inc)
+		case GcsMethodFlushPendingWritesAttr:
+			o.gcsRequestCountErrorTypeDATALOSSGcsMethodFlushPendingWritesAtomic.Add(inc)
+		case GcsMethodGetFolderAttr:
+			o.gcsRequestCountErrorTypeDATALOSSGcsMethodGetFolderAtomic.Add(inc)
+		case GcsMethodListObjectsAttr:
+			o.gcsRequestCountErrorTypeDATALOSSGcsMethodListObjectsAtomic.Add(inc)
+		case GcsMethodMoveObjectAttr:
+			o.gcsRequestCountErrorTypeDATALOSSGcsMethodMoveObjectAtomic.Add(inc)
+		case GcsMethodMultiRangeDownloaderAddAttr:
+			o.gcsRequestCountErrorTypeDATALOSSGcsMethodMultiRangeDownloaderAddAtomic.Add(inc)
+		case GcsMethodNewMultiRangeDownloaderAttr:
+			o.gcsRequestCountErrorTypeDATALOSSGcsMethodNewMultiRangeDownloaderAtomic.Add(inc)
+		case GcsMethodNewReaderAttr:
+			o.gcsRequestCountErrorTypeDATALOSSGcsMethodNewReaderAtomic.Add(inc)
+		case GcsMethodRenameFolderAttr:
+			o.gcsRequestCountErrorTypeDATALOSSGcsMethodRenameFolderAtomic.Add(inc)
+		case GcsMethodStatObjectAttr:
+			o.gcsRequestCountErrorTypeDATALOSSGcsMethodStatObjectAtomic.Add(inc)
+		case GcsMethodUpdateObjectAttr:
+			o.gcsRequestCountErrorTypeDATALOSSGcsMethodUpdateObjectAtomic.Add(inc)
+		default:
+			updateUnrecognizedAttribute(string(gcsMethod))
+			return
+		}
+	case ErrorTypeDEADLINEEXCEEDEDAttr:
+		switch gcsMethod {
+		case GcsMethodAbortUploadAttr:
+			o.gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodAbortUploadAtomic.Add(inc)
+		case GcsMethodComposeObjectsAttr:
+			o.gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodComposeObjectsAtomic.Add(inc)
+		case GcsMethodCopyObjectAttr:
+			o.gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCopyObjectAtomic.Add(inc)
+		case GcsMethodCreateAppendableObjectWriterAttr:
+			o.gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCreateAppendableObjectWriterAtomic.Add(inc)
+		case GcsMethodCreateFolderAttr:
+			o.gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCreateFolderAtomic.Add(inc)
+		case GcsMethodCreateObjectAttr:
+			o.gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCreateObjectAtomic.Add(inc)
+		case GcsMethodCreateObjectChunkWriterAttr:
+			o.gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCreateObjectChunkWriterAtomic.Add(inc)
+		case GcsMethodDeleteFolderAttr:
+			o.gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodDeleteFolderAtomic.Add(inc)
+		case GcsMethodDeleteObjectAttr:
+			o.gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodDeleteObjectAtomic.Add(inc)
+		case GcsMethodFinalizeUploadAttr:
+			o.gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodFinalizeUploadAtomic.Add(inc)
+		case GcsMethodFlushPendingWritesAttr:
+			o.gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodFlushPendingWritesAtomic.Add(inc)
+		case GcsMethodGetFolderAttr:
+			o.gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodGetFolderAtomic.Add(inc)
+		case GcsMethodListObjectsAttr:
+			o.gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodListObjectsAtomic.Add(inc)
+		case GcsMethodMoveObjectAttr:
+			o.gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodMoveObjectAtomic.Add(inc)
+		case GcsMethodMultiRangeDownloaderAddAttr:
+			o.gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodMultiRangeDownloaderAddAtomic.Add(inc)
+		case GcsMethodNewMultiRangeDownloaderAttr:
+			o.gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodNewMultiRangeDownloaderAtomic.Add(inc)
+		case GcsMethodNewReaderAttr:
+			o.gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodNewReaderAtomic.Add(inc)
+		case GcsMethodRenameFolderAttr:
+			o.gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodRenameFolderAtomic.Add(inc)
+		case GcsMethodStatObjectAttr:
+			o.gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodStatObjectAtomic.Add(inc)
+		case GcsMethodUpdateObjectAttr:
+			o.gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodUpdateObjectAtomic.Add(inc)
+		default:
+			updateUnrecognizedAttribute(string(gcsMethod))
+			return
+		}
+	case ErrorTypeDNSFAILUREAttr:
+		switch gcsMethod {
+		case GcsMethodAbortUploadAttr:
+			o.gcsRequestCountErrorTypeDNSFAILUREGcsMethodAbortUploadAtomic.Add(inc)
+		case GcsMethodComposeObjectsAttr:
+			o.gcsRequestCountErrorTypeDNSFAILUREGcsMethodComposeObjectsAtomic.Add(inc)
+		case GcsMethodCopyObjectAttr:
+			o.gcsRequestCountErrorTypeDNSFAILUREGcsMethodCopyObjectAtomic.Add(inc)
+		case GcsMethodCreateAppendableObjectWriterAttr:
+			o.gcsRequestCountErrorTypeDNSFAILUREGcsMethodCreateAppendableObjectWriterAtomic.Add(inc)
+		case GcsMethodCreateFolderAttr:
+			o.gcsRequestCountErrorTypeDNSFAILUREGcsMethodCreateFolderAtomic.Add(inc)
+		case GcsMethodCreateObjectAttr:
+			o.gcsRequestCountErrorTypeDNSFAILUREGcsMethodCreateObjectAtomic.Add(inc)
+		case GcsMethodCreateObjectChunkWriterAttr:
+			o.gcsRequestCountErrorTypeDNSFAILUREGcsMethodCreateObjectChunkWriterAtomic.Add(inc)
+		case GcsMethodDeleteFolderAttr:
+			o.gcsRequestCountErrorTypeDNSFAILUREGcsMethodDeleteFolderAtomic.Add(inc)
+		case GcsMethodDeleteObjectAttr:
+			o.gcsRequestCountErrorTypeDNSFAILUREGcsMethodDeleteObjectAtomic.Add(inc)
+		case GcsMethodFinalizeUploadAttr:
+			o.gcsRequestCountErrorTypeDNSFAILUREGcsMethodFinalizeUploadAtomic.Add(inc)
+		case GcsMethodFlushPendingWritesAttr:
+			o.gcsRequestCountErrorTypeDNSFAILUREGcsMethodFlushPendingWritesAtomic.Add(inc)
+		case GcsMethodGetFolderAttr:
+			o.gcsRequestCountErrorTypeDNSFAILUREGcsMethodGetFolderAtomic.Add(inc)
+		case GcsMethodListObjectsAttr:
+			o.gcsRequestCountErrorTypeDNSFAILUREGcsMethodListObjectsAtomic.Add(inc)
+		case GcsMethodMoveObjectAttr:
+			o.gcsRequestCountErrorTypeDNSFAILUREGcsMethodMoveObjectAtomic.Add(inc)
+		case GcsMethodMultiRangeDownloaderAddAttr:
+			o.gcsRequestCountErrorTypeDNSFAILUREGcsMethodMultiRangeDownloaderAddAtomic.Add(inc)
+		case GcsMethodNewMultiRangeDownloaderAttr:
+			o.gcsRequestCountErrorTypeDNSFAILUREGcsMethodNewMultiRangeDownloaderAtomic.Add(inc)
+		case GcsMethodNewReaderAttr:
+			o.gcsRequestCountErrorTypeDNSFAILUREGcsMethodNewReaderAtomic.Add(inc)
+		case GcsMethodRenameFolderAttr:
+			o.gcsRequestCountErrorTypeDNSFAILUREGcsMethodRenameFolderAtomic.Add(inc)
+		case GcsMethodStatObjectAttr:
+			o.gcsRequestCountErrorTypeDNSFAILUREGcsMethodStatObjectAtomic.Add(inc)
+		case GcsMethodUpdateObjectAttr:
+			o.gcsRequestCountErrorTypeDNSFAILUREGcsMethodUpdateObjectAtomic.Add(inc)
+		default:
+			updateUnrecognizedAttribute(string(gcsMethod))
+			return
+		}
+	case ErrorTypeFAILEDPRECONDITIONAttr:
+		switch gcsMethod {
+		case GcsMethodAbortUploadAttr:
+			o.gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodAbortUploadAtomic.Add(inc)
+		case GcsMethodComposeObjectsAttr:
+			o.gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodComposeObjectsAtomic.Add(inc)
+		case GcsMethodCopyObjectAttr:
+			o.gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCopyObjectAtomic.Add(inc)
+		case GcsMethodCreateAppendableObjectWriterAttr:
+			o.gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCreateAppendableObjectWriterAtomic.Add(inc)
+		case GcsMethodCreateFolderAttr:
+			o.gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCreateFolderAtomic.Add(inc)
+		case GcsMethodCreateObjectAttr:
+			o.gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCreateObjectAtomic.Add(inc)
+		case GcsMethodCreateObjectChunkWriterAttr:
+			o.gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCreateObjectChunkWriterAtomic.Add(inc)
+		case GcsMethodDeleteFolderAttr:
+			o.gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodDeleteFolderAtomic.Add(inc)
+		case GcsMethodDeleteObjectAttr:
+			o.gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodDeleteObjectAtomic.Add(inc)
+		case GcsMethodFinalizeUploadAttr:
+			o.gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodFinalizeUploadAtomic.Add(inc)
+		case GcsMethodFlushPendingWritesAttr:
+			o.gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodFlushPendingWritesAtomic.Add(inc)
+		case GcsMethodGetFolderAttr:
+			o.gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodGetFolderAtomic.Add(inc)
+		case GcsMethodListObjectsAttr:
+			o.gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodListObjectsAtomic.Add(inc)
+		case GcsMethodMoveObjectAttr:
+			o.gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodMoveObjectAtomic.Add(inc)
+		case GcsMethodMultiRangeDownloaderAddAttr:
+			o.gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodMultiRangeDownloaderAddAtomic.Add(inc)
+		case GcsMethodNewMultiRangeDownloaderAttr:
+			o.gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodNewMultiRangeDownloaderAtomic.Add(inc)
+		case GcsMethodNewReaderAttr:
+			o.gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodNewReaderAtomic.Add(inc)
+		case GcsMethodRenameFolderAttr:
+			o.gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodRenameFolderAtomic.Add(inc)
+		case GcsMethodStatObjectAttr:
+			o.gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodStatObjectAtomic.Add(inc)
+		case GcsMethodUpdateObjectAttr:
+			o.gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodUpdateObjectAtomic.Add(inc)
+		default:
+			updateUnrecognizedAttribute(string(gcsMethod))
+			return
+		}
+	case ErrorTypeINTERNALAttr:
+		switch gcsMethod {
+		case GcsMethodAbortUploadAttr:
+			o.gcsRequestCountErrorTypeINTERNALGcsMethodAbortUploadAtomic.Add(inc)
+		case GcsMethodComposeObjectsAttr:
+			o.gcsRequestCountErrorTypeINTERNALGcsMethodComposeObjectsAtomic.Add(inc)
+		case GcsMethodCopyObjectAttr:
+			o.gcsRequestCountErrorTypeINTERNALGcsMethodCopyObjectAtomic.Add(inc)
+		case GcsMethodCreateAppendableObjectWriterAttr:
+			o.gcsRequestCountErrorTypeINTERNALGcsMethodCreateAppendableObjectWriterAtomic.Add(inc)
+		case GcsMethodCreateFolderAttr:
+			o.gcsRequestCountErrorTypeINTERNALGcsMethodCreateFolderAtomic.Add(inc)
+		case GcsMethodCreateObjectAttr:
+			o.gcsRequestCountErrorTypeINTERNALGcsMethodCreateObjectAtomic.Add(inc)
+		case GcsMethodCreateObjectChunkWriterAttr:
+			o.gcsRequestCountErrorTypeINTERNALGcsMethodCreateObjectChunkWriterAtomic.Add(inc)
+		case GcsMethodDeleteFolderAttr:
+			o.gcsRequestCountErrorTypeINTERNALGcsMethodDeleteFolderAtomic.Add(inc)
+		case GcsMethodDeleteObjectAttr:
+			o.gcsRequestCountErrorTypeINTERNALGcsMethodDeleteObjectAtomic.Add(inc)
+		case GcsMethodFinalizeUploadAttr:
+			o.gcsRequestCountErrorTypeINTERNALGcsMethodFinalizeUploadAtomic.Add(inc)
+		case GcsMethodFlushPendingWritesAttr:
+			o.gcsRequestCountErrorTypeINTERNALGcsMethodFlushPendingWritesAtomic.Add(inc)
+		case GcsMethodGetFolderAttr:
+			o.gcsRequestCountErrorTypeINTERNALGcsMethodGetFolderAtomic.Add(inc)
+		case GcsMethodListObjectsAttr:
+			o.gcsRequestCountErrorTypeINTERNALGcsMethodListObjectsAtomic.Add(inc)
+		case GcsMethodMoveObjectAttr:
+			o.gcsRequestCountErrorTypeINTERNALGcsMethodMoveObjectAtomic.Add(inc)
+		case GcsMethodMultiRangeDownloaderAddAttr:
+			o.gcsRequestCountErrorTypeINTERNALGcsMethodMultiRangeDownloaderAddAtomic.Add(inc)
+		case GcsMethodNewMultiRangeDownloaderAttr:
+			o.gcsRequestCountErrorTypeINTERNALGcsMethodNewMultiRangeDownloaderAtomic.Add(inc)
+		case GcsMethodNewReaderAttr:
+			o.gcsRequestCountErrorTypeINTERNALGcsMethodNewReaderAtomic.Add(inc)
+		case GcsMethodRenameFolderAttr:
+			o.gcsRequestCountErrorTypeINTERNALGcsMethodRenameFolderAtomic.Add(inc)
+		case GcsMethodStatObjectAttr:
+			o.gcsRequestCountErrorTypeINTERNALGcsMethodStatObjectAtomic.Add(inc)
+		case GcsMethodUpdateObjectAttr:
+			o.gcsRequestCountErrorTypeINTERNALGcsMethodUpdateObjectAtomic.Add(inc)
+		default:
+			updateUnrecognizedAttribute(string(gcsMethod))
+			return
+		}
+	case ErrorTypeINVALIDARGUMENTAttr:
+		switch gcsMethod {
+		case GcsMethodAbortUploadAttr:
+			o.gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodAbortUploadAtomic.Add(inc)
+		case GcsMethodComposeObjectsAttr:
+			o.gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodComposeObjectsAtomic.Add(inc)
+		case GcsMethodCopyObjectAttr:
+			o.gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCopyObjectAtomic.Add(inc)
+		case GcsMethodCreateAppendableObjectWriterAttr:
+			o.gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCreateAppendableObjectWriterAtomic.Add(inc)
+		case GcsMethodCreateFolderAttr:
+			o.gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCreateFolderAtomic.Add(inc)
+		case GcsMethodCreateObjectAttr:
+			o.gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCreateObjectAtomic.Add(inc)
+		case GcsMethodCreateObjectChunkWriterAttr:
+			o.gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCreateObjectChunkWriterAtomic.Add(inc)
+		case GcsMethodDeleteFolderAttr:
+			o.gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodDeleteFolderAtomic.Add(inc)
+		case GcsMethodDeleteObjectAttr:
+			o.gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodDeleteObjectAtomic.Add(inc)
+		case GcsMethodFinalizeUploadAttr:
+			o.gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodFinalizeUploadAtomic.Add(inc)
+		case GcsMethodFlushPendingWritesAttr:
+			o.gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodFlushPendingWritesAtomic.Add(inc)
+		case GcsMethodGetFolderAttr:
+			o.gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodGetFolderAtomic.Add(inc)
+		case GcsMethodListObjectsAttr:
+			o.gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodListObjectsAtomic.Add(inc)
+		case GcsMethodMoveObjectAttr:
+			o.gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodMoveObjectAtomic.Add(inc)
+		case GcsMethodMultiRangeDownloaderAddAttr:
+			o.gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodMultiRangeDownloaderAddAtomic.Add(inc)
+		case GcsMethodNewMultiRangeDownloaderAttr:
+			o.gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodNewMultiRangeDownloaderAtomic.Add(inc)
+		case GcsMethodNewReaderAttr:
+			o.gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodNewReaderAtomic.Add(inc)
+		case GcsMethodRenameFolderAttr:
+			o.gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodRenameFolderAtomic.Add(inc)
+		case GcsMethodStatObjectAttr:
+			o.gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodStatObjectAtomic.Add(inc)
+		case GcsMethodUpdateObjectAttr:
+			o.gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodUpdateObjectAtomic.Add(inc)
+		default:
+			updateUnrecognizedAttribute(string(gcsMethod))
+			return
+		}
+	case ErrorTypeNOTFOUNDAttr:
+		switch gcsMethod {
+		case GcsMethodAbortUploadAttr:
+			o.gcsRequestCountErrorTypeNOTFOUNDGcsMethodAbortUploadAtomic.Add(inc)
+		case GcsMethodComposeObjectsAttr:
+			o.gcsRequestCountErrorTypeNOTFOUNDGcsMethodComposeObjectsAtomic.Add(inc)
+		case GcsMethodCopyObjectAttr:
+			o.gcsRequestCountErrorTypeNOTFOUNDGcsMethodCopyObjectAtomic.Add(inc)
+		case GcsMethodCreateAppendableObjectWriterAttr:
+			o.gcsRequestCountErrorTypeNOTFOUNDGcsMethodCreateAppendableObjectWriterAtomic.Add(inc)
+		case GcsMethodCreateFolderAttr:
+			o.gcsRequestCountErrorTypeNOTFOUNDGcsMethodCreateFolderAtomic.Add(inc)
+		case GcsMethodCreateObjectAttr:
+			o.gcsRequestCountErrorTypeNOTFOUNDGcsMethodCreateObjectAtomic.Add(inc)
+		case GcsMethodCreateObjectChunkWriterAttr:
+			o.gcsRequestCountErrorTypeNOTFOUNDGcsMethodCreateObjectChunkWriterAtomic.Add(inc)
+		case GcsMethodDeleteFolderAttr:
+			o.gcsRequestCountErrorTypeNOTFOUNDGcsMethodDeleteFolderAtomic.Add(inc)
+		case GcsMethodDeleteObjectAttr:
+			o.gcsRequestCountErrorTypeNOTFOUNDGcsMethodDeleteObjectAtomic.Add(inc)
+		case GcsMethodFinalizeUploadAttr:
+			o.gcsRequestCountErrorTypeNOTFOUNDGcsMethodFinalizeUploadAtomic.Add(inc)
+		case GcsMethodFlushPendingWritesAttr:
+			o.gcsRequestCountErrorTypeNOTFOUNDGcsMethodFlushPendingWritesAtomic.Add(inc)
+		case GcsMethodGetFolderAttr:
+			o.gcsRequestCountErrorTypeNOTFOUNDGcsMethodGetFolderAtomic.Add(inc)
+		case GcsMethodListObjectsAttr:
+			o.gcsRequestCountErrorTypeNOTFOUNDGcsMethodListObjectsAtomic.Add(inc)
+		case GcsMethodMoveObjectAttr:
+			o.gcsRequestCountErrorTypeNOTFOUNDGcsMethodMoveObjectAtomic.Add(inc)
+		case GcsMethodMultiRangeDownloaderAddAttr:
+			o.gcsRequestCountErrorTypeNOTFOUNDGcsMethodMultiRangeDownloaderAddAtomic.Add(inc)
+		case GcsMethodNewMultiRangeDownloaderAttr:
+			o.gcsRequestCountErrorTypeNOTFOUNDGcsMethodNewMultiRangeDownloaderAtomic.Add(inc)
+		case GcsMethodNewReaderAttr:
+			o.gcsRequestCountErrorTypeNOTFOUNDGcsMethodNewReaderAtomic.Add(inc)
+		case GcsMethodRenameFolderAttr:
+			o.gcsRequestCountErrorTypeNOTFOUNDGcsMethodRenameFolderAtomic.Add(inc)
+		case GcsMethodStatObjectAttr:
+			o.gcsRequestCountErrorTypeNOTFOUNDGcsMethodStatObjectAtomic.Add(inc)
+		case GcsMethodUpdateObjectAttr:
+			o.gcsRequestCountErrorTypeNOTFOUNDGcsMethodUpdateObjectAtomic.Add(inc)
+		default:
+			updateUnrecognizedAttribute(string(gcsMethod))
+			return
+		}
+	case ErrorTypeOKAttr:
+		switch gcsMethod {
+		case GcsMethodAbortUploadAttr:
+			o.gcsRequestCountErrorTypeOKGcsMethodAbortUploadAtomic.Add(inc)
+		case GcsMethodComposeObjectsAttr:
+			o.gcsRequestCountErrorTypeOKGcsMethodComposeObjectsAtomic.Add(inc)
+		case GcsMethodCopyObjectAttr:
+			o.gcsRequestCountErrorTypeOKGcsMethodCopyObjectAtomic.Add(inc)
+		case GcsMethodCreateAppendableObjectWriterAttr:
+			o.gcsRequestCountErrorTypeOKGcsMethodCreateAppendableObjectWriterAtomic.Add(inc)
+		case GcsMethodCreateFolderAttr:
+			o.gcsRequestCountErrorTypeOKGcsMethodCreateFolderAtomic.Add(inc)
+		case GcsMethodCreateObjectAttr:
+			o.gcsRequestCountErrorTypeOKGcsMethodCreateObjectAtomic.Add(inc)
+		case GcsMethodCreateObjectChunkWriterAttr:
+			o.gcsRequestCountErrorTypeOKGcsMethodCreateObjectChunkWriterAtomic.Add(inc)
+		case GcsMethodDeleteFolderAttr:
+			o.gcsRequestCountErrorTypeOKGcsMethodDeleteFolderAtomic.Add(inc)
+		case GcsMethodDeleteObjectAttr:
+			o.gcsRequestCountErrorTypeOKGcsMethodDeleteObjectAtomic.Add(inc)
+		case GcsMethodFinalizeUploadAttr:
+			o.gcsRequestCountErrorTypeOKGcsMethodFinalizeUploadAtomic.Add(inc)
+		case GcsMethodFlushPendingWritesAttr:
+			o.gcsRequestCountErrorTypeOKGcsMethodFlushPendingWritesAtomic.Add(inc)
+		case GcsMethodGetFolderAttr:
+			o.gcsRequestCountErrorTypeOKGcsMethodGetFolderAtomic.Add(inc)
+		case GcsMethodListObjectsAttr:
+			o.gcsRequestCountErrorTypeOKGcsMethodListObjectsAtomic.Add(inc)
+		case GcsMethodMoveObjectAttr:
+			o.gcsRequestCountErrorTypeOKGcsMethodMoveObjectAtomic.Add(inc)
+		case GcsMethodMultiRangeDownloaderAddAttr:
+			o.gcsRequestCountErrorTypeOKGcsMethodMultiRangeDownloaderAddAtomic.Add(inc)
+		case GcsMethodNewMultiRangeDownloaderAttr:
+			o.gcsRequestCountErrorTypeOKGcsMethodNewMultiRangeDownloaderAtomic.Add(inc)
+		case GcsMethodNewReaderAttr:
+			o.gcsRequestCountErrorTypeOKGcsMethodNewReaderAtomic.Add(inc)
+		case GcsMethodRenameFolderAttr:
+			o.gcsRequestCountErrorTypeOKGcsMethodRenameFolderAtomic.Add(inc)
+		case GcsMethodStatObjectAttr:
+			o.gcsRequestCountErrorTypeOKGcsMethodStatObjectAtomic.Add(inc)
+		case GcsMethodUpdateObjectAttr:
+			o.gcsRequestCountErrorTypeOKGcsMethodUpdateObjectAtomic.Add(inc)
+		default:
+			updateUnrecognizedAttribute(string(gcsMethod))
+			return
+		}
+	case ErrorTypeOUTOFRANGEAttr:
+		switch gcsMethod {
+		case GcsMethodAbortUploadAttr:
+			o.gcsRequestCountErrorTypeOUTOFRANGEGcsMethodAbortUploadAtomic.Add(inc)
+		case GcsMethodComposeObjectsAttr:
+			o.gcsRequestCountErrorTypeOUTOFRANGEGcsMethodComposeObjectsAtomic.Add(inc)
+		case GcsMethodCopyObjectAttr:
+			o.gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCopyObjectAtomic.Add(inc)
+		case GcsMethodCreateAppendableObjectWriterAttr:
+			o.gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCreateAppendableObjectWriterAtomic.Add(inc)
+		case GcsMethodCreateFolderAttr:
+			o.gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCreateFolderAtomic.Add(inc)
+		case GcsMethodCreateObjectAttr:
+			o.gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCreateObjectAtomic.Add(inc)
+		case GcsMethodCreateObjectChunkWriterAttr:
+			o.gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCreateObjectChunkWriterAtomic.Add(inc)
+		case GcsMethodDeleteFolderAttr:
+			o.gcsRequestCountErrorTypeOUTOFRANGEGcsMethodDeleteFolderAtomic.Add(inc)
+		case GcsMethodDeleteObjectAttr:
+			o.gcsRequestCountErrorTypeOUTOFRANGEGcsMethodDeleteObjectAtomic.Add(inc)
+		case GcsMethodFinalizeUploadAttr:
+			o.gcsRequestCountErrorTypeOUTOFRANGEGcsMethodFinalizeUploadAtomic.Add(inc)
+		case GcsMethodFlushPendingWritesAttr:
+			o.gcsRequestCountErrorTypeOUTOFRANGEGcsMethodFlushPendingWritesAtomic.Add(inc)
+		case GcsMethodGetFolderAttr:
+			o.gcsRequestCountErrorTypeOUTOFRANGEGcsMethodGetFolderAtomic.Add(inc)
+		case GcsMethodListObjectsAttr:
+			o.gcsRequestCountErrorTypeOUTOFRANGEGcsMethodListObjectsAtomic.Add(inc)
+		case GcsMethodMoveObjectAttr:
+			o.gcsRequestCountErrorTypeOUTOFRANGEGcsMethodMoveObjectAtomic.Add(inc)
+		case GcsMethodMultiRangeDownloaderAddAttr:
+			o.gcsRequestCountErrorTypeOUTOFRANGEGcsMethodMultiRangeDownloaderAddAtomic.Add(inc)
+		case GcsMethodNewMultiRangeDownloaderAttr:
+			o.gcsRequestCountErrorTypeOUTOFRANGEGcsMethodNewMultiRangeDownloaderAtomic.Add(inc)
+		case GcsMethodNewReaderAttr:
+			o.gcsRequestCountErrorTypeOUTOFRANGEGcsMethodNewReaderAtomic.Add(inc)
+		case GcsMethodRenameFolderAttr:
+			o.gcsRequestCountErrorTypeOUTOFRANGEGcsMethodRenameFolderAtomic.Add(inc)
+		case GcsMethodStatObjectAttr:
+			o.gcsRequestCountErrorTypeOUTOFRANGEGcsMethodStatObjectAtomic.Add(inc)
+		case GcsMethodUpdateObjectAttr:
+			o.gcsRequestCountErrorTypeOUTOFRANGEGcsMethodUpdateObjectAtomic.Add(inc)
+		default:
+			updateUnrecognizedAttribute(string(gcsMethod))
+			return
+		}
+	case ErrorTypePERMISSIONDENIEDAttr:
+		switch gcsMethod {
+		case GcsMethodAbortUploadAttr:
+			o.gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodAbortUploadAtomic.Add(inc)
+		case GcsMethodComposeObjectsAttr:
+			o.gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodComposeObjectsAtomic.Add(inc)
+		case GcsMethodCopyObjectAttr:
+			o.gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCopyObjectAtomic.Add(inc)
+		case GcsMethodCreateAppendableObjectWriterAttr:
+			o.gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCreateAppendableObjectWriterAtomic.Add(inc)
+		case GcsMethodCreateFolderAttr:
+			o.gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCreateFolderAtomic.Add(inc)
+		case GcsMethodCreateObjectAttr:
+			o.gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCreateObjectAtomic.Add(inc)
+		case GcsMethodCreateObjectChunkWriterAttr:
+			o.gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCreateObjectChunkWriterAtomic.Add(inc)
+		case GcsMethodDeleteFolderAttr:
+			o.gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodDeleteFolderAtomic.Add(inc)
+		case GcsMethodDeleteObjectAttr:
+			o.gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodDeleteObjectAtomic.Add(inc)
+		case GcsMethodFinalizeUploadAttr:
+			o.gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodFinalizeUploadAtomic.Add(inc)
+		case GcsMethodFlushPendingWritesAttr:
+			o.gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodFlushPendingWritesAtomic.Add(inc)
+		case GcsMethodGetFolderAttr:
+			o.gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodGetFolderAtomic.Add(inc)
+		case GcsMethodListObjectsAttr:
+			o.gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodListObjectsAtomic.Add(inc)
+		case GcsMethodMoveObjectAttr:
+			o.gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodMoveObjectAtomic.Add(inc)
+		case GcsMethodMultiRangeDownloaderAddAttr:
+			o.gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodMultiRangeDownloaderAddAtomic.Add(inc)
+		case GcsMethodNewMultiRangeDownloaderAttr:
+			o.gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodNewMultiRangeDownloaderAtomic.Add(inc)
+		case GcsMethodNewReaderAttr:
+			o.gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodNewReaderAtomic.Add(inc)
+		case GcsMethodRenameFolderAttr:
+			o.gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodRenameFolderAtomic.Add(inc)
+		case GcsMethodStatObjectAttr:
+			o.gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodStatObjectAtomic.Add(inc)
+		case GcsMethodUpdateObjectAttr:
+			o.gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodUpdateObjectAtomic.Add(inc)
+		default:
+			updateUnrecognizedAttribute(string(gcsMethod))
+			return
+		}
+	case ErrorTypeRESOURCEEXHAUSTEDAttr:
+		switch gcsMethod {
+		case GcsMethodAbortUploadAttr:
+			o.gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodAbortUploadAtomic.Add(inc)
+		case GcsMethodComposeObjectsAttr:
+			o.gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodComposeObjectsAtomic.Add(inc)
+		case GcsMethodCopyObjectAttr:
+			o.gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCopyObjectAtomic.Add(inc)
+		case GcsMethodCreateAppendableObjectWriterAttr:
+			o.gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCreateAppendableObjectWriterAtomic.Add(inc)
+		case GcsMethodCreateFolderAttr:
+			o.gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCreateFolderAtomic.Add(inc)
+		case GcsMethodCreateObjectAttr:
+			o.gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCreateObjectAtomic.Add(inc)
+		case GcsMethodCreateObjectChunkWriterAttr:
+			o.gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCreateObjectChunkWriterAtomic.Add(inc)
+		case GcsMethodDeleteFolderAttr:
+			o.gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodDeleteFolderAtomic.Add(inc)
+		case GcsMethodDeleteObjectAttr:
+			o.gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodDeleteObjectAtomic.Add(inc)
+		case GcsMethodFinalizeUploadAttr:
+			o.gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodFinalizeUploadAtomic.Add(inc)
+		case GcsMethodFlushPendingWritesAttr:
+			o.gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodFlushPendingWritesAtomic.Add(inc)
+		case GcsMethodGetFolderAttr:
+			o.gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodGetFolderAtomic.Add(inc)
+		case GcsMethodListObjectsAttr:
+			o.gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodListObjectsAtomic.Add(inc)
+		case GcsMethodMoveObjectAttr:
+			o.gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodMoveObjectAtomic.Add(inc)
+		case GcsMethodMultiRangeDownloaderAddAttr:
+			o.gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodMultiRangeDownloaderAddAtomic.Add(inc)
+		case GcsMethodNewMultiRangeDownloaderAttr:
+			o.gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodNewMultiRangeDownloaderAtomic.Add(inc)
+		case GcsMethodNewReaderAttr:
+			o.gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodNewReaderAtomic.Add(inc)
+		case GcsMethodRenameFolderAttr:
+			o.gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodRenameFolderAtomic.Add(inc)
+		case GcsMethodStatObjectAttr:
+			o.gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodStatObjectAtomic.Add(inc)
+		case GcsMethodUpdateObjectAttr:
+			o.gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodUpdateObjectAtomic.Add(inc)
+		default:
+			updateUnrecognizedAttribute(string(gcsMethod))
+			return
+		}
+	case ErrorTypeTIMEOUTAttr:
+		switch gcsMethod {
+		case GcsMethodAbortUploadAttr:
+			o.gcsRequestCountErrorTypeTIMEOUTGcsMethodAbortUploadAtomic.Add(inc)
+		case GcsMethodComposeObjectsAttr:
+			o.gcsRequestCountErrorTypeTIMEOUTGcsMethodComposeObjectsAtomic.Add(inc)
+		case GcsMethodCopyObjectAttr:
+			o.gcsRequestCountErrorTypeTIMEOUTGcsMethodCopyObjectAtomic.Add(inc)
+		case GcsMethodCreateAppendableObjectWriterAttr:
+			o.gcsRequestCountErrorTypeTIMEOUTGcsMethodCreateAppendableObjectWriterAtomic.Add(inc)
+		case GcsMethodCreateFolderAttr:
+			o.gcsRequestCountErrorTypeTIMEOUTGcsMethodCreateFolderAtomic.Add(inc)
+		case GcsMethodCreateObjectAttr:
+			o.gcsRequestCountErrorTypeTIMEOUTGcsMethodCreateObjectAtomic.Add(inc)
+		case GcsMethodCreateObjectChunkWriterAttr:
+			o.gcsRequestCountErrorTypeTIMEOUTGcsMethodCreateObjectChunkWriterAtomic.Add(inc)
+		case GcsMethodDeleteFolderAttr:
+			o.gcsRequestCountErrorTypeTIMEOUTGcsMethodDeleteFolderAtomic.Add(inc)
+		case GcsMethodDeleteObjectAttr:
+			o.gcsRequestCountErrorTypeTIMEOUTGcsMethodDeleteObjectAtomic.Add(inc)
+		case GcsMethodFinalizeUploadAttr:
+			o.gcsRequestCountErrorTypeTIMEOUTGcsMethodFinalizeUploadAtomic.Add(inc)
+		case GcsMethodFlushPendingWritesAttr:
+			o.gcsRequestCountErrorTypeTIMEOUTGcsMethodFlushPendingWritesAtomic.Add(inc)
+		case GcsMethodGetFolderAttr:
+			o.gcsRequestCountErrorTypeTIMEOUTGcsMethodGetFolderAtomic.Add(inc)
+		case GcsMethodListObjectsAttr:
+			o.gcsRequestCountErrorTypeTIMEOUTGcsMethodListObjectsAtomic.Add(inc)
+		case GcsMethodMoveObjectAttr:
+			o.gcsRequestCountErrorTypeTIMEOUTGcsMethodMoveObjectAtomic.Add(inc)
+		case GcsMethodMultiRangeDownloaderAddAttr:
+			o.gcsRequestCountErrorTypeTIMEOUTGcsMethodMultiRangeDownloaderAddAtomic.Add(inc)
+		case GcsMethodNewMultiRangeDownloaderAttr:
+			o.gcsRequestCountErrorTypeTIMEOUTGcsMethodNewMultiRangeDownloaderAtomic.Add(inc)
+		case GcsMethodNewReaderAttr:
+			o.gcsRequestCountErrorTypeTIMEOUTGcsMethodNewReaderAtomic.Add(inc)
+		case GcsMethodRenameFolderAttr:
+			o.gcsRequestCountErrorTypeTIMEOUTGcsMethodRenameFolderAtomic.Add(inc)
+		case GcsMethodStatObjectAttr:
+			o.gcsRequestCountErrorTypeTIMEOUTGcsMethodStatObjectAtomic.Add(inc)
+		case GcsMethodUpdateObjectAttr:
+			o.gcsRequestCountErrorTypeTIMEOUTGcsMethodUpdateObjectAtomic.Add(inc)
+		default:
+			updateUnrecognizedAttribute(string(gcsMethod))
+			return
+		}
+	case ErrorTypeTLSFAILUREAttr:
+		switch gcsMethod {
+		case GcsMethodAbortUploadAttr:
+			o.gcsRequestCountErrorTypeTLSFAILUREGcsMethodAbortUploadAtomic.Add(inc)
+		case GcsMethodComposeObjectsAttr:
+			o.gcsRequestCountErrorTypeTLSFAILUREGcsMethodComposeObjectsAtomic.Add(inc)
+		case GcsMethodCopyObjectAttr:
+			o.gcsRequestCountErrorTypeTLSFAILUREGcsMethodCopyObjectAtomic.Add(inc)
+		case GcsMethodCreateAppendableObjectWriterAttr:
+			o.gcsRequestCountErrorTypeTLSFAILUREGcsMethodCreateAppendableObjectWriterAtomic.Add(inc)
+		case GcsMethodCreateFolderAttr:
+			o.gcsRequestCountErrorTypeTLSFAILUREGcsMethodCreateFolderAtomic.Add(inc)
+		case GcsMethodCreateObjectAttr:
+			o.gcsRequestCountErrorTypeTLSFAILUREGcsMethodCreateObjectAtomic.Add(inc)
+		case GcsMethodCreateObjectChunkWriterAttr:
+			o.gcsRequestCountErrorTypeTLSFAILUREGcsMethodCreateObjectChunkWriterAtomic.Add(inc)
+		case GcsMethodDeleteFolderAttr:
+			o.gcsRequestCountErrorTypeTLSFAILUREGcsMethodDeleteFolderAtomic.Add(inc)
+		case GcsMethodDeleteObjectAttr:
+			o.gcsRequestCountErrorTypeTLSFAILUREGcsMethodDeleteObjectAtomic.Add(inc)
+		case GcsMethodFinalizeUploadAttr:
+			o.gcsRequestCountErrorTypeTLSFAILUREGcsMethodFinalizeUploadAtomic.Add(inc)
+		case GcsMethodFlushPendingWritesAttr:
+			o.gcsRequestCountErrorTypeTLSFAILUREGcsMethodFlushPendingWritesAtomic.Add(inc)
+		case GcsMethodGetFolderAttr:
+			o.gcsRequestCountErrorTypeTLSFAILUREGcsMethodGetFolderAtomic.Add(inc)
+		case GcsMethodListObjectsAttr:
+			o.gcsRequestCountErrorTypeTLSFAILUREGcsMethodListObjectsAtomic.Add(inc)
+		case GcsMethodMoveObjectAttr:
+			o.gcsRequestCountErrorTypeTLSFAILUREGcsMethodMoveObjectAtomic.Add(inc)
+		case GcsMethodMultiRangeDownloaderAddAttr:
+			o.gcsRequestCountErrorTypeTLSFAILUREGcsMethodMultiRangeDownloaderAddAtomic.Add(inc)
+		case GcsMethodNewMultiRangeDownloaderAttr:
+			o.gcsRequestCountErrorTypeTLSFAILUREGcsMethodNewMultiRangeDownloaderAtomic.Add(inc)
+		case GcsMethodNewReaderAttr:
+			o.gcsRequestCountErrorTypeTLSFAILUREGcsMethodNewReaderAtomic.Add(inc)
+		case GcsMethodRenameFolderAttr:
+			o.gcsRequestCountErrorTypeTLSFAILUREGcsMethodRenameFolderAtomic.Add(inc)
+		case GcsMethodStatObjectAttr:
+			o.gcsRequestCountErrorTypeTLSFAILUREGcsMethodStatObjectAtomic.Add(inc)
+		case GcsMethodUpdateObjectAttr:
+			o.gcsRequestCountErrorTypeTLSFAILUREGcsMethodUpdateObjectAtomic.Add(inc)
+		default:
+			updateUnrecognizedAttribute(string(gcsMethod))
+			return
+		}
+	case ErrorTypeUNAUTHENTICATEDAttr:
+		switch gcsMethod {
+		case GcsMethodAbortUploadAttr:
+			o.gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodAbortUploadAtomic.Add(inc)
+		case GcsMethodComposeObjectsAttr:
+			o.gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodComposeObjectsAtomic.Add(inc)
+		case GcsMethodCopyObjectAttr:
+			o.gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCopyObjectAtomic.Add(inc)
+		case GcsMethodCreateAppendableObjectWriterAttr:
+			o.gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCreateAppendableObjectWriterAtomic.Add(inc)
+		case GcsMethodCreateFolderAttr:
+			o.gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCreateFolderAtomic.Add(inc)
+		case GcsMethodCreateObjectAttr:
+			o.gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCreateObjectAtomic.Add(inc)
+		case GcsMethodCreateObjectChunkWriterAttr:
+			o.gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCreateObjectChunkWriterAtomic.Add(inc)
+		case GcsMethodDeleteFolderAttr:
+			o.gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodDeleteFolderAtomic.Add(inc)
+		case GcsMethodDeleteObjectAttr:
+			o.gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodDeleteObjectAtomic.Add(inc)
+		case GcsMethodFinalizeUploadAttr:
+			o.gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodFinalizeUploadAtomic.Add(inc)
+		case GcsMethodFlushPendingWritesAttr:
+			o.gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodFlushPendingWritesAtomic.Add(inc)
+		case GcsMethodGetFolderAttr:
+			o.gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodGetFolderAtomic.Add(inc)
+		case GcsMethodListObjectsAttr:
+			o.gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodListObjectsAtomic.Add(inc)
+		case GcsMethodMoveObjectAttr:
+			o.gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodMoveObjectAtomic.Add(inc)
+		case GcsMethodMultiRangeDownloaderAddAttr:
+			o.gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodMultiRangeDownloaderAddAtomic.Add(inc)
+		case GcsMethodNewMultiRangeDownloaderAttr:
+			o.gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodNewMultiRangeDownloaderAtomic.Add(inc)
+		case GcsMethodNewReaderAttr:
+			o.gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodNewReaderAtomic.Add(inc)
+		case GcsMethodRenameFolderAttr:
+			o.gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodRenameFolderAtomic.Add(inc)
+		case GcsMethodStatObjectAttr:
+			o.gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodStatObjectAtomic.Add(inc)
+		case GcsMethodUpdateObjectAttr:
+			o.gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodUpdateObjectAtomic.Add(inc)
+		default:
+			updateUnrecognizedAttribute(string(gcsMethod))
+			return
+		}
+	case ErrorTypeUNAVAILABLEAttr:
+		switch gcsMethod {
+		case GcsMethodAbortUploadAttr:
+			o.gcsRequestCountErrorTypeUNAVAILABLEGcsMethodAbortUploadAtomic.Add(inc)
+		case GcsMethodComposeObjectsAttr:
+			o.gcsRequestCountErrorTypeUNAVAILABLEGcsMethodComposeObjectsAtomic.Add(inc)
+		case GcsMethodCopyObjectAttr:
+			o.gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCopyObjectAtomic.Add(inc)
+		case GcsMethodCreateAppendableObjectWriterAttr:
+			o.gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCreateAppendableObjectWriterAtomic.Add(inc)
+		case GcsMethodCreateFolderAttr:
+			o.gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCreateFolderAtomic.Add(inc)
+		case GcsMethodCreateObjectAttr:
+			o.gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCreateObjectAtomic.Add(inc)
+		case GcsMethodCreateObjectChunkWriterAttr:
+			o.gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCreateObjectChunkWriterAtomic.Add(inc)
+		case GcsMethodDeleteFolderAttr:
+			o.gcsRequestCountErrorTypeUNAVAILABLEGcsMethodDeleteFolderAtomic.Add(inc)
+		case GcsMethodDeleteObjectAttr:
+			o.gcsRequestCountErrorTypeUNAVAILABLEGcsMethodDeleteObjectAtomic.Add(inc)
+		case GcsMethodFinalizeUploadAttr:
+			o.gcsRequestCountErrorTypeUNAVAILABLEGcsMethodFinalizeUploadAtomic.Add(inc)
+		case GcsMethodFlushPendingWritesAttr:
+			o.gcsRequestCountErrorTypeUNAVAILABLEGcsMethodFlushPendingWritesAtomic.Add(inc)
+		case GcsMethodGetFolderAttr:
+			o.gcsRequestCountErrorTypeUNAVAILABLEGcsMethodGetFolderAtomic.Add(inc)
+		case GcsMethodListObjectsAttr:
+			o.gcsRequestCountErrorTypeUNAVAILABLEGcsMethodListObjectsAtomic.Add(inc)
+		case GcsMethodMoveObjectAttr:
+			o.gcsRequestCountErrorTypeUNAVAILABLEGcsMethodMoveObjectAtomic.Add(inc)
+		case GcsMethodMultiRangeDownloaderAddAttr:
+			o.gcsRequestCountErrorTypeUNAVAILABLEGcsMethodMultiRangeDownloaderAddAtomic.Add(inc)
+		case GcsMethodNewMultiRangeDownloaderAttr:
+			o.gcsRequestCountErrorTypeUNAVAILABLEGcsMethodNewMultiRangeDownloaderAtomic.Add(inc)
+		case GcsMethodNewReaderAttr:
+			o.gcsRequestCountErrorTypeUNAVAILABLEGcsMethodNewReaderAtomic.Add(inc)
+		case GcsMethodRenameFolderAttr:
+			o.gcsRequestCountErrorTypeUNAVAILABLEGcsMethodRenameFolderAtomic.Add(inc)
+		case GcsMethodStatObjectAttr:
+			o.gcsRequestCountErrorTypeUNAVAILABLEGcsMethodStatObjectAtomic.Add(inc)
+		case GcsMethodUpdateObjectAttr:
+			o.gcsRequestCountErrorTypeUNAVAILABLEGcsMethodUpdateObjectAtomic.Add(inc)
+		default:
+			updateUnrecognizedAttribute(string(gcsMethod))
+			return
+		}
+	case ErrorTypeUNIMPLEMENTEDAttr:
+		switch gcsMethod {
+		case GcsMethodAbortUploadAttr:
+			o.gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodAbortUploadAtomic.Add(inc)
+		case GcsMethodComposeObjectsAttr:
+			o.gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodComposeObjectsAtomic.Add(inc)
+		case GcsMethodCopyObjectAttr:
+			o.gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCopyObjectAtomic.Add(inc)
+		case GcsMethodCreateAppendableObjectWriterAttr:
+			o.gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCreateAppendableObjectWriterAtomic.Add(inc)
+		case GcsMethodCreateFolderAttr:
+			o.gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCreateFolderAtomic.Add(inc)
+		case GcsMethodCreateObjectAttr:
+			o.gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCreateObjectAtomic.Add(inc)
+		case GcsMethodCreateObjectChunkWriterAttr:
+			o.gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCreateObjectChunkWriterAtomic.Add(inc)
+		case GcsMethodDeleteFolderAttr:
+			o.gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodDeleteFolderAtomic.Add(inc)
+		case GcsMethodDeleteObjectAttr:
+			o.gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodDeleteObjectAtomic.Add(inc)
+		case GcsMethodFinalizeUploadAttr:
+			o.gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodFinalizeUploadAtomic.Add(inc)
+		case GcsMethodFlushPendingWritesAttr:
+			o.gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodFlushPendingWritesAtomic.Add(inc)
+		case GcsMethodGetFolderAttr:
+			o.gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodGetFolderAtomic.Add(inc)
+		case GcsMethodListObjectsAttr:
+			o.gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodListObjectsAtomic.Add(inc)
+		case GcsMethodMoveObjectAttr:
+			o.gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodMoveObjectAtomic.Add(inc)
+		case GcsMethodMultiRangeDownloaderAddAttr:
+			o.gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodMultiRangeDownloaderAddAtomic.Add(inc)
+		case GcsMethodNewMultiRangeDownloaderAttr:
+			o.gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodNewMultiRangeDownloaderAtomic.Add(inc)
+		case GcsMethodNewReaderAttr:
+			o.gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodNewReaderAtomic.Add(inc)
+		case GcsMethodRenameFolderAttr:
+			o.gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodRenameFolderAtomic.Add(inc)
+		case GcsMethodStatObjectAttr:
+			o.gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodStatObjectAtomic.Add(inc)
+		case GcsMethodUpdateObjectAttr:
+			o.gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodUpdateObjectAtomic.Add(inc)
+		default:
+			updateUnrecognizedAttribute(string(gcsMethod))
+			return
+		}
+	case ErrorTypeUNKNOWNAttr:
+		switch gcsMethod {
+		case GcsMethodAbortUploadAttr:
+			o.gcsRequestCountErrorTypeUNKNOWNGcsMethodAbortUploadAtomic.Add(inc)
+		case GcsMethodComposeObjectsAttr:
+			o.gcsRequestCountErrorTypeUNKNOWNGcsMethodComposeObjectsAtomic.Add(inc)
+		case GcsMethodCopyObjectAttr:
+			o.gcsRequestCountErrorTypeUNKNOWNGcsMethodCopyObjectAtomic.Add(inc)
+		case GcsMethodCreateAppendableObjectWriterAttr:
+			o.gcsRequestCountErrorTypeUNKNOWNGcsMethodCreateAppendableObjectWriterAtomic.Add(inc)
+		case GcsMethodCreateFolderAttr:
+			o.gcsRequestCountErrorTypeUNKNOWNGcsMethodCreateFolderAtomic.Add(inc)
+		case GcsMethodCreateObjectAttr:
+			o.gcsRequestCountErrorTypeUNKNOWNGcsMethodCreateObjectAtomic.Add(inc)
+		case GcsMethodCreateObjectChunkWriterAttr:
+			o.gcsRequestCountErrorTypeUNKNOWNGcsMethodCreateObjectChunkWriterAtomic.Add(inc)
+		case GcsMethodDeleteFolderAttr:
+			o.gcsRequestCountErrorTypeUNKNOWNGcsMethodDeleteFolderAtomic.Add(inc)
+		case GcsMethodDeleteObjectAttr:
+			o.gcsRequestCountErrorTypeUNKNOWNGcsMethodDeleteObjectAtomic.Add(inc)
+		case GcsMethodFinalizeUploadAttr:
+			o.gcsRequestCountErrorTypeUNKNOWNGcsMethodFinalizeUploadAtomic.Add(inc)
+		case GcsMethodFlushPendingWritesAttr:
+			o.gcsRequestCountErrorTypeUNKNOWNGcsMethodFlushPendingWritesAtomic.Add(inc)
+		case GcsMethodGetFolderAttr:
+			o.gcsRequestCountErrorTypeUNKNOWNGcsMethodGetFolderAtomic.Add(inc)
+		case GcsMethodListObjectsAttr:
+			o.gcsRequestCountErrorTypeUNKNOWNGcsMethodListObjectsAtomic.Add(inc)
+		case GcsMethodMoveObjectAttr:
+			o.gcsRequestCountErrorTypeUNKNOWNGcsMethodMoveObjectAtomic.Add(inc)
+		case GcsMethodMultiRangeDownloaderAddAttr:
+			o.gcsRequestCountErrorTypeUNKNOWNGcsMethodMultiRangeDownloaderAddAtomic.Add(inc)
+		case GcsMethodNewMultiRangeDownloaderAttr:
+			o.gcsRequestCountErrorTypeUNKNOWNGcsMethodNewMultiRangeDownloaderAtomic.Add(inc)
+		case GcsMethodNewReaderAttr:
+			o.gcsRequestCountErrorTypeUNKNOWNGcsMethodNewReaderAtomic.Add(inc)
+		case GcsMethodRenameFolderAttr:
+			o.gcsRequestCountErrorTypeUNKNOWNGcsMethodRenameFolderAtomic.Add(inc)
+		case GcsMethodStatObjectAttr:
+			o.gcsRequestCountErrorTypeUNKNOWNGcsMethodStatObjectAtomic.Add(inc)
+		case GcsMethodUpdateObjectAttr:
+			o.gcsRequestCountErrorTypeUNKNOWNGcsMethodUpdateObjectAtomic.Add(inc)
+		default:
+			updateUnrecognizedAttribute(string(gcsMethod))
+			return
+		}
 	default:
-		updateUnrecognizedAttribute(string(gcsMethod))
+		updateUnrecognizedAttribute(string(errorType))
 		return
 	}
 }
@@ -3187,26 +5085,466 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 	var gcsReaderCountIoMethodClosedAtomic,
 		gcsReaderCountIoMethodOpenedAtomic atomic.Int64
 
-	var gcsRequestCountGcsMethodAbortUploadAtomic,
-		gcsRequestCountGcsMethodComposeObjectsAtomic,
-		gcsRequestCountGcsMethodCopyObjectAtomic,
-		gcsRequestCountGcsMethodCreateAppendableObjectWriterAtomic,
-		gcsRequestCountGcsMethodCreateFolderAtomic,
-		gcsRequestCountGcsMethodCreateObjectAtomic,
-		gcsRequestCountGcsMethodCreateObjectChunkWriterAtomic,
-		gcsRequestCountGcsMethodDeleteFolderAtomic,
-		gcsRequestCountGcsMethodDeleteObjectAtomic,
-		gcsRequestCountGcsMethodFinalizeUploadAtomic,
-		gcsRequestCountGcsMethodFlushPendingWritesAtomic,
-		gcsRequestCountGcsMethodGetFolderAtomic,
-		gcsRequestCountGcsMethodListObjectsAtomic,
-		gcsRequestCountGcsMethodMoveObjectAtomic,
-		gcsRequestCountGcsMethodMultiRangeDownloaderAddAtomic,
-		gcsRequestCountGcsMethodNewMultiRangeDownloaderAtomic,
-		gcsRequestCountGcsMethodNewReaderAtomic,
-		gcsRequestCountGcsMethodRenameFolderAtomic,
-		gcsRequestCountGcsMethodStatObjectAtomic,
-		gcsRequestCountGcsMethodUpdateObjectAtomic atomic.Int64
+	var gcsRequestCountErrorTypeABORTEDGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodUpdateObjectAtomic atomic.Int64
 
 	var gcsRetryCountRetryErrorCategoryOTHERERRORSAtomic,
 		gcsRetryCountRetryErrorCategorySTALLEDREADREQUESTAtomic atomic.Int64
@@ -3802,29 +6140,469 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 		}))
 
 	_, err14 := meter.Int64ObservableCounter("gcs/request_count",
-		metric.WithDescription("The cumulative number of GCS requests processed along with the GCS method."),
+		metric.WithDescription("The cumulative number of GCS requests processed along with the GCS method and the outcome (error_type). error_type is OK for success, the canonical status for errors reported by GCS (e.g. NOT_FOUND, RESOURCE_EXHAUSTED), or a client-side class (TIMEOUT, DNS_FAILURE, CONNECTION_ERROR, TLS_FAILURE, AUTHENTICATION_ERROR, CHECKSUM_MISMATCH). Values match the GCS Go SDK v1.71.0 error.type attribute."),
 		metric.WithUnit(""),
 		metric.WithInt64Callback(func(_ context.Context, obsrv metric.Int64Observer) error {
-			conditionallyObserve(obsrv, &gcsRequestCountGcsMethodAbortUploadAtomic, gcsRequestCountGcsMethodAbortUploadAttrSet)
-			conditionallyObserve(obsrv, &gcsRequestCountGcsMethodComposeObjectsAtomic, gcsRequestCountGcsMethodComposeObjectsAttrSet)
-			conditionallyObserve(obsrv, &gcsRequestCountGcsMethodCopyObjectAtomic, gcsRequestCountGcsMethodCopyObjectAttrSet)
-			conditionallyObserve(obsrv, &gcsRequestCountGcsMethodCreateAppendableObjectWriterAtomic, gcsRequestCountGcsMethodCreateAppendableObjectWriterAttrSet)
-			conditionallyObserve(obsrv, &gcsRequestCountGcsMethodCreateFolderAtomic, gcsRequestCountGcsMethodCreateFolderAttrSet)
-			conditionallyObserve(obsrv, &gcsRequestCountGcsMethodCreateObjectAtomic, gcsRequestCountGcsMethodCreateObjectAttrSet)
-			conditionallyObserve(obsrv, &gcsRequestCountGcsMethodCreateObjectChunkWriterAtomic, gcsRequestCountGcsMethodCreateObjectChunkWriterAttrSet)
-			conditionallyObserve(obsrv, &gcsRequestCountGcsMethodDeleteFolderAtomic, gcsRequestCountGcsMethodDeleteFolderAttrSet)
-			conditionallyObserve(obsrv, &gcsRequestCountGcsMethodDeleteObjectAtomic, gcsRequestCountGcsMethodDeleteObjectAttrSet)
-			conditionallyObserve(obsrv, &gcsRequestCountGcsMethodFinalizeUploadAtomic, gcsRequestCountGcsMethodFinalizeUploadAttrSet)
-			conditionallyObserve(obsrv, &gcsRequestCountGcsMethodFlushPendingWritesAtomic, gcsRequestCountGcsMethodFlushPendingWritesAttrSet)
-			conditionallyObserve(obsrv, &gcsRequestCountGcsMethodGetFolderAtomic, gcsRequestCountGcsMethodGetFolderAttrSet)
-			conditionallyObserve(obsrv, &gcsRequestCountGcsMethodListObjectsAtomic, gcsRequestCountGcsMethodListObjectsAttrSet)
-			conditionallyObserve(obsrv, &gcsRequestCountGcsMethodMoveObjectAtomic, gcsRequestCountGcsMethodMoveObjectAttrSet)
-			conditionallyObserve(obsrv, &gcsRequestCountGcsMethodMultiRangeDownloaderAddAtomic, gcsRequestCountGcsMethodMultiRangeDownloaderAddAttrSet)
-			conditionallyObserve(obsrv, &gcsRequestCountGcsMethodNewMultiRangeDownloaderAtomic, gcsRequestCountGcsMethodNewMultiRangeDownloaderAttrSet)
-			conditionallyObserve(obsrv, &gcsRequestCountGcsMethodNewReaderAtomic, gcsRequestCountGcsMethodNewReaderAttrSet)
-			conditionallyObserve(obsrv, &gcsRequestCountGcsMethodRenameFolderAtomic, gcsRequestCountGcsMethodRenameFolderAttrSet)
-			conditionallyObserve(obsrv, &gcsRequestCountGcsMethodStatObjectAtomic, gcsRequestCountGcsMethodStatObjectAttrSet)
-			conditionallyObserve(obsrv, &gcsRequestCountGcsMethodUpdateObjectAtomic, gcsRequestCountGcsMethodUpdateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeABORTEDGcsMethodAbortUploadAtomic, gcsRequestCountErrorTypeABORTEDGcsMethodAbortUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeABORTEDGcsMethodComposeObjectsAtomic, gcsRequestCountErrorTypeABORTEDGcsMethodComposeObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeABORTEDGcsMethodCopyObjectAtomic, gcsRequestCountErrorTypeABORTEDGcsMethodCopyObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeABORTEDGcsMethodCreateAppendableObjectWriterAtomic, gcsRequestCountErrorTypeABORTEDGcsMethodCreateAppendableObjectWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeABORTEDGcsMethodCreateFolderAtomic, gcsRequestCountErrorTypeABORTEDGcsMethodCreateFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeABORTEDGcsMethodCreateObjectAtomic, gcsRequestCountErrorTypeABORTEDGcsMethodCreateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeABORTEDGcsMethodCreateObjectChunkWriterAtomic, gcsRequestCountErrorTypeABORTEDGcsMethodCreateObjectChunkWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeABORTEDGcsMethodDeleteFolderAtomic, gcsRequestCountErrorTypeABORTEDGcsMethodDeleteFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeABORTEDGcsMethodDeleteObjectAtomic, gcsRequestCountErrorTypeABORTEDGcsMethodDeleteObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeABORTEDGcsMethodFinalizeUploadAtomic, gcsRequestCountErrorTypeABORTEDGcsMethodFinalizeUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeABORTEDGcsMethodFlushPendingWritesAtomic, gcsRequestCountErrorTypeABORTEDGcsMethodFlushPendingWritesAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeABORTEDGcsMethodGetFolderAtomic, gcsRequestCountErrorTypeABORTEDGcsMethodGetFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeABORTEDGcsMethodListObjectsAtomic, gcsRequestCountErrorTypeABORTEDGcsMethodListObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeABORTEDGcsMethodMoveObjectAtomic, gcsRequestCountErrorTypeABORTEDGcsMethodMoveObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeABORTEDGcsMethodMultiRangeDownloaderAddAtomic, gcsRequestCountErrorTypeABORTEDGcsMethodMultiRangeDownloaderAddAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeABORTEDGcsMethodNewMultiRangeDownloaderAtomic, gcsRequestCountErrorTypeABORTEDGcsMethodNewMultiRangeDownloaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeABORTEDGcsMethodNewReaderAtomic, gcsRequestCountErrorTypeABORTEDGcsMethodNewReaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeABORTEDGcsMethodRenameFolderAtomic, gcsRequestCountErrorTypeABORTEDGcsMethodRenameFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeABORTEDGcsMethodStatObjectAtomic, gcsRequestCountErrorTypeABORTEDGcsMethodStatObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeABORTEDGcsMethodUpdateObjectAtomic, gcsRequestCountErrorTypeABORTEDGcsMethodUpdateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodAbortUploadAtomic, gcsRequestCountErrorTypeALREADYEXISTSGcsMethodAbortUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodComposeObjectsAtomic, gcsRequestCountErrorTypeALREADYEXISTSGcsMethodComposeObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCopyObjectAtomic, gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCopyObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCreateAppendableObjectWriterAtomic, gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCreateAppendableObjectWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCreateFolderAtomic, gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCreateFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCreateObjectAtomic, gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCreateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCreateObjectChunkWriterAtomic, gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCreateObjectChunkWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodDeleteFolderAtomic, gcsRequestCountErrorTypeALREADYEXISTSGcsMethodDeleteFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodDeleteObjectAtomic, gcsRequestCountErrorTypeALREADYEXISTSGcsMethodDeleteObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodFinalizeUploadAtomic, gcsRequestCountErrorTypeALREADYEXISTSGcsMethodFinalizeUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodFlushPendingWritesAtomic, gcsRequestCountErrorTypeALREADYEXISTSGcsMethodFlushPendingWritesAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodGetFolderAtomic, gcsRequestCountErrorTypeALREADYEXISTSGcsMethodGetFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodListObjectsAtomic, gcsRequestCountErrorTypeALREADYEXISTSGcsMethodListObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodMoveObjectAtomic, gcsRequestCountErrorTypeALREADYEXISTSGcsMethodMoveObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodMultiRangeDownloaderAddAtomic, gcsRequestCountErrorTypeALREADYEXISTSGcsMethodMultiRangeDownloaderAddAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodNewMultiRangeDownloaderAtomic, gcsRequestCountErrorTypeALREADYEXISTSGcsMethodNewMultiRangeDownloaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodNewReaderAtomic, gcsRequestCountErrorTypeALREADYEXISTSGcsMethodNewReaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodRenameFolderAtomic, gcsRequestCountErrorTypeALREADYEXISTSGcsMethodRenameFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodStatObjectAtomic, gcsRequestCountErrorTypeALREADYEXISTSGcsMethodStatObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodUpdateObjectAtomic, gcsRequestCountErrorTypeALREADYEXISTSGcsMethodUpdateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodAbortUploadAtomic, gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodAbortUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodComposeObjectsAtomic, gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodComposeObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCopyObjectAtomic, gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCopyObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCreateAppendableObjectWriterAtomic, gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCreateAppendableObjectWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCreateFolderAtomic, gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCreateFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCreateObjectAtomic, gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCreateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCreateObjectChunkWriterAtomic, gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCreateObjectChunkWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodDeleteFolderAtomic, gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodDeleteFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodDeleteObjectAtomic, gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodDeleteObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodFinalizeUploadAtomic, gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodFinalizeUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodFlushPendingWritesAtomic, gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodFlushPendingWritesAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodGetFolderAtomic, gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodGetFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodListObjectsAtomic, gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodListObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodMoveObjectAtomic, gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodMoveObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodMultiRangeDownloaderAddAtomic, gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodMultiRangeDownloaderAddAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodNewMultiRangeDownloaderAtomic, gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodNewMultiRangeDownloaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodNewReaderAtomic, gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodNewReaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodRenameFolderAtomic, gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodRenameFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodStatObjectAtomic, gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodStatObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodUpdateObjectAtomic, gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodUpdateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCANCELLEDGcsMethodAbortUploadAtomic, gcsRequestCountErrorTypeCANCELLEDGcsMethodAbortUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCANCELLEDGcsMethodComposeObjectsAtomic, gcsRequestCountErrorTypeCANCELLEDGcsMethodComposeObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCANCELLEDGcsMethodCopyObjectAtomic, gcsRequestCountErrorTypeCANCELLEDGcsMethodCopyObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCANCELLEDGcsMethodCreateAppendableObjectWriterAtomic, gcsRequestCountErrorTypeCANCELLEDGcsMethodCreateAppendableObjectWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCANCELLEDGcsMethodCreateFolderAtomic, gcsRequestCountErrorTypeCANCELLEDGcsMethodCreateFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCANCELLEDGcsMethodCreateObjectAtomic, gcsRequestCountErrorTypeCANCELLEDGcsMethodCreateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCANCELLEDGcsMethodCreateObjectChunkWriterAtomic, gcsRequestCountErrorTypeCANCELLEDGcsMethodCreateObjectChunkWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCANCELLEDGcsMethodDeleteFolderAtomic, gcsRequestCountErrorTypeCANCELLEDGcsMethodDeleteFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCANCELLEDGcsMethodDeleteObjectAtomic, gcsRequestCountErrorTypeCANCELLEDGcsMethodDeleteObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCANCELLEDGcsMethodFinalizeUploadAtomic, gcsRequestCountErrorTypeCANCELLEDGcsMethodFinalizeUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCANCELLEDGcsMethodFlushPendingWritesAtomic, gcsRequestCountErrorTypeCANCELLEDGcsMethodFlushPendingWritesAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCANCELLEDGcsMethodGetFolderAtomic, gcsRequestCountErrorTypeCANCELLEDGcsMethodGetFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCANCELLEDGcsMethodListObjectsAtomic, gcsRequestCountErrorTypeCANCELLEDGcsMethodListObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCANCELLEDGcsMethodMoveObjectAtomic, gcsRequestCountErrorTypeCANCELLEDGcsMethodMoveObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCANCELLEDGcsMethodMultiRangeDownloaderAddAtomic, gcsRequestCountErrorTypeCANCELLEDGcsMethodMultiRangeDownloaderAddAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCANCELLEDGcsMethodNewMultiRangeDownloaderAtomic, gcsRequestCountErrorTypeCANCELLEDGcsMethodNewMultiRangeDownloaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCANCELLEDGcsMethodNewReaderAtomic, gcsRequestCountErrorTypeCANCELLEDGcsMethodNewReaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCANCELLEDGcsMethodRenameFolderAtomic, gcsRequestCountErrorTypeCANCELLEDGcsMethodRenameFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCANCELLEDGcsMethodStatObjectAtomic, gcsRequestCountErrorTypeCANCELLEDGcsMethodStatObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCANCELLEDGcsMethodUpdateObjectAtomic, gcsRequestCountErrorTypeCANCELLEDGcsMethodUpdateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodAbortUploadAtomic, gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodAbortUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodComposeObjectsAtomic, gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodComposeObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCopyObjectAtomic, gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCopyObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCreateAppendableObjectWriterAtomic, gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCreateAppendableObjectWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCreateFolderAtomic, gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCreateFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCreateObjectAtomic, gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCreateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCreateObjectChunkWriterAtomic, gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCreateObjectChunkWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodDeleteFolderAtomic, gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodDeleteFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodDeleteObjectAtomic, gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodDeleteObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodFinalizeUploadAtomic, gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodFinalizeUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodFlushPendingWritesAtomic, gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodFlushPendingWritesAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodGetFolderAtomic, gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodGetFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodListObjectsAtomic, gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodListObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodMoveObjectAtomic, gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodMoveObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodMultiRangeDownloaderAddAtomic, gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodMultiRangeDownloaderAddAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodNewMultiRangeDownloaderAtomic, gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodNewMultiRangeDownloaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodNewReaderAtomic, gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodNewReaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodRenameFolderAtomic, gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodRenameFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodStatObjectAtomic, gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodStatObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodUpdateObjectAtomic, gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodUpdateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodAbortUploadAtomic, gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodAbortUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodComposeObjectsAtomic, gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodComposeObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCopyObjectAtomic, gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCopyObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCreateAppendableObjectWriterAtomic, gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCreateAppendableObjectWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCreateFolderAtomic, gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCreateFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCreateObjectAtomic, gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCreateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCreateObjectChunkWriterAtomic, gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCreateObjectChunkWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodDeleteFolderAtomic, gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodDeleteFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodDeleteObjectAtomic, gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodDeleteObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodFinalizeUploadAtomic, gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodFinalizeUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodFlushPendingWritesAtomic, gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodFlushPendingWritesAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodGetFolderAtomic, gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodGetFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodListObjectsAtomic, gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodListObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodMoveObjectAtomic, gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodMoveObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodMultiRangeDownloaderAddAtomic, gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodMultiRangeDownloaderAddAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodNewMultiRangeDownloaderAtomic, gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodNewMultiRangeDownloaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodNewReaderAtomic, gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodNewReaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodRenameFolderAtomic, gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodRenameFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodStatObjectAtomic, gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodStatObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodUpdateObjectAtomic, gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodUpdateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDATALOSSGcsMethodAbortUploadAtomic, gcsRequestCountErrorTypeDATALOSSGcsMethodAbortUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDATALOSSGcsMethodComposeObjectsAtomic, gcsRequestCountErrorTypeDATALOSSGcsMethodComposeObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDATALOSSGcsMethodCopyObjectAtomic, gcsRequestCountErrorTypeDATALOSSGcsMethodCopyObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDATALOSSGcsMethodCreateAppendableObjectWriterAtomic, gcsRequestCountErrorTypeDATALOSSGcsMethodCreateAppendableObjectWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDATALOSSGcsMethodCreateFolderAtomic, gcsRequestCountErrorTypeDATALOSSGcsMethodCreateFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDATALOSSGcsMethodCreateObjectAtomic, gcsRequestCountErrorTypeDATALOSSGcsMethodCreateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDATALOSSGcsMethodCreateObjectChunkWriterAtomic, gcsRequestCountErrorTypeDATALOSSGcsMethodCreateObjectChunkWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDATALOSSGcsMethodDeleteFolderAtomic, gcsRequestCountErrorTypeDATALOSSGcsMethodDeleteFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDATALOSSGcsMethodDeleteObjectAtomic, gcsRequestCountErrorTypeDATALOSSGcsMethodDeleteObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDATALOSSGcsMethodFinalizeUploadAtomic, gcsRequestCountErrorTypeDATALOSSGcsMethodFinalizeUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDATALOSSGcsMethodFlushPendingWritesAtomic, gcsRequestCountErrorTypeDATALOSSGcsMethodFlushPendingWritesAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDATALOSSGcsMethodGetFolderAtomic, gcsRequestCountErrorTypeDATALOSSGcsMethodGetFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDATALOSSGcsMethodListObjectsAtomic, gcsRequestCountErrorTypeDATALOSSGcsMethodListObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDATALOSSGcsMethodMoveObjectAtomic, gcsRequestCountErrorTypeDATALOSSGcsMethodMoveObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDATALOSSGcsMethodMultiRangeDownloaderAddAtomic, gcsRequestCountErrorTypeDATALOSSGcsMethodMultiRangeDownloaderAddAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDATALOSSGcsMethodNewMultiRangeDownloaderAtomic, gcsRequestCountErrorTypeDATALOSSGcsMethodNewMultiRangeDownloaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDATALOSSGcsMethodNewReaderAtomic, gcsRequestCountErrorTypeDATALOSSGcsMethodNewReaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDATALOSSGcsMethodRenameFolderAtomic, gcsRequestCountErrorTypeDATALOSSGcsMethodRenameFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDATALOSSGcsMethodStatObjectAtomic, gcsRequestCountErrorTypeDATALOSSGcsMethodStatObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDATALOSSGcsMethodUpdateObjectAtomic, gcsRequestCountErrorTypeDATALOSSGcsMethodUpdateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodAbortUploadAtomic, gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodAbortUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodComposeObjectsAtomic, gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodComposeObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCopyObjectAtomic, gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCopyObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCreateAppendableObjectWriterAtomic, gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCreateAppendableObjectWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCreateFolderAtomic, gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCreateFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCreateObjectAtomic, gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCreateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCreateObjectChunkWriterAtomic, gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCreateObjectChunkWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodDeleteFolderAtomic, gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodDeleteFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodDeleteObjectAtomic, gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodDeleteObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodFinalizeUploadAtomic, gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodFinalizeUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodFlushPendingWritesAtomic, gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodFlushPendingWritesAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodGetFolderAtomic, gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodGetFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodListObjectsAtomic, gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodListObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodMoveObjectAtomic, gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodMoveObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodMultiRangeDownloaderAddAtomic, gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodMultiRangeDownloaderAddAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodNewMultiRangeDownloaderAtomic, gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodNewMultiRangeDownloaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodNewReaderAtomic, gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodNewReaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodRenameFolderAtomic, gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodRenameFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodStatObjectAtomic, gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodStatObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodUpdateObjectAtomic, gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodUpdateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDNSFAILUREGcsMethodAbortUploadAtomic, gcsRequestCountErrorTypeDNSFAILUREGcsMethodAbortUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDNSFAILUREGcsMethodComposeObjectsAtomic, gcsRequestCountErrorTypeDNSFAILUREGcsMethodComposeObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDNSFAILUREGcsMethodCopyObjectAtomic, gcsRequestCountErrorTypeDNSFAILUREGcsMethodCopyObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDNSFAILUREGcsMethodCreateAppendableObjectWriterAtomic, gcsRequestCountErrorTypeDNSFAILUREGcsMethodCreateAppendableObjectWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDNSFAILUREGcsMethodCreateFolderAtomic, gcsRequestCountErrorTypeDNSFAILUREGcsMethodCreateFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDNSFAILUREGcsMethodCreateObjectAtomic, gcsRequestCountErrorTypeDNSFAILUREGcsMethodCreateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDNSFAILUREGcsMethodCreateObjectChunkWriterAtomic, gcsRequestCountErrorTypeDNSFAILUREGcsMethodCreateObjectChunkWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDNSFAILUREGcsMethodDeleteFolderAtomic, gcsRequestCountErrorTypeDNSFAILUREGcsMethodDeleteFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDNSFAILUREGcsMethodDeleteObjectAtomic, gcsRequestCountErrorTypeDNSFAILUREGcsMethodDeleteObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDNSFAILUREGcsMethodFinalizeUploadAtomic, gcsRequestCountErrorTypeDNSFAILUREGcsMethodFinalizeUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDNSFAILUREGcsMethodFlushPendingWritesAtomic, gcsRequestCountErrorTypeDNSFAILUREGcsMethodFlushPendingWritesAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDNSFAILUREGcsMethodGetFolderAtomic, gcsRequestCountErrorTypeDNSFAILUREGcsMethodGetFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDNSFAILUREGcsMethodListObjectsAtomic, gcsRequestCountErrorTypeDNSFAILUREGcsMethodListObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDNSFAILUREGcsMethodMoveObjectAtomic, gcsRequestCountErrorTypeDNSFAILUREGcsMethodMoveObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDNSFAILUREGcsMethodMultiRangeDownloaderAddAtomic, gcsRequestCountErrorTypeDNSFAILUREGcsMethodMultiRangeDownloaderAddAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDNSFAILUREGcsMethodNewMultiRangeDownloaderAtomic, gcsRequestCountErrorTypeDNSFAILUREGcsMethodNewMultiRangeDownloaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDNSFAILUREGcsMethodNewReaderAtomic, gcsRequestCountErrorTypeDNSFAILUREGcsMethodNewReaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDNSFAILUREGcsMethodRenameFolderAtomic, gcsRequestCountErrorTypeDNSFAILUREGcsMethodRenameFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDNSFAILUREGcsMethodStatObjectAtomic, gcsRequestCountErrorTypeDNSFAILUREGcsMethodStatObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeDNSFAILUREGcsMethodUpdateObjectAtomic, gcsRequestCountErrorTypeDNSFAILUREGcsMethodUpdateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodAbortUploadAtomic, gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodAbortUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodComposeObjectsAtomic, gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodComposeObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCopyObjectAtomic, gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCopyObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCreateAppendableObjectWriterAtomic, gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCreateAppendableObjectWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCreateFolderAtomic, gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCreateFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCreateObjectAtomic, gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCreateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCreateObjectChunkWriterAtomic, gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCreateObjectChunkWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodDeleteFolderAtomic, gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodDeleteFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodDeleteObjectAtomic, gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodDeleteObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodFinalizeUploadAtomic, gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodFinalizeUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodFlushPendingWritesAtomic, gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodFlushPendingWritesAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodGetFolderAtomic, gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodGetFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodListObjectsAtomic, gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodListObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodMoveObjectAtomic, gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodMoveObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodMultiRangeDownloaderAddAtomic, gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodMultiRangeDownloaderAddAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodNewMultiRangeDownloaderAtomic, gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodNewMultiRangeDownloaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodNewReaderAtomic, gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodNewReaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodRenameFolderAtomic, gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodRenameFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodStatObjectAtomic, gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodStatObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodUpdateObjectAtomic, gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodUpdateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINTERNALGcsMethodAbortUploadAtomic, gcsRequestCountErrorTypeINTERNALGcsMethodAbortUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINTERNALGcsMethodComposeObjectsAtomic, gcsRequestCountErrorTypeINTERNALGcsMethodComposeObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINTERNALGcsMethodCopyObjectAtomic, gcsRequestCountErrorTypeINTERNALGcsMethodCopyObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINTERNALGcsMethodCreateAppendableObjectWriterAtomic, gcsRequestCountErrorTypeINTERNALGcsMethodCreateAppendableObjectWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINTERNALGcsMethodCreateFolderAtomic, gcsRequestCountErrorTypeINTERNALGcsMethodCreateFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINTERNALGcsMethodCreateObjectAtomic, gcsRequestCountErrorTypeINTERNALGcsMethodCreateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINTERNALGcsMethodCreateObjectChunkWriterAtomic, gcsRequestCountErrorTypeINTERNALGcsMethodCreateObjectChunkWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINTERNALGcsMethodDeleteFolderAtomic, gcsRequestCountErrorTypeINTERNALGcsMethodDeleteFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINTERNALGcsMethodDeleteObjectAtomic, gcsRequestCountErrorTypeINTERNALGcsMethodDeleteObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINTERNALGcsMethodFinalizeUploadAtomic, gcsRequestCountErrorTypeINTERNALGcsMethodFinalizeUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINTERNALGcsMethodFlushPendingWritesAtomic, gcsRequestCountErrorTypeINTERNALGcsMethodFlushPendingWritesAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINTERNALGcsMethodGetFolderAtomic, gcsRequestCountErrorTypeINTERNALGcsMethodGetFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINTERNALGcsMethodListObjectsAtomic, gcsRequestCountErrorTypeINTERNALGcsMethodListObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINTERNALGcsMethodMoveObjectAtomic, gcsRequestCountErrorTypeINTERNALGcsMethodMoveObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINTERNALGcsMethodMultiRangeDownloaderAddAtomic, gcsRequestCountErrorTypeINTERNALGcsMethodMultiRangeDownloaderAddAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINTERNALGcsMethodNewMultiRangeDownloaderAtomic, gcsRequestCountErrorTypeINTERNALGcsMethodNewMultiRangeDownloaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINTERNALGcsMethodNewReaderAtomic, gcsRequestCountErrorTypeINTERNALGcsMethodNewReaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINTERNALGcsMethodRenameFolderAtomic, gcsRequestCountErrorTypeINTERNALGcsMethodRenameFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINTERNALGcsMethodStatObjectAtomic, gcsRequestCountErrorTypeINTERNALGcsMethodStatObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINTERNALGcsMethodUpdateObjectAtomic, gcsRequestCountErrorTypeINTERNALGcsMethodUpdateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodAbortUploadAtomic, gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodAbortUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodComposeObjectsAtomic, gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodComposeObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCopyObjectAtomic, gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCopyObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCreateAppendableObjectWriterAtomic, gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCreateAppendableObjectWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCreateFolderAtomic, gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCreateFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCreateObjectAtomic, gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCreateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCreateObjectChunkWriterAtomic, gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCreateObjectChunkWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodDeleteFolderAtomic, gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodDeleteFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodDeleteObjectAtomic, gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodDeleteObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodFinalizeUploadAtomic, gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodFinalizeUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodFlushPendingWritesAtomic, gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodFlushPendingWritesAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodGetFolderAtomic, gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodGetFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodListObjectsAtomic, gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodListObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodMoveObjectAtomic, gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodMoveObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodMultiRangeDownloaderAddAtomic, gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodMultiRangeDownloaderAddAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodNewMultiRangeDownloaderAtomic, gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodNewMultiRangeDownloaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodNewReaderAtomic, gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodNewReaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodRenameFolderAtomic, gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodRenameFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodStatObjectAtomic, gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodStatObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodUpdateObjectAtomic, gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodUpdateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeNOTFOUNDGcsMethodAbortUploadAtomic, gcsRequestCountErrorTypeNOTFOUNDGcsMethodAbortUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeNOTFOUNDGcsMethodComposeObjectsAtomic, gcsRequestCountErrorTypeNOTFOUNDGcsMethodComposeObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeNOTFOUNDGcsMethodCopyObjectAtomic, gcsRequestCountErrorTypeNOTFOUNDGcsMethodCopyObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeNOTFOUNDGcsMethodCreateAppendableObjectWriterAtomic, gcsRequestCountErrorTypeNOTFOUNDGcsMethodCreateAppendableObjectWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeNOTFOUNDGcsMethodCreateFolderAtomic, gcsRequestCountErrorTypeNOTFOUNDGcsMethodCreateFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeNOTFOUNDGcsMethodCreateObjectAtomic, gcsRequestCountErrorTypeNOTFOUNDGcsMethodCreateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeNOTFOUNDGcsMethodCreateObjectChunkWriterAtomic, gcsRequestCountErrorTypeNOTFOUNDGcsMethodCreateObjectChunkWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeNOTFOUNDGcsMethodDeleteFolderAtomic, gcsRequestCountErrorTypeNOTFOUNDGcsMethodDeleteFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeNOTFOUNDGcsMethodDeleteObjectAtomic, gcsRequestCountErrorTypeNOTFOUNDGcsMethodDeleteObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeNOTFOUNDGcsMethodFinalizeUploadAtomic, gcsRequestCountErrorTypeNOTFOUNDGcsMethodFinalizeUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeNOTFOUNDGcsMethodFlushPendingWritesAtomic, gcsRequestCountErrorTypeNOTFOUNDGcsMethodFlushPendingWritesAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeNOTFOUNDGcsMethodGetFolderAtomic, gcsRequestCountErrorTypeNOTFOUNDGcsMethodGetFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeNOTFOUNDGcsMethodListObjectsAtomic, gcsRequestCountErrorTypeNOTFOUNDGcsMethodListObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeNOTFOUNDGcsMethodMoveObjectAtomic, gcsRequestCountErrorTypeNOTFOUNDGcsMethodMoveObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeNOTFOUNDGcsMethodMultiRangeDownloaderAddAtomic, gcsRequestCountErrorTypeNOTFOUNDGcsMethodMultiRangeDownloaderAddAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeNOTFOUNDGcsMethodNewMultiRangeDownloaderAtomic, gcsRequestCountErrorTypeNOTFOUNDGcsMethodNewMultiRangeDownloaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeNOTFOUNDGcsMethodNewReaderAtomic, gcsRequestCountErrorTypeNOTFOUNDGcsMethodNewReaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeNOTFOUNDGcsMethodRenameFolderAtomic, gcsRequestCountErrorTypeNOTFOUNDGcsMethodRenameFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeNOTFOUNDGcsMethodStatObjectAtomic, gcsRequestCountErrorTypeNOTFOUNDGcsMethodStatObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeNOTFOUNDGcsMethodUpdateObjectAtomic, gcsRequestCountErrorTypeNOTFOUNDGcsMethodUpdateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOKGcsMethodAbortUploadAtomic, gcsRequestCountErrorTypeOKGcsMethodAbortUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOKGcsMethodComposeObjectsAtomic, gcsRequestCountErrorTypeOKGcsMethodComposeObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOKGcsMethodCopyObjectAtomic, gcsRequestCountErrorTypeOKGcsMethodCopyObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOKGcsMethodCreateAppendableObjectWriterAtomic, gcsRequestCountErrorTypeOKGcsMethodCreateAppendableObjectWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOKGcsMethodCreateFolderAtomic, gcsRequestCountErrorTypeOKGcsMethodCreateFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOKGcsMethodCreateObjectAtomic, gcsRequestCountErrorTypeOKGcsMethodCreateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOKGcsMethodCreateObjectChunkWriterAtomic, gcsRequestCountErrorTypeOKGcsMethodCreateObjectChunkWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOKGcsMethodDeleteFolderAtomic, gcsRequestCountErrorTypeOKGcsMethodDeleteFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOKGcsMethodDeleteObjectAtomic, gcsRequestCountErrorTypeOKGcsMethodDeleteObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOKGcsMethodFinalizeUploadAtomic, gcsRequestCountErrorTypeOKGcsMethodFinalizeUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOKGcsMethodFlushPendingWritesAtomic, gcsRequestCountErrorTypeOKGcsMethodFlushPendingWritesAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOKGcsMethodGetFolderAtomic, gcsRequestCountErrorTypeOKGcsMethodGetFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOKGcsMethodListObjectsAtomic, gcsRequestCountErrorTypeOKGcsMethodListObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOKGcsMethodMoveObjectAtomic, gcsRequestCountErrorTypeOKGcsMethodMoveObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOKGcsMethodMultiRangeDownloaderAddAtomic, gcsRequestCountErrorTypeOKGcsMethodMultiRangeDownloaderAddAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOKGcsMethodNewMultiRangeDownloaderAtomic, gcsRequestCountErrorTypeOKGcsMethodNewMultiRangeDownloaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOKGcsMethodNewReaderAtomic, gcsRequestCountErrorTypeOKGcsMethodNewReaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOKGcsMethodRenameFolderAtomic, gcsRequestCountErrorTypeOKGcsMethodRenameFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOKGcsMethodStatObjectAtomic, gcsRequestCountErrorTypeOKGcsMethodStatObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOKGcsMethodUpdateObjectAtomic, gcsRequestCountErrorTypeOKGcsMethodUpdateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodAbortUploadAtomic, gcsRequestCountErrorTypeOUTOFRANGEGcsMethodAbortUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodComposeObjectsAtomic, gcsRequestCountErrorTypeOUTOFRANGEGcsMethodComposeObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCopyObjectAtomic, gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCopyObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCreateAppendableObjectWriterAtomic, gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCreateAppendableObjectWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCreateFolderAtomic, gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCreateFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCreateObjectAtomic, gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCreateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCreateObjectChunkWriterAtomic, gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCreateObjectChunkWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodDeleteFolderAtomic, gcsRequestCountErrorTypeOUTOFRANGEGcsMethodDeleteFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodDeleteObjectAtomic, gcsRequestCountErrorTypeOUTOFRANGEGcsMethodDeleteObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodFinalizeUploadAtomic, gcsRequestCountErrorTypeOUTOFRANGEGcsMethodFinalizeUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodFlushPendingWritesAtomic, gcsRequestCountErrorTypeOUTOFRANGEGcsMethodFlushPendingWritesAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodGetFolderAtomic, gcsRequestCountErrorTypeOUTOFRANGEGcsMethodGetFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodListObjectsAtomic, gcsRequestCountErrorTypeOUTOFRANGEGcsMethodListObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodMoveObjectAtomic, gcsRequestCountErrorTypeOUTOFRANGEGcsMethodMoveObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodMultiRangeDownloaderAddAtomic, gcsRequestCountErrorTypeOUTOFRANGEGcsMethodMultiRangeDownloaderAddAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodNewMultiRangeDownloaderAtomic, gcsRequestCountErrorTypeOUTOFRANGEGcsMethodNewMultiRangeDownloaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodNewReaderAtomic, gcsRequestCountErrorTypeOUTOFRANGEGcsMethodNewReaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodRenameFolderAtomic, gcsRequestCountErrorTypeOUTOFRANGEGcsMethodRenameFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodStatObjectAtomic, gcsRequestCountErrorTypeOUTOFRANGEGcsMethodStatObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodUpdateObjectAtomic, gcsRequestCountErrorTypeOUTOFRANGEGcsMethodUpdateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodAbortUploadAtomic, gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodAbortUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodComposeObjectsAtomic, gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodComposeObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCopyObjectAtomic, gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCopyObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCreateAppendableObjectWriterAtomic, gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCreateAppendableObjectWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCreateFolderAtomic, gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCreateFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCreateObjectAtomic, gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCreateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCreateObjectChunkWriterAtomic, gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCreateObjectChunkWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodDeleteFolderAtomic, gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodDeleteFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodDeleteObjectAtomic, gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodDeleteObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodFinalizeUploadAtomic, gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodFinalizeUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodFlushPendingWritesAtomic, gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodFlushPendingWritesAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodGetFolderAtomic, gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodGetFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodListObjectsAtomic, gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodListObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodMoveObjectAtomic, gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodMoveObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodMultiRangeDownloaderAddAtomic, gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodMultiRangeDownloaderAddAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodNewMultiRangeDownloaderAtomic, gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodNewMultiRangeDownloaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodNewReaderAtomic, gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodNewReaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodRenameFolderAtomic, gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodRenameFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodStatObjectAtomic, gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodStatObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodUpdateObjectAtomic, gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodUpdateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodAbortUploadAtomic, gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodAbortUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodComposeObjectsAtomic, gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodComposeObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCopyObjectAtomic, gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCopyObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCreateAppendableObjectWriterAtomic, gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCreateAppendableObjectWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCreateFolderAtomic, gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCreateFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCreateObjectAtomic, gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCreateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCreateObjectChunkWriterAtomic, gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCreateObjectChunkWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodDeleteFolderAtomic, gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodDeleteFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodDeleteObjectAtomic, gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodDeleteObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodFinalizeUploadAtomic, gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodFinalizeUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodFlushPendingWritesAtomic, gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodFlushPendingWritesAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodGetFolderAtomic, gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodGetFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodListObjectsAtomic, gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodListObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodMoveObjectAtomic, gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodMoveObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodMultiRangeDownloaderAddAtomic, gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodMultiRangeDownloaderAddAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodNewMultiRangeDownloaderAtomic, gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodNewMultiRangeDownloaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodNewReaderAtomic, gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodNewReaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodRenameFolderAtomic, gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodRenameFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodStatObjectAtomic, gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodStatObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodUpdateObjectAtomic, gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodUpdateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTIMEOUTGcsMethodAbortUploadAtomic, gcsRequestCountErrorTypeTIMEOUTGcsMethodAbortUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTIMEOUTGcsMethodComposeObjectsAtomic, gcsRequestCountErrorTypeTIMEOUTGcsMethodComposeObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTIMEOUTGcsMethodCopyObjectAtomic, gcsRequestCountErrorTypeTIMEOUTGcsMethodCopyObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTIMEOUTGcsMethodCreateAppendableObjectWriterAtomic, gcsRequestCountErrorTypeTIMEOUTGcsMethodCreateAppendableObjectWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTIMEOUTGcsMethodCreateFolderAtomic, gcsRequestCountErrorTypeTIMEOUTGcsMethodCreateFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTIMEOUTGcsMethodCreateObjectAtomic, gcsRequestCountErrorTypeTIMEOUTGcsMethodCreateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTIMEOUTGcsMethodCreateObjectChunkWriterAtomic, gcsRequestCountErrorTypeTIMEOUTGcsMethodCreateObjectChunkWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTIMEOUTGcsMethodDeleteFolderAtomic, gcsRequestCountErrorTypeTIMEOUTGcsMethodDeleteFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTIMEOUTGcsMethodDeleteObjectAtomic, gcsRequestCountErrorTypeTIMEOUTGcsMethodDeleteObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTIMEOUTGcsMethodFinalizeUploadAtomic, gcsRequestCountErrorTypeTIMEOUTGcsMethodFinalizeUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTIMEOUTGcsMethodFlushPendingWritesAtomic, gcsRequestCountErrorTypeTIMEOUTGcsMethodFlushPendingWritesAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTIMEOUTGcsMethodGetFolderAtomic, gcsRequestCountErrorTypeTIMEOUTGcsMethodGetFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTIMEOUTGcsMethodListObjectsAtomic, gcsRequestCountErrorTypeTIMEOUTGcsMethodListObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTIMEOUTGcsMethodMoveObjectAtomic, gcsRequestCountErrorTypeTIMEOUTGcsMethodMoveObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTIMEOUTGcsMethodMultiRangeDownloaderAddAtomic, gcsRequestCountErrorTypeTIMEOUTGcsMethodMultiRangeDownloaderAddAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTIMEOUTGcsMethodNewMultiRangeDownloaderAtomic, gcsRequestCountErrorTypeTIMEOUTGcsMethodNewMultiRangeDownloaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTIMEOUTGcsMethodNewReaderAtomic, gcsRequestCountErrorTypeTIMEOUTGcsMethodNewReaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTIMEOUTGcsMethodRenameFolderAtomic, gcsRequestCountErrorTypeTIMEOUTGcsMethodRenameFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTIMEOUTGcsMethodStatObjectAtomic, gcsRequestCountErrorTypeTIMEOUTGcsMethodStatObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTIMEOUTGcsMethodUpdateObjectAtomic, gcsRequestCountErrorTypeTIMEOUTGcsMethodUpdateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTLSFAILUREGcsMethodAbortUploadAtomic, gcsRequestCountErrorTypeTLSFAILUREGcsMethodAbortUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTLSFAILUREGcsMethodComposeObjectsAtomic, gcsRequestCountErrorTypeTLSFAILUREGcsMethodComposeObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTLSFAILUREGcsMethodCopyObjectAtomic, gcsRequestCountErrorTypeTLSFAILUREGcsMethodCopyObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTLSFAILUREGcsMethodCreateAppendableObjectWriterAtomic, gcsRequestCountErrorTypeTLSFAILUREGcsMethodCreateAppendableObjectWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTLSFAILUREGcsMethodCreateFolderAtomic, gcsRequestCountErrorTypeTLSFAILUREGcsMethodCreateFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTLSFAILUREGcsMethodCreateObjectAtomic, gcsRequestCountErrorTypeTLSFAILUREGcsMethodCreateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTLSFAILUREGcsMethodCreateObjectChunkWriterAtomic, gcsRequestCountErrorTypeTLSFAILUREGcsMethodCreateObjectChunkWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTLSFAILUREGcsMethodDeleteFolderAtomic, gcsRequestCountErrorTypeTLSFAILUREGcsMethodDeleteFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTLSFAILUREGcsMethodDeleteObjectAtomic, gcsRequestCountErrorTypeTLSFAILUREGcsMethodDeleteObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTLSFAILUREGcsMethodFinalizeUploadAtomic, gcsRequestCountErrorTypeTLSFAILUREGcsMethodFinalizeUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTLSFAILUREGcsMethodFlushPendingWritesAtomic, gcsRequestCountErrorTypeTLSFAILUREGcsMethodFlushPendingWritesAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTLSFAILUREGcsMethodGetFolderAtomic, gcsRequestCountErrorTypeTLSFAILUREGcsMethodGetFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTLSFAILUREGcsMethodListObjectsAtomic, gcsRequestCountErrorTypeTLSFAILUREGcsMethodListObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTLSFAILUREGcsMethodMoveObjectAtomic, gcsRequestCountErrorTypeTLSFAILUREGcsMethodMoveObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTLSFAILUREGcsMethodMultiRangeDownloaderAddAtomic, gcsRequestCountErrorTypeTLSFAILUREGcsMethodMultiRangeDownloaderAddAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTLSFAILUREGcsMethodNewMultiRangeDownloaderAtomic, gcsRequestCountErrorTypeTLSFAILUREGcsMethodNewMultiRangeDownloaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTLSFAILUREGcsMethodNewReaderAtomic, gcsRequestCountErrorTypeTLSFAILUREGcsMethodNewReaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTLSFAILUREGcsMethodRenameFolderAtomic, gcsRequestCountErrorTypeTLSFAILUREGcsMethodRenameFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTLSFAILUREGcsMethodStatObjectAtomic, gcsRequestCountErrorTypeTLSFAILUREGcsMethodStatObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeTLSFAILUREGcsMethodUpdateObjectAtomic, gcsRequestCountErrorTypeTLSFAILUREGcsMethodUpdateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodAbortUploadAtomic, gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodAbortUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodComposeObjectsAtomic, gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodComposeObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCopyObjectAtomic, gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCopyObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCreateAppendableObjectWriterAtomic, gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCreateAppendableObjectWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCreateFolderAtomic, gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCreateFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCreateObjectAtomic, gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCreateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCreateObjectChunkWriterAtomic, gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCreateObjectChunkWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodDeleteFolderAtomic, gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodDeleteFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodDeleteObjectAtomic, gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodDeleteObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodFinalizeUploadAtomic, gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodFinalizeUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodFlushPendingWritesAtomic, gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodFlushPendingWritesAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodGetFolderAtomic, gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodGetFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodListObjectsAtomic, gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodListObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodMoveObjectAtomic, gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodMoveObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodMultiRangeDownloaderAddAtomic, gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodMultiRangeDownloaderAddAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodNewMultiRangeDownloaderAtomic, gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodNewMultiRangeDownloaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodNewReaderAtomic, gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodNewReaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodRenameFolderAtomic, gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodRenameFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodStatObjectAtomic, gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodStatObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodUpdateObjectAtomic, gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodUpdateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodAbortUploadAtomic, gcsRequestCountErrorTypeUNAVAILABLEGcsMethodAbortUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodComposeObjectsAtomic, gcsRequestCountErrorTypeUNAVAILABLEGcsMethodComposeObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCopyObjectAtomic, gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCopyObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCreateAppendableObjectWriterAtomic, gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCreateAppendableObjectWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCreateFolderAtomic, gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCreateFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCreateObjectAtomic, gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCreateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCreateObjectChunkWriterAtomic, gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCreateObjectChunkWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodDeleteFolderAtomic, gcsRequestCountErrorTypeUNAVAILABLEGcsMethodDeleteFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodDeleteObjectAtomic, gcsRequestCountErrorTypeUNAVAILABLEGcsMethodDeleteObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodFinalizeUploadAtomic, gcsRequestCountErrorTypeUNAVAILABLEGcsMethodFinalizeUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodFlushPendingWritesAtomic, gcsRequestCountErrorTypeUNAVAILABLEGcsMethodFlushPendingWritesAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodGetFolderAtomic, gcsRequestCountErrorTypeUNAVAILABLEGcsMethodGetFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodListObjectsAtomic, gcsRequestCountErrorTypeUNAVAILABLEGcsMethodListObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodMoveObjectAtomic, gcsRequestCountErrorTypeUNAVAILABLEGcsMethodMoveObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodMultiRangeDownloaderAddAtomic, gcsRequestCountErrorTypeUNAVAILABLEGcsMethodMultiRangeDownloaderAddAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodNewMultiRangeDownloaderAtomic, gcsRequestCountErrorTypeUNAVAILABLEGcsMethodNewMultiRangeDownloaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodNewReaderAtomic, gcsRequestCountErrorTypeUNAVAILABLEGcsMethodNewReaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodRenameFolderAtomic, gcsRequestCountErrorTypeUNAVAILABLEGcsMethodRenameFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodStatObjectAtomic, gcsRequestCountErrorTypeUNAVAILABLEGcsMethodStatObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodUpdateObjectAtomic, gcsRequestCountErrorTypeUNAVAILABLEGcsMethodUpdateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodAbortUploadAtomic, gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodAbortUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodComposeObjectsAtomic, gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodComposeObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCopyObjectAtomic, gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCopyObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCreateAppendableObjectWriterAtomic, gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCreateAppendableObjectWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCreateFolderAtomic, gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCreateFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCreateObjectAtomic, gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCreateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCreateObjectChunkWriterAtomic, gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCreateObjectChunkWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodDeleteFolderAtomic, gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodDeleteFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodDeleteObjectAtomic, gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodDeleteObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodFinalizeUploadAtomic, gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodFinalizeUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodFlushPendingWritesAtomic, gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodFlushPendingWritesAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodGetFolderAtomic, gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodGetFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodListObjectsAtomic, gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodListObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodMoveObjectAtomic, gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodMoveObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodMultiRangeDownloaderAddAtomic, gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodMultiRangeDownloaderAddAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodNewMultiRangeDownloaderAtomic, gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodNewMultiRangeDownloaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodNewReaderAtomic, gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodNewReaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodRenameFolderAtomic, gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodRenameFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodStatObjectAtomic, gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodStatObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodUpdateObjectAtomic, gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodUpdateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNKNOWNGcsMethodAbortUploadAtomic, gcsRequestCountErrorTypeUNKNOWNGcsMethodAbortUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNKNOWNGcsMethodComposeObjectsAtomic, gcsRequestCountErrorTypeUNKNOWNGcsMethodComposeObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNKNOWNGcsMethodCopyObjectAtomic, gcsRequestCountErrorTypeUNKNOWNGcsMethodCopyObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNKNOWNGcsMethodCreateAppendableObjectWriterAtomic, gcsRequestCountErrorTypeUNKNOWNGcsMethodCreateAppendableObjectWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNKNOWNGcsMethodCreateFolderAtomic, gcsRequestCountErrorTypeUNKNOWNGcsMethodCreateFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNKNOWNGcsMethodCreateObjectAtomic, gcsRequestCountErrorTypeUNKNOWNGcsMethodCreateObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNKNOWNGcsMethodCreateObjectChunkWriterAtomic, gcsRequestCountErrorTypeUNKNOWNGcsMethodCreateObjectChunkWriterAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNKNOWNGcsMethodDeleteFolderAtomic, gcsRequestCountErrorTypeUNKNOWNGcsMethodDeleteFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNKNOWNGcsMethodDeleteObjectAtomic, gcsRequestCountErrorTypeUNKNOWNGcsMethodDeleteObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNKNOWNGcsMethodFinalizeUploadAtomic, gcsRequestCountErrorTypeUNKNOWNGcsMethodFinalizeUploadAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNKNOWNGcsMethodFlushPendingWritesAtomic, gcsRequestCountErrorTypeUNKNOWNGcsMethodFlushPendingWritesAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNKNOWNGcsMethodGetFolderAtomic, gcsRequestCountErrorTypeUNKNOWNGcsMethodGetFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNKNOWNGcsMethodListObjectsAtomic, gcsRequestCountErrorTypeUNKNOWNGcsMethodListObjectsAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNKNOWNGcsMethodMoveObjectAtomic, gcsRequestCountErrorTypeUNKNOWNGcsMethodMoveObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNKNOWNGcsMethodMultiRangeDownloaderAddAtomic, gcsRequestCountErrorTypeUNKNOWNGcsMethodMultiRangeDownloaderAddAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNKNOWNGcsMethodNewMultiRangeDownloaderAtomic, gcsRequestCountErrorTypeUNKNOWNGcsMethodNewMultiRangeDownloaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNKNOWNGcsMethodNewReaderAtomic, gcsRequestCountErrorTypeUNKNOWNGcsMethodNewReaderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNKNOWNGcsMethodRenameFolderAtomic, gcsRequestCountErrorTypeUNKNOWNGcsMethodRenameFolderAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNKNOWNGcsMethodStatObjectAtomic, gcsRequestCountErrorTypeUNKNOWNGcsMethodStatObjectAttrSet)
+			conditionallyObserve(obsrv, &gcsRequestCountErrorTypeUNKNOWNGcsMethodUpdateObjectAtomic, gcsRequestCountErrorTypeUNKNOWNGcsMethodUpdateObjectAttrSet)
 			return nil
 		}))
 
@@ -4373,34 +7151,474 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 		gcsDownloadBytesCountReadTypeParallelAtomic:                                                           &gcsDownloadBytesCountReadTypeParallelAtomic,
 		gcsDownloadBytesCountReadTypeRandomAtomic:                                                             &gcsDownloadBytesCountReadTypeRandomAtomic,
 		gcsDownloadBytesCountReadTypeSequentialAtomic:                                                         &gcsDownloadBytesCountReadTypeSequentialAtomic,
-		gcsReadBytesCountAtomic:                                                            &gcsReadBytesCountAtomic,
-		gcsReadCountReadTypeParallelAtomic:                                                 &gcsReadCountReadTypeParallelAtomic,
-		gcsReadCountReadTypeRandomAtomic:                                                   &gcsReadCountReadTypeRandomAtomic,
-		gcsReadCountReadTypeSequentialAtomic:                                               &gcsReadCountReadTypeSequentialAtomic,
-		gcsReadCountReadTypeUnknownAtomic:                                                  &gcsReadCountReadTypeUnknownAtomic,
-		gcsReaderCountIoMethodClosedAtomic:                                                 &gcsReaderCountIoMethodClosedAtomic,
-		gcsReaderCountIoMethodOpenedAtomic:                                                 &gcsReaderCountIoMethodOpenedAtomic,
-		gcsRequestCountGcsMethodAbortUploadAtomic:                                          &gcsRequestCountGcsMethodAbortUploadAtomic,
-		gcsRequestCountGcsMethodComposeObjectsAtomic:                                       &gcsRequestCountGcsMethodComposeObjectsAtomic,
-		gcsRequestCountGcsMethodCopyObjectAtomic:                                           &gcsRequestCountGcsMethodCopyObjectAtomic,
-		gcsRequestCountGcsMethodCreateAppendableObjectWriterAtomic:                         &gcsRequestCountGcsMethodCreateAppendableObjectWriterAtomic,
-		gcsRequestCountGcsMethodCreateFolderAtomic:                                         &gcsRequestCountGcsMethodCreateFolderAtomic,
-		gcsRequestCountGcsMethodCreateObjectAtomic:                                         &gcsRequestCountGcsMethodCreateObjectAtomic,
-		gcsRequestCountGcsMethodCreateObjectChunkWriterAtomic:                              &gcsRequestCountGcsMethodCreateObjectChunkWriterAtomic,
-		gcsRequestCountGcsMethodDeleteFolderAtomic:                                         &gcsRequestCountGcsMethodDeleteFolderAtomic,
-		gcsRequestCountGcsMethodDeleteObjectAtomic:                                         &gcsRequestCountGcsMethodDeleteObjectAtomic,
-		gcsRequestCountGcsMethodFinalizeUploadAtomic:                                       &gcsRequestCountGcsMethodFinalizeUploadAtomic,
-		gcsRequestCountGcsMethodFlushPendingWritesAtomic:                                   &gcsRequestCountGcsMethodFlushPendingWritesAtomic,
-		gcsRequestCountGcsMethodGetFolderAtomic:                                            &gcsRequestCountGcsMethodGetFolderAtomic,
-		gcsRequestCountGcsMethodListObjectsAtomic:                                          &gcsRequestCountGcsMethodListObjectsAtomic,
-		gcsRequestCountGcsMethodMoveObjectAtomic:                                           &gcsRequestCountGcsMethodMoveObjectAtomic,
-		gcsRequestCountGcsMethodMultiRangeDownloaderAddAtomic:                              &gcsRequestCountGcsMethodMultiRangeDownloaderAddAtomic,
-		gcsRequestCountGcsMethodNewMultiRangeDownloaderAtomic:                              &gcsRequestCountGcsMethodNewMultiRangeDownloaderAtomic,
-		gcsRequestCountGcsMethodNewReaderAtomic:                                            &gcsRequestCountGcsMethodNewReaderAtomic,
-		gcsRequestCountGcsMethodRenameFolderAtomic:                                         &gcsRequestCountGcsMethodRenameFolderAtomic,
-		gcsRequestCountGcsMethodStatObjectAtomic:                                           &gcsRequestCountGcsMethodStatObjectAtomic,
-		gcsRequestCountGcsMethodUpdateObjectAtomic:                                         &gcsRequestCountGcsMethodUpdateObjectAtomic,
-		gcsRequestLatencies:                                                                gcsRequestLatencies,
+		gcsReadBytesCountAtomic:                                                                &gcsReadBytesCountAtomic,
+		gcsReadCountReadTypeParallelAtomic:                                                     &gcsReadCountReadTypeParallelAtomic,
+		gcsReadCountReadTypeRandomAtomic:                                                       &gcsReadCountReadTypeRandomAtomic,
+		gcsReadCountReadTypeSequentialAtomic:                                                   &gcsReadCountReadTypeSequentialAtomic,
+		gcsReadCountReadTypeUnknownAtomic:                                                      &gcsReadCountReadTypeUnknownAtomic,
+		gcsReaderCountIoMethodClosedAtomic:                                                     &gcsReaderCountIoMethodClosedAtomic,
+		gcsReaderCountIoMethodOpenedAtomic:                                                     &gcsReaderCountIoMethodOpenedAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodAbortUploadAtomic:                              &gcsRequestCountErrorTypeABORTEDGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodComposeObjectsAtomic:                           &gcsRequestCountErrorTypeABORTEDGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodCopyObjectAtomic:                               &gcsRequestCountErrorTypeABORTEDGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodCreateAppendableObjectWriterAtomic:             &gcsRequestCountErrorTypeABORTEDGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodCreateFolderAtomic:                             &gcsRequestCountErrorTypeABORTEDGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodCreateObjectAtomic:                             &gcsRequestCountErrorTypeABORTEDGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodCreateObjectChunkWriterAtomic:                  &gcsRequestCountErrorTypeABORTEDGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodDeleteFolderAtomic:                             &gcsRequestCountErrorTypeABORTEDGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodDeleteObjectAtomic:                             &gcsRequestCountErrorTypeABORTEDGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodFinalizeUploadAtomic:                           &gcsRequestCountErrorTypeABORTEDGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodFlushPendingWritesAtomic:                       &gcsRequestCountErrorTypeABORTEDGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodGetFolderAtomic:                                &gcsRequestCountErrorTypeABORTEDGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodListObjectsAtomic:                              &gcsRequestCountErrorTypeABORTEDGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodMoveObjectAtomic:                               &gcsRequestCountErrorTypeABORTEDGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodMultiRangeDownloaderAddAtomic:                  &gcsRequestCountErrorTypeABORTEDGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodNewMultiRangeDownloaderAtomic:                  &gcsRequestCountErrorTypeABORTEDGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodNewReaderAtomic:                                &gcsRequestCountErrorTypeABORTEDGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodRenameFolderAtomic:                             &gcsRequestCountErrorTypeABORTEDGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodStatObjectAtomic:                               &gcsRequestCountErrorTypeABORTEDGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeABORTEDGcsMethodUpdateObjectAtomic:                             &gcsRequestCountErrorTypeABORTEDGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodAbortUploadAtomic:                        &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodComposeObjectsAtomic:                     &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCopyObjectAtomic:                         &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCreateAppendableObjectWriterAtomic:       &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCreateFolderAtomic:                       &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCreateObjectAtomic:                       &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCreateObjectChunkWriterAtomic:            &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodDeleteFolderAtomic:                       &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodDeleteObjectAtomic:                       &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodFinalizeUploadAtomic:                     &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodFlushPendingWritesAtomic:                 &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodGetFolderAtomic:                          &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodListObjectsAtomic:                        &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodMoveObjectAtomic:                         &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodMultiRangeDownloaderAddAtomic:            &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodNewMultiRangeDownloaderAtomic:            &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodNewReaderAtomic:                          &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodRenameFolderAtomic:                       &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodStatObjectAtomic:                         &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeALREADYEXISTSGcsMethodUpdateObjectAtomic:                       &gcsRequestCountErrorTypeALREADYEXISTSGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodAbortUploadAtomic:                  &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodComposeObjectsAtomic:               &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCopyObjectAtomic:                   &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCreateAppendableObjectWriterAtomic: &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCreateFolderAtomic:                 &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCreateObjectAtomic:                 &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCreateObjectChunkWriterAtomic:      &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodDeleteFolderAtomic:                 &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodDeleteObjectAtomic:                 &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodFinalizeUploadAtomic:               &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodFlushPendingWritesAtomic:           &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodGetFolderAtomic:                    &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodListObjectsAtomic:                  &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodMoveObjectAtomic:                   &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodMultiRangeDownloaderAddAtomic:      &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodNewMultiRangeDownloaderAtomic:      &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodNewReaderAtomic:                    &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodRenameFolderAtomic:                 &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodStatObjectAtomic:                   &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodUpdateObjectAtomic:                 &gcsRequestCountErrorTypeAUTHENTICATIONERRORGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodAbortUploadAtomic:                            &gcsRequestCountErrorTypeCANCELLEDGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodComposeObjectsAtomic:                         &gcsRequestCountErrorTypeCANCELLEDGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodCopyObjectAtomic:                             &gcsRequestCountErrorTypeCANCELLEDGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodCreateAppendableObjectWriterAtomic:           &gcsRequestCountErrorTypeCANCELLEDGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodCreateFolderAtomic:                           &gcsRequestCountErrorTypeCANCELLEDGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodCreateObjectAtomic:                           &gcsRequestCountErrorTypeCANCELLEDGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodCreateObjectChunkWriterAtomic:                &gcsRequestCountErrorTypeCANCELLEDGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodDeleteFolderAtomic:                           &gcsRequestCountErrorTypeCANCELLEDGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodDeleteObjectAtomic:                           &gcsRequestCountErrorTypeCANCELLEDGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodFinalizeUploadAtomic:                         &gcsRequestCountErrorTypeCANCELLEDGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodFlushPendingWritesAtomic:                     &gcsRequestCountErrorTypeCANCELLEDGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodGetFolderAtomic:                              &gcsRequestCountErrorTypeCANCELLEDGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodListObjectsAtomic:                            &gcsRequestCountErrorTypeCANCELLEDGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodMoveObjectAtomic:                             &gcsRequestCountErrorTypeCANCELLEDGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodMultiRangeDownloaderAddAtomic:                &gcsRequestCountErrorTypeCANCELLEDGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodNewMultiRangeDownloaderAtomic:                &gcsRequestCountErrorTypeCANCELLEDGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodNewReaderAtomic:                              &gcsRequestCountErrorTypeCANCELLEDGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodRenameFolderAtomic:                           &gcsRequestCountErrorTypeCANCELLEDGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodStatObjectAtomic:                             &gcsRequestCountErrorTypeCANCELLEDGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeCANCELLEDGcsMethodUpdateObjectAtomic:                           &gcsRequestCountErrorTypeCANCELLEDGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodAbortUploadAtomic:                     &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodComposeObjectsAtomic:                  &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCopyObjectAtomic:                      &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCreateAppendableObjectWriterAtomic:    &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCreateFolderAtomic:                    &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCreateObjectAtomic:                    &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCreateObjectChunkWriterAtomic:         &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodDeleteFolderAtomic:                    &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodDeleteObjectAtomic:                    &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodFinalizeUploadAtomic:                  &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodFlushPendingWritesAtomic:              &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodGetFolderAtomic:                       &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodListObjectsAtomic:                     &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodMoveObjectAtomic:                      &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodMultiRangeDownloaderAddAtomic:         &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodNewMultiRangeDownloaderAtomic:         &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodNewReaderAtomic:                       &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodRenameFolderAtomic:                    &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodStatObjectAtomic:                      &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodUpdateObjectAtomic:                    &gcsRequestCountErrorTypeCHECKSUMMISMATCHGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodAbortUploadAtomic:                      &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodComposeObjectsAtomic:                   &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCopyObjectAtomic:                       &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCreateAppendableObjectWriterAtomic:     &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCreateFolderAtomic:                     &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCreateObjectAtomic:                     &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCreateObjectChunkWriterAtomic:          &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodDeleteFolderAtomic:                     &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodDeleteObjectAtomic:                     &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodFinalizeUploadAtomic:                   &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodFlushPendingWritesAtomic:               &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodGetFolderAtomic:                        &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodListObjectsAtomic:                      &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodMoveObjectAtomic:                       &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodMultiRangeDownloaderAddAtomic:          &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodNewMultiRangeDownloaderAtomic:          &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodNewReaderAtomic:                        &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodRenameFolderAtomic:                     &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodStatObjectAtomic:                       &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodUpdateObjectAtomic:                     &gcsRequestCountErrorTypeCONNECTIONERRORGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodAbortUploadAtomic:                             &gcsRequestCountErrorTypeDATALOSSGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodComposeObjectsAtomic:                          &gcsRequestCountErrorTypeDATALOSSGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodCopyObjectAtomic:                              &gcsRequestCountErrorTypeDATALOSSGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodCreateAppendableObjectWriterAtomic:            &gcsRequestCountErrorTypeDATALOSSGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodCreateFolderAtomic:                            &gcsRequestCountErrorTypeDATALOSSGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodCreateObjectAtomic:                            &gcsRequestCountErrorTypeDATALOSSGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodCreateObjectChunkWriterAtomic:                 &gcsRequestCountErrorTypeDATALOSSGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodDeleteFolderAtomic:                            &gcsRequestCountErrorTypeDATALOSSGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodDeleteObjectAtomic:                            &gcsRequestCountErrorTypeDATALOSSGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodFinalizeUploadAtomic:                          &gcsRequestCountErrorTypeDATALOSSGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodFlushPendingWritesAtomic:                      &gcsRequestCountErrorTypeDATALOSSGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodGetFolderAtomic:                               &gcsRequestCountErrorTypeDATALOSSGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodListObjectsAtomic:                             &gcsRequestCountErrorTypeDATALOSSGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodMoveObjectAtomic:                              &gcsRequestCountErrorTypeDATALOSSGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodMultiRangeDownloaderAddAtomic:                 &gcsRequestCountErrorTypeDATALOSSGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodNewMultiRangeDownloaderAtomic:                 &gcsRequestCountErrorTypeDATALOSSGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodNewReaderAtomic:                               &gcsRequestCountErrorTypeDATALOSSGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodRenameFolderAtomic:                            &gcsRequestCountErrorTypeDATALOSSGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodStatObjectAtomic:                              &gcsRequestCountErrorTypeDATALOSSGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeDATALOSSGcsMethodUpdateObjectAtomic:                            &gcsRequestCountErrorTypeDATALOSSGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodAbortUploadAtomic:                     &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodComposeObjectsAtomic:                  &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCopyObjectAtomic:                      &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCreateAppendableObjectWriterAtomic:    &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCreateFolderAtomic:                    &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCreateObjectAtomic:                    &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCreateObjectChunkWriterAtomic:         &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodDeleteFolderAtomic:                    &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodDeleteObjectAtomic:                    &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodFinalizeUploadAtomic:                  &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodFlushPendingWritesAtomic:              &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodGetFolderAtomic:                       &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodListObjectsAtomic:                     &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodMoveObjectAtomic:                      &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodMultiRangeDownloaderAddAtomic:         &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodNewMultiRangeDownloaderAtomic:         &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodNewReaderAtomic:                       &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodRenameFolderAtomic:                    &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodStatObjectAtomic:                      &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodUpdateObjectAtomic:                    &gcsRequestCountErrorTypeDEADLINEEXCEEDEDGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodAbortUploadAtomic:                           &gcsRequestCountErrorTypeDNSFAILUREGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodComposeObjectsAtomic:                        &gcsRequestCountErrorTypeDNSFAILUREGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodCopyObjectAtomic:                            &gcsRequestCountErrorTypeDNSFAILUREGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodCreateAppendableObjectWriterAtomic:          &gcsRequestCountErrorTypeDNSFAILUREGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodCreateFolderAtomic:                          &gcsRequestCountErrorTypeDNSFAILUREGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodCreateObjectAtomic:                          &gcsRequestCountErrorTypeDNSFAILUREGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodCreateObjectChunkWriterAtomic:               &gcsRequestCountErrorTypeDNSFAILUREGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodDeleteFolderAtomic:                          &gcsRequestCountErrorTypeDNSFAILUREGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodDeleteObjectAtomic:                          &gcsRequestCountErrorTypeDNSFAILUREGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodFinalizeUploadAtomic:                        &gcsRequestCountErrorTypeDNSFAILUREGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodFlushPendingWritesAtomic:                    &gcsRequestCountErrorTypeDNSFAILUREGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodGetFolderAtomic:                             &gcsRequestCountErrorTypeDNSFAILUREGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodListObjectsAtomic:                           &gcsRequestCountErrorTypeDNSFAILUREGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodMoveObjectAtomic:                            &gcsRequestCountErrorTypeDNSFAILUREGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodMultiRangeDownloaderAddAtomic:               &gcsRequestCountErrorTypeDNSFAILUREGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodNewMultiRangeDownloaderAtomic:               &gcsRequestCountErrorTypeDNSFAILUREGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodNewReaderAtomic:                             &gcsRequestCountErrorTypeDNSFAILUREGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodRenameFolderAtomic:                          &gcsRequestCountErrorTypeDNSFAILUREGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodStatObjectAtomic:                            &gcsRequestCountErrorTypeDNSFAILUREGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeDNSFAILUREGcsMethodUpdateObjectAtomic:                          &gcsRequestCountErrorTypeDNSFAILUREGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodAbortUploadAtomic:                   &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodComposeObjectsAtomic:                &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCopyObjectAtomic:                    &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCreateAppendableObjectWriterAtomic:  &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCreateFolderAtomic:                  &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCreateObjectAtomic:                  &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCreateObjectChunkWriterAtomic:       &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodDeleteFolderAtomic:                  &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodDeleteObjectAtomic:                  &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodFinalizeUploadAtomic:                &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodFlushPendingWritesAtomic:            &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodGetFolderAtomic:                     &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodListObjectsAtomic:                   &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodMoveObjectAtomic:                    &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodMultiRangeDownloaderAddAtomic:       &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodNewMultiRangeDownloaderAtomic:       &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodNewReaderAtomic:                     &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodRenameFolderAtomic:                  &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodStatObjectAtomic:                    &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodUpdateObjectAtomic:                  &gcsRequestCountErrorTypeFAILEDPRECONDITIONGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodAbortUploadAtomic:                             &gcsRequestCountErrorTypeINTERNALGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodComposeObjectsAtomic:                          &gcsRequestCountErrorTypeINTERNALGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodCopyObjectAtomic:                              &gcsRequestCountErrorTypeINTERNALGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodCreateAppendableObjectWriterAtomic:            &gcsRequestCountErrorTypeINTERNALGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodCreateFolderAtomic:                            &gcsRequestCountErrorTypeINTERNALGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodCreateObjectAtomic:                            &gcsRequestCountErrorTypeINTERNALGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodCreateObjectChunkWriterAtomic:                 &gcsRequestCountErrorTypeINTERNALGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodDeleteFolderAtomic:                            &gcsRequestCountErrorTypeINTERNALGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodDeleteObjectAtomic:                            &gcsRequestCountErrorTypeINTERNALGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodFinalizeUploadAtomic:                          &gcsRequestCountErrorTypeINTERNALGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodFlushPendingWritesAtomic:                      &gcsRequestCountErrorTypeINTERNALGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodGetFolderAtomic:                               &gcsRequestCountErrorTypeINTERNALGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodListObjectsAtomic:                             &gcsRequestCountErrorTypeINTERNALGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodMoveObjectAtomic:                              &gcsRequestCountErrorTypeINTERNALGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodMultiRangeDownloaderAddAtomic:                 &gcsRequestCountErrorTypeINTERNALGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodNewMultiRangeDownloaderAtomic:                 &gcsRequestCountErrorTypeINTERNALGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodNewReaderAtomic:                               &gcsRequestCountErrorTypeINTERNALGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodRenameFolderAtomic:                            &gcsRequestCountErrorTypeINTERNALGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodStatObjectAtomic:                              &gcsRequestCountErrorTypeINTERNALGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeINTERNALGcsMethodUpdateObjectAtomic:                            &gcsRequestCountErrorTypeINTERNALGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodAbortUploadAtomic:                      &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodComposeObjectsAtomic:                   &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCopyObjectAtomic:                       &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCreateAppendableObjectWriterAtomic:     &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCreateFolderAtomic:                     &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCreateObjectAtomic:                     &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCreateObjectChunkWriterAtomic:          &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodDeleteFolderAtomic:                     &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodDeleteObjectAtomic:                     &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodFinalizeUploadAtomic:                   &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodFlushPendingWritesAtomic:               &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodGetFolderAtomic:                        &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodListObjectsAtomic:                      &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodMoveObjectAtomic:                       &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodMultiRangeDownloaderAddAtomic:          &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodNewMultiRangeDownloaderAtomic:          &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodNewReaderAtomic:                        &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodRenameFolderAtomic:                     &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodStatObjectAtomic:                       &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodUpdateObjectAtomic:                     &gcsRequestCountErrorTypeINVALIDARGUMENTGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodAbortUploadAtomic:                             &gcsRequestCountErrorTypeNOTFOUNDGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodComposeObjectsAtomic:                          &gcsRequestCountErrorTypeNOTFOUNDGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodCopyObjectAtomic:                              &gcsRequestCountErrorTypeNOTFOUNDGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodCreateAppendableObjectWriterAtomic:            &gcsRequestCountErrorTypeNOTFOUNDGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodCreateFolderAtomic:                            &gcsRequestCountErrorTypeNOTFOUNDGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodCreateObjectAtomic:                            &gcsRequestCountErrorTypeNOTFOUNDGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodCreateObjectChunkWriterAtomic:                 &gcsRequestCountErrorTypeNOTFOUNDGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodDeleteFolderAtomic:                            &gcsRequestCountErrorTypeNOTFOUNDGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodDeleteObjectAtomic:                            &gcsRequestCountErrorTypeNOTFOUNDGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodFinalizeUploadAtomic:                          &gcsRequestCountErrorTypeNOTFOUNDGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodFlushPendingWritesAtomic:                      &gcsRequestCountErrorTypeNOTFOUNDGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodGetFolderAtomic:                               &gcsRequestCountErrorTypeNOTFOUNDGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodListObjectsAtomic:                             &gcsRequestCountErrorTypeNOTFOUNDGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodMoveObjectAtomic:                              &gcsRequestCountErrorTypeNOTFOUNDGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodMultiRangeDownloaderAddAtomic:                 &gcsRequestCountErrorTypeNOTFOUNDGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodNewMultiRangeDownloaderAtomic:                 &gcsRequestCountErrorTypeNOTFOUNDGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodNewReaderAtomic:                               &gcsRequestCountErrorTypeNOTFOUNDGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodRenameFolderAtomic:                            &gcsRequestCountErrorTypeNOTFOUNDGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodStatObjectAtomic:                              &gcsRequestCountErrorTypeNOTFOUNDGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeNOTFOUNDGcsMethodUpdateObjectAtomic:                            &gcsRequestCountErrorTypeNOTFOUNDGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodAbortUploadAtomic:                                   &gcsRequestCountErrorTypeOKGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodComposeObjectsAtomic:                                &gcsRequestCountErrorTypeOKGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodCopyObjectAtomic:                                    &gcsRequestCountErrorTypeOKGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodCreateAppendableObjectWriterAtomic:                  &gcsRequestCountErrorTypeOKGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodCreateFolderAtomic:                                  &gcsRequestCountErrorTypeOKGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodCreateObjectAtomic:                                  &gcsRequestCountErrorTypeOKGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodCreateObjectChunkWriterAtomic:                       &gcsRequestCountErrorTypeOKGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodDeleteFolderAtomic:                                  &gcsRequestCountErrorTypeOKGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodDeleteObjectAtomic:                                  &gcsRequestCountErrorTypeOKGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodFinalizeUploadAtomic:                                &gcsRequestCountErrorTypeOKGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodFlushPendingWritesAtomic:                            &gcsRequestCountErrorTypeOKGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodGetFolderAtomic:                                     &gcsRequestCountErrorTypeOKGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodListObjectsAtomic:                                   &gcsRequestCountErrorTypeOKGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodMoveObjectAtomic:                                    &gcsRequestCountErrorTypeOKGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodMultiRangeDownloaderAddAtomic:                       &gcsRequestCountErrorTypeOKGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodNewMultiRangeDownloaderAtomic:                       &gcsRequestCountErrorTypeOKGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodNewReaderAtomic:                                     &gcsRequestCountErrorTypeOKGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodRenameFolderAtomic:                                  &gcsRequestCountErrorTypeOKGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodStatObjectAtomic:                                    &gcsRequestCountErrorTypeOKGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeOKGcsMethodUpdateObjectAtomic:                                  &gcsRequestCountErrorTypeOKGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodAbortUploadAtomic:                           &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodComposeObjectsAtomic:                        &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCopyObjectAtomic:                            &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCreateAppendableObjectWriterAtomic:          &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCreateFolderAtomic:                          &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCreateObjectAtomic:                          &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCreateObjectChunkWriterAtomic:               &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodDeleteFolderAtomic:                          &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodDeleteObjectAtomic:                          &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodFinalizeUploadAtomic:                        &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodFlushPendingWritesAtomic:                    &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodGetFolderAtomic:                             &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodListObjectsAtomic:                           &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodMoveObjectAtomic:                            &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodMultiRangeDownloaderAddAtomic:               &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodNewMultiRangeDownloaderAtomic:               &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodNewReaderAtomic:                             &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodRenameFolderAtomic:                          &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodStatObjectAtomic:                            &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeOUTOFRANGEGcsMethodUpdateObjectAtomic:                          &gcsRequestCountErrorTypeOUTOFRANGEGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodAbortUploadAtomic:                     &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodComposeObjectsAtomic:                  &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCopyObjectAtomic:                      &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCreateAppendableObjectWriterAtomic:    &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCreateFolderAtomic:                    &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCreateObjectAtomic:                    &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCreateObjectChunkWriterAtomic:         &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodDeleteFolderAtomic:                    &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodDeleteObjectAtomic:                    &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodFinalizeUploadAtomic:                  &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodFlushPendingWritesAtomic:              &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodGetFolderAtomic:                       &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodListObjectsAtomic:                     &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodMoveObjectAtomic:                      &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodMultiRangeDownloaderAddAtomic:         &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodNewMultiRangeDownloaderAtomic:         &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodNewReaderAtomic:                       &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodRenameFolderAtomic:                    &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodStatObjectAtomic:                      &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodUpdateObjectAtomic:                    &gcsRequestCountErrorTypePERMISSIONDENIEDGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodAbortUploadAtomic:                    &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodComposeObjectsAtomic:                 &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCopyObjectAtomic:                     &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCreateAppendableObjectWriterAtomic:   &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCreateFolderAtomic:                   &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCreateObjectAtomic:                   &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCreateObjectChunkWriterAtomic:        &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodDeleteFolderAtomic:                   &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodDeleteObjectAtomic:                   &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodFinalizeUploadAtomic:                 &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodFlushPendingWritesAtomic:             &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodGetFolderAtomic:                      &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodListObjectsAtomic:                    &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodMoveObjectAtomic:                     &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodMultiRangeDownloaderAddAtomic:        &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodNewMultiRangeDownloaderAtomic:        &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodNewReaderAtomic:                      &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodRenameFolderAtomic:                   &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodStatObjectAtomic:                     &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodUpdateObjectAtomic:                   &gcsRequestCountErrorTypeRESOURCEEXHAUSTEDGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodAbortUploadAtomic:                              &gcsRequestCountErrorTypeTIMEOUTGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodComposeObjectsAtomic:                           &gcsRequestCountErrorTypeTIMEOUTGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodCopyObjectAtomic:                               &gcsRequestCountErrorTypeTIMEOUTGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodCreateAppendableObjectWriterAtomic:             &gcsRequestCountErrorTypeTIMEOUTGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodCreateFolderAtomic:                             &gcsRequestCountErrorTypeTIMEOUTGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodCreateObjectAtomic:                             &gcsRequestCountErrorTypeTIMEOUTGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodCreateObjectChunkWriterAtomic:                  &gcsRequestCountErrorTypeTIMEOUTGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodDeleteFolderAtomic:                             &gcsRequestCountErrorTypeTIMEOUTGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodDeleteObjectAtomic:                             &gcsRequestCountErrorTypeTIMEOUTGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodFinalizeUploadAtomic:                           &gcsRequestCountErrorTypeTIMEOUTGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodFlushPendingWritesAtomic:                       &gcsRequestCountErrorTypeTIMEOUTGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodGetFolderAtomic:                                &gcsRequestCountErrorTypeTIMEOUTGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodListObjectsAtomic:                              &gcsRequestCountErrorTypeTIMEOUTGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodMoveObjectAtomic:                               &gcsRequestCountErrorTypeTIMEOUTGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodMultiRangeDownloaderAddAtomic:                  &gcsRequestCountErrorTypeTIMEOUTGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodNewMultiRangeDownloaderAtomic:                  &gcsRequestCountErrorTypeTIMEOUTGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodNewReaderAtomic:                                &gcsRequestCountErrorTypeTIMEOUTGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodRenameFolderAtomic:                             &gcsRequestCountErrorTypeTIMEOUTGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodStatObjectAtomic:                               &gcsRequestCountErrorTypeTIMEOUTGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeTIMEOUTGcsMethodUpdateObjectAtomic:                             &gcsRequestCountErrorTypeTIMEOUTGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodAbortUploadAtomic:                           &gcsRequestCountErrorTypeTLSFAILUREGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodComposeObjectsAtomic:                        &gcsRequestCountErrorTypeTLSFAILUREGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodCopyObjectAtomic:                            &gcsRequestCountErrorTypeTLSFAILUREGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodCreateAppendableObjectWriterAtomic:          &gcsRequestCountErrorTypeTLSFAILUREGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodCreateFolderAtomic:                          &gcsRequestCountErrorTypeTLSFAILUREGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodCreateObjectAtomic:                          &gcsRequestCountErrorTypeTLSFAILUREGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodCreateObjectChunkWriterAtomic:               &gcsRequestCountErrorTypeTLSFAILUREGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodDeleteFolderAtomic:                          &gcsRequestCountErrorTypeTLSFAILUREGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodDeleteObjectAtomic:                          &gcsRequestCountErrorTypeTLSFAILUREGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodFinalizeUploadAtomic:                        &gcsRequestCountErrorTypeTLSFAILUREGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodFlushPendingWritesAtomic:                    &gcsRequestCountErrorTypeTLSFAILUREGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodGetFolderAtomic:                             &gcsRequestCountErrorTypeTLSFAILUREGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodListObjectsAtomic:                           &gcsRequestCountErrorTypeTLSFAILUREGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodMoveObjectAtomic:                            &gcsRequestCountErrorTypeTLSFAILUREGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodMultiRangeDownloaderAddAtomic:               &gcsRequestCountErrorTypeTLSFAILUREGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodNewMultiRangeDownloaderAtomic:               &gcsRequestCountErrorTypeTLSFAILUREGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodNewReaderAtomic:                             &gcsRequestCountErrorTypeTLSFAILUREGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodRenameFolderAtomic:                          &gcsRequestCountErrorTypeTLSFAILUREGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodStatObjectAtomic:                            &gcsRequestCountErrorTypeTLSFAILUREGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeTLSFAILUREGcsMethodUpdateObjectAtomic:                          &gcsRequestCountErrorTypeTLSFAILUREGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodAbortUploadAtomic:                      &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodComposeObjectsAtomic:                   &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCopyObjectAtomic:                       &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCreateAppendableObjectWriterAtomic:     &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCreateFolderAtomic:                     &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCreateObjectAtomic:                     &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCreateObjectChunkWriterAtomic:          &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodDeleteFolderAtomic:                     &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodDeleteObjectAtomic:                     &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodFinalizeUploadAtomic:                   &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodFlushPendingWritesAtomic:               &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodGetFolderAtomic:                        &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodListObjectsAtomic:                      &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodMoveObjectAtomic:                       &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodMultiRangeDownloaderAddAtomic:          &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodNewMultiRangeDownloaderAtomic:          &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodNewReaderAtomic:                        &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodRenameFolderAtomic:                     &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodStatObjectAtomic:                       &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodUpdateObjectAtomic:                     &gcsRequestCountErrorTypeUNAUTHENTICATEDGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodAbortUploadAtomic:                          &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodComposeObjectsAtomic:                       &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCopyObjectAtomic:                           &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCreateAppendableObjectWriterAtomic:         &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCreateFolderAtomic:                         &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCreateObjectAtomic:                         &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCreateObjectChunkWriterAtomic:              &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodDeleteFolderAtomic:                         &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodDeleteObjectAtomic:                         &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodFinalizeUploadAtomic:                       &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodFlushPendingWritesAtomic:                   &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodGetFolderAtomic:                            &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodListObjectsAtomic:                          &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodMoveObjectAtomic:                           &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodMultiRangeDownloaderAddAtomic:              &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodNewMultiRangeDownloaderAtomic:              &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodNewReaderAtomic:                            &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodRenameFolderAtomic:                         &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodStatObjectAtomic:                           &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeUNAVAILABLEGcsMethodUpdateObjectAtomic:                         &gcsRequestCountErrorTypeUNAVAILABLEGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodAbortUploadAtomic:                        &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodComposeObjectsAtomic:                     &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCopyObjectAtomic:                         &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCreateAppendableObjectWriterAtomic:       &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCreateFolderAtomic:                       &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCreateObjectAtomic:                       &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCreateObjectChunkWriterAtomic:            &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodDeleteFolderAtomic:                       &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodDeleteObjectAtomic:                       &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodFinalizeUploadAtomic:                     &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodFlushPendingWritesAtomic:                 &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodGetFolderAtomic:                          &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodListObjectsAtomic:                        &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodMoveObjectAtomic:                         &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodMultiRangeDownloaderAddAtomic:            &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodNewMultiRangeDownloaderAtomic:            &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodNewReaderAtomic:                          &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodRenameFolderAtomic:                       &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodStatObjectAtomic:                         &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodUpdateObjectAtomic:                       &gcsRequestCountErrorTypeUNIMPLEMENTEDGcsMethodUpdateObjectAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodAbortUploadAtomic:                              &gcsRequestCountErrorTypeUNKNOWNGcsMethodAbortUploadAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodComposeObjectsAtomic:                           &gcsRequestCountErrorTypeUNKNOWNGcsMethodComposeObjectsAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodCopyObjectAtomic:                               &gcsRequestCountErrorTypeUNKNOWNGcsMethodCopyObjectAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodCreateAppendableObjectWriterAtomic:             &gcsRequestCountErrorTypeUNKNOWNGcsMethodCreateAppendableObjectWriterAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodCreateFolderAtomic:                             &gcsRequestCountErrorTypeUNKNOWNGcsMethodCreateFolderAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodCreateObjectAtomic:                             &gcsRequestCountErrorTypeUNKNOWNGcsMethodCreateObjectAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodCreateObjectChunkWriterAtomic:                  &gcsRequestCountErrorTypeUNKNOWNGcsMethodCreateObjectChunkWriterAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodDeleteFolderAtomic:                             &gcsRequestCountErrorTypeUNKNOWNGcsMethodDeleteFolderAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodDeleteObjectAtomic:                             &gcsRequestCountErrorTypeUNKNOWNGcsMethodDeleteObjectAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodFinalizeUploadAtomic:                           &gcsRequestCountErrorTypeUNKNOWNGcsMethodFinalizeUploadAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodFlushPendingWritesAtomic:                       &gcsRequestCountErrorTypeUNKNOWNGcsMethodFlushPendingWritesAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodGetFolderAtomic:                                &gcsRequestCountErrorTypeUNKNOWNGcsMethodGetFolderAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodListObjectsAtomic:                              &gcsRequestCountErrorTypeUNKNOWNGcsMethodListObjectsAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodMoveObjectAtomic:                               &gcsRequestCountErrorTypeUNKNOWNGcsMethodMoveObjectAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodMultiRangeDownloaderAddAtomic:                  &gcsRequestCountErrorTypeUNKNOWNGcsMethodMultiRangeDownloaderAddAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodNewMultiRangeDownloaderAtomic:                  &gcsRequestCountErrorTypeUNKNOWNGcsMethodNewMultiRangeDownloaderAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodNewReaderAtomic:                                &gcsRequestCountErrorTypeUNKNOWNGcsMethodNewReaderAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodRenameFolderAtomic:                             &gcsRequestCountErrorTypeUNKNOWNGcsMethodRenameFolderAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodStatObjectAtomic:                               &gcsRequestCountErrorTypeUNKNOWNGcsMethodStatObjectAtomic,
+		gcsRequestCountErrorTypeUNKNOWNGcsMethodUpdateObjectAtomic:                             &gcsRequestCountErrorTypeUNKNOWNGcsMethodUpdateObjectAtomic,
+		gcsRequestLatencies: gcsRequestLatencies,
 		gcsRetryCountRetryErrorCategoryOTHERERRORSAtomic:                                   &gcsRetryCountRetryErrorCategoryOTHERERRORSAtomic,
 		gcsRetryCountRetryErrorCategorySTALLEDREADREQUESTAtomic:                            &gcsRetryCountRetryErrorCategorySTALLEDREADREQUESTAtomic,
 		metadataCacheReadCountCacheHitTrueEntryStatusLookupDetailFoundAtomic:               &metadataCacheReadCountCacheHitTrueEntryStatusLookupDetailFoundAtomic,
