@@ -388,7 +388,12 @@ func forwardedEnvVars() []string {
 
 	// Pass the parent process working directory to child process via
 	// environment variable. This variable will be used to resolve relative paths.
-	if parentProcessExecutionDir, err := os.Getwd(); err == nil {
+	// Preserve an already-set non-empty value so the child resolves relative
+	// paths against the same base directory as the parent.
+	if parentProcessExecutionDir, ok := os.LookupEnv(util.GCSFUSE_PARENT_PROCESS_DIR); ok && parentProcessExecutionDir != "" {
+		env = append(env, fmt.Sprintf("%s=%s", util.GCSFUSE_PARENT_PROCESS_DIR,
+			parentProcessExecutionDir))
+	} else if parentProcessExecutionDir, err := os.Getwd(); err == nil {
 		env = append(env, fmt.Sprintf("%s=%s", util.GCSFUSE_PARENT_PROCESS_DIR,
 			parentProcessExecutionDir))
 	}

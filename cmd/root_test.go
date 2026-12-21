@@ -19,6 +19,7 @@ import (
 	"math"
 	"os"
 	"path"
+	"path/filepath"
 	"runtime"
 	"testing"
 	"time"
@@ -3080,6 +3081,23 @@ func TestArgParsing_CliFlagsOverridesFlagOptimizations(t *testing.T) {
 	}
 }
 
+func executeRootCmdForTest(t *testing.T, argv []string) (*mountInfo, string, string) {
+	t.Helper()
+	var info *mountInfo
+	var bucket, mountPoint string
+	cmd, err := newRootCmd(func(mi *mountInfo, b, mp string) error {
+		info = mi
+		bucket = b
+		mountPoint = mp
+		return nil
+	})
+	require.NoError(t, err)
+	cmd.SetArgs(convertToPosixArgs(argv, cmd))
+	require.NoError(t, cmd.Execute())
+	require.NotNil(t, info)
+	return info, bucket, mountPoint
+}
+
 func TestDaemonArgs(t *testing.T) {
 	testCases := []struct {
 		name        string
@@ -3110,6 +3128,12 @@ func TestDaemonArgs(t *testing.T) {
 			expected:    []string{"--foreground=false", "--foreground", "--", "my-bucket", "./mnt"},
 		},
 		{
+			name:        "dash_dash_between_bucket_and_mount_point",
+			origArgs:    []string{"--foreground=false", "my-bucket", "--", "./mnt"},
+			dashTailLen: 2,
+			expected:    []string{"--foreground=false", "my-bucket", "--foreground", "--", "./mnt"},
+		},
+		{
 			name:     "flag_value_is_dash_dash_without_terminator",
 			origArgs: []string{"--app-name", "--", "my-bucket", "./mnt"},
 			expected: []string{"--app-name", "--", "my-bucket", "./mnt", "--foreground"},
@@ -3131,191 +3155,155 @@ func TestDaemonArgs(t *testing.T) {
 			dashTailLen: 1,
 			expected:    []string{"--foreground=false", "my-bucket", "./mnt", "--foreground", "--"},
 		},
+		{
+			name:        "dynamic_mount_with_dash_dash",
+			origArgs:    []string{"--foreground=false", "--", "./mnt"},
+			dashTailLen: 2,
+			expected:    []string{"--foreground=false", "--foreground", "--", "./mnt"},
+		},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			// Act
 			got := daemonArgs(tc.origArgs, tc.dashTailLen)
 
-			// Assert
 			assert.Equal(t, tc.expected, got)
 		})
 	}
 }
 
-func TestDaemonForegroundFlagBehavior(t *testing.T) {
+func TestDaemonChild_ForegroundFlagOverrides(t *testing.T) {
 	yamlForegroundFalse := createTempConfigFile(t, "foreground: false\n")
 
 	testCases := []struct {
 		name             string
 		parentArgs       []string
 		expectedParentFg bool
-		expectedChildFg  bool
-		expectedBucket   string
-		expectedAppName  string
-		expectedFuseOpts []string
 	}{
 		{
-			name:             "no_explicit_foreground_flag",
-			parentArgs:       []string{"gcsfuse", "--app-name=testapp", "my-bucket", "mnt"},
-			expectedParentFg: false,
-			expectedChildFg:  true,
-			expectedBucket:   "my-bucket",
-			expectedAppName:  "testapp",
+			name:       "no_explicit_foreground_flag",
+			parentArgs: []string{"gcsfuse", "my-bucket", "mnt"},
 		},
 		{
-			name:             "explicit_double_hyphen_foreground_false",
-			parentArgs:       []string{"gcsfuse", "--foreground=false", "--app-name=testapp", "my-bucket", "mnt"},
-			expectedParentFg: false,
-			expectedChildFg:  true,
-			expectedBucket:   "my-bucket",
-			expectedAppName:  "testapp",
+			name:       "double_hyphen_foreground_false",
+			parentArgs: []string{"gcsfuse", "--foreground=false", "my-bucket", "mnt"},
 		},
 		{
-			name:             "explicit_single_hyphen_foreground_false",
-			parentArgs:       []string{"gcsfuse", "-foreground=false", "my-bucket", "mnt"},
-			expectedParentFg: false,
-			expectedChildFg:  true,
-			expectedBucket:   "my-bucket",
+			name:       "single_hyphen_foreground_false",
+			parentArgs: []string{"gcsfuse", "-foreground=false", "my-bucket", "mnt"},
 		},
 		{
 			name:             "explicit_foreground_true",
 			parentArgs:       []string{"gcsfuse", "--foreground=true", "my-bucket", "mnt"},
 			expectedParentFg: true,
-			expectedChildFg:  true,
-			expectedBucket:   "my-bucket",
 		},
 		{
-			name:             "repeated_foreground_flags_ending_in_false",
-			parentArgs:       []string{"gcsfuse", "--foreground=true", "--foreground=false", "my-bucket", "mnt"},
-			expectedParentFg: false,
-			expectedChildFg:  true,
-			expectedBucket:   "my-bucket",
+			name:       "repeated_foreground_flags_ending_in_false",
+			parentArgs: []string{"gcsfuse", "--foreground=true", "--foreground=false", "my-bucket", "mnt"},
 		},
 		{
-			name:             "repeated_bare_foreground_then_false",
-			parentArgs:       []string{"gcsfuse", "--foreground", "--foreground=false", "my-bucket", "mnt"},
-			expectedParentFg: false,
-			expectedChildFg:  true,
-			expectedBucket:   "my-bucket",
+			name:       "repeated_bare_foreground_then_false",
+			parentArgs: []string{"gcsfuse", "--foreground", "--foreground=false", "my-bucket", "mnt"},
 		},
 		{
-			name:             "yaml_foreground_false_without_cli_flag",
-			parentArgs:       []string{"gcsfuse", "--config-file=" + yamlForegroundFalse, "my-bucket", "mnt"},
-			expectedParentFg: false,
-			expectedChildFg:  true,
-			expectedBucket:   "my-bucket",
+			name:       "trailing_foreground_false_after_mount_point",
+			parentArgs: []string{"gcsfuse", "my-bucket", "mnt", "--foreground=false"},
 		},
 		{
-			name:             "yaml_foreground_false_with_cli_foreground_false",
-			parentArgs:       []string{"gcsfuse", "--config-file=" + yamlForegroundFalse, "--foreground=false", "my-bucket", "mnt"},
-			expectedParentFg: false,
-			expectedChildFg:  true,
-			expectedBucket:   "my-bucket",
+			name:       "yaml_foreground_false_without_cli_flag",
+			parentArgs: []string{"gcsfuse", "--config-file=" + yamlForegroundFalse, "my-bucket", "mnt"},
 		},
 		{
-			name:             "dash_dash_terminator_without_foreground_flag",
-			parentArgs:       []string{"gcsfuse", "--", "my-bucket", "mnt"},
-			expectedParentFg: false,
-			expectedChildFg:  true,
-			expectedBucket:   "my-bucket",
-		},
-		{
-			name:             "foreground_false_with_dash_dash_terminator",
-			parentArgs:       []string{"gcsfuse", "--foreground=false", "-o", "ro,allow_other", "--", "my-bucket", "mnt"},
-			expectedParentFg: false,
-			expectedChildFg:  true,
-			expectedBucket:   "my-bucket",
-			expectedFuseOpts: []string{"ro", "allow_other"},
-		},
-		{
-			name:             "trailing_foreground_false_after_mount_point",
-			parentArgs:       []string{"gcsfuse", "my-bucket", "mnt", "--app-name=testapp", "--foreground=false"},
-			expectedParentFg: false,
-			expectedChildFg:  true,
-			expectedBucket:   "my-bucket",
-			expectedAppName:  "testapp",
-		},
-		{
-			name:             "flag_value_is_dash_dash_without_terminator",
-			parentArgs:       []string{"gcsfuse", "--app-name", "--", "my-bucket", "mnt"},
-			expectedParentFg: false,
-			expectedChildFg:  true,
-			expectedBucket:   "my-bucket",
-			expectedAppName:  "--",
-		},
-		{
-			name:             "flag_value_is_dash_dash_followed_by_foreground_false",
-			parentArgs:       []string{"gcsfuse", "--app-name", "--", "--foreground=false", "my-bucket", "mnt"},
-			expectedParentFg: false,
-			expectedChildFg:  true,
-			expectedBucket:   "my-bucket",
-			expectedAppName:  "--",
-		},
-		{
-			name:             "flag_value_is_dash_dash_with_real_terminator",
-			parentArgs:       []string{"gcsfuse", "--app-name", "--", "--foreground=false", "--", "my-bucket", "mnt"},
-			expectedParentFg: false,
-			expectedChildFg:  true,
-			expectedBucket:   "my-bucket",
-			expectedAppName:  "--",
-		},
-		{
-			name:             "trailing_dash_dash_with_no_args_after",
-			parentArgs:       []string{"gcsfuse", "--foreground=false", "my-bucket", "mnt", "--"},
-			expectedParentFg: false,
-			expectedChildFg:  true,
-			expectedBucket:   "my-bucket",
+			name:       "yaml_foreground_false_with_cli_foreground_false",
+			parentArgs: []string{"gcsfuse", "--config-file=" + yamlForegroundFalse, "--foreground=false", "my-bucket", "mnt"},
 		},
 	}
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			// Arrange: parse parent command
-			var parentInfo *mountInfo
-			var parentBucket, parentMountPoint string
-			parentCmd, err := newRootCmd(func(mi *mountInfo, bucket, mountPoint string) error {
-				parentInfo = mi
-				parentBucket = bucket
-				parentMountPoint = mountPoint
-				return nil
-			})
-			require.NoError(t, err)
-			parentCmd.SetArgs(convertToPosixArgs(tc.parentArgs, parentCmd))
-
-			// Act: execute parent command and build daemon child args
-			err = parentCmd.Execute()
-			require.NoError(t, err)
-			require.NotNil(t, parentInfo)
+			parentInfo, parentBucket, parentMountPoint := executeRootCmdForTest(t, tc.parentArgs)
 			assert.Equal(t, tc.expectedParentFg, parentInfo.config.Foreground)
+
+			childArgv := append([]string{"gcsfuse"}, daemonArgs(tc.parentArgs[1:], parentInfo.dashTailLen)...)
+			childInfo, childBucket, childMountPoint := executeRootCmdForTest(t, childArgv)
+
+			assert.True(t, childInfo.config.Foreground)
+			assert.Equal(t, parentBucket, childBucket)
+			assert.Equal(t, parentMountPoint, childMountPoint)
+		})
+	}
+}
+
+func TestDaemonChild_DashTerminatorAndFlags(t *testing.T) {
+	testCases := []struct {
+		name             string
+		parentArgs       []string
+		expectedBucket   string
+		expectedAppName  string
+		expectedFuseOpts []string
+	}{
+		{
+			name:           "dash_dash_terminator_without_foreground_flag",
+			parentArgs:     []string{"gcsfuse", "--", "my-bucket", "mnt"},
+			expectedBucket: "my-bucket",
+		},
+		{
+			name:             "foreground_false_with_dash_dash_and_fuse_opts",
+			parentArgs:       []string{"gcsfuse", "--foreground=false", "-o", "ro,allow_other", "--", "my-bucket", "mnt"},
+			expectedBucket:   "my-bucket",
+			expectedFuseOpts: []string{"ro", "allow_other"},
+		},
+		{
+			name:           "dash_dash_between_bucket_and_mount_point",
+			parentArgs:     []string{"gcsfuse", "--foreground=false", "my-bucket", "--", "mnt"},
+			expectedBucket: "my-bucket",
+		},
+		{
+			name:           "trailing_dash_dash_with_no_args_after",
+			parentArgs:     []string{"gcsfuse", "--foreground=false", "my-bucket", "mnt", "--"},
+			expectedBucket: "my-bucket",
+		},
+		{
+			name:            "trailing_flags_after_mount_point",
+			parentArgs:      []string{"gcsfuse", "my-bucket", "mnt", "--app-name=testapp", "--foreground=false"},
+			expectedBucket:  "my-bucket",
+			expectedAppName: "testapp",
+		},
+		{
+			name:            "flag_value_is_dash_dash_without_terminator",
+			parentArgs:      []string{"gcsfuse", "--app-name", "--", "my-bucket", "mnt"},
+			expectedBucket:  "my-bucket",
+			expectedAppName: "--",
+		},
+		{
+			name:            "flag_value_is_dash_dash_followed_by_foreground_false",
+			parentArgs:      []string{"gcsfuse", "--app-name", "--", "--foreground=false", "my-bucket", "mnt"},
+			expectedBucket:  "my-bucket",
+			expectedAppName: "--",
+		},
+		{
+			name:            "flag_value_is_dash_dash_with_real_terminator",
+			parentArgs:      []string{"gcsfuse", "--app-name", "--", "--foreground=false", "--", "my-bucket", "mnt"},
+			expectedBucket:  "my-bucket",
+			expectedAppName: "--",
+		},
+		{
+			name:           "dynamic_mount_with_dash_dash",
+			parentArgs:     []string{"gcsfuse", "--foreground=false", "--", "mnt"},
+			expectedBucket: "",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			parentInfo, parentBucket, parentMountPoint := executeRootCmdForTest(t, tc.parentArgs)
+			assert.False(t, parentInfo.config.Foreground)
 			assert.Equal(t, tc.expectedBucket, parentBucket)
 
-			childArgs := daemonArgs(tc.parentArgs[1:], parentInfo.dashTailLen)
+			childArgv := append([]string{"gcsfuse"}, daemonArgs(tc.parentArgs[1:], parentInfo.dashTailLen)...)
+			childInfo, childBucket, childMountPoint := executeRootCmdForTest(t, childArgv)
 
-			// Simulate daemon child environment (GCSFUSE_PARENT_PROCESS_DIR set).
-			parentDir, err := os.Getwd()
-			require.NoError(t, err)
-			t.Setenv(util.GCSFUSE_PARENT_PROCESS_DIR, parentDir)
-
-			// Act: simulate daemon child parsing the generated args
-			var childInfo *mountInfo
-			var childBucket, childMountPoint string
-			childCmd, err := newRootCmd(func(mi *mountInfo, bucket, mountPoint string) error {
-				childInfo = mi
-				childBucket = bucket
-				childMountPoint = mountPoint
-				return nil
-			})
-			require.NoError(t, err)
-			childArgv := append([]string{"gcsfuse"}, childArgs...)
-			childCmd.SetArgs(convertToPosixArgs(childArgv, childCmd))
-			err = childCmd.Execute()
-
-			// Assert: child always resolves Foreground == true and preserves all other flags & args
-			require.NoError(t, err)
-			require.NotNil(t, childInfo)
-			assert.Equal(t, tc.expectedChildFg, childInfo.config.Foreground)
+			assert.True(t, childInfo.config.Foreground)
 			assert.Equal(t, tc.expectedBucket, childBucket)
 			assert.Equal(t, parentMountPoint, childMountPoint)
 			if tc.expectedAppName != "" {
@@ -3328,8 +3316,69 @@ func TestDaemonForegroundFlagBehavior(t *testing.T) {
 	}
 }
 
+func TestDaemonChild_RelativeMountPointResolution(t *testing.T) {
+	testCases := []struct {
+		name           string
+		parentDirName  string
+		mountPointArg  string
+		expectedSuffix string
+	}{
+		{
+			name:           "simple_relative_mount_point",
+			parentDirName:  "demo",
+			mountPointArg:  "mnt",
+			expectedSuffix: "demo/mnt",
+		},
+		{
+			name:           "parent_dir_with_trailing_space",
+			parentDirName:  "demo ",
+			mountPointArg:  "mnt",
+			expectedSuffix: "demo /mnt",
+		},
+		{
+			name:           "parent_dir_with_trailing_space_and_dot_slash",
+			parentDirName:  "demo ",
+			mountPointArg:  "./mnt",
+			expectedSuffix: "demo /mnt",
+		},
+		{
+			name:           "parent_dir_with_trailing_space_and_current_dir",
+			parentDirName:  "demo ",
+			mountPointArg:  ".",
+			expectedSuffix: "demo ",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			baseDir := t.TempDir()
+			parentDir := filepath.Join(baseDir, tc.parentDirName)
+			require.NoError(t, os.MkdirAll(filepath.Join(parentDir, "mnt"), 0755))
+
+			origWd, err := os.Getwd()
+			require.NoError(t, err)
+			require.NoError(t, os.Chdir(parentDir))
+			t.Cleanup(func() { _ = os.Chdir(origWd) })
+
+			parentArgs := []string{"gcsfuse", "--foreground=false", "my-bucket", tc.mountPointArg}
+			parentInfo, _, parentMountPoint := executeRootCmdForTest(t, parentArgs)
+			assert.Equal(t, filepath.Join(baseDir, tc.expectedSuffix), parentMountPoint)
+
+			// Simulate daemonize.Run changing working directory to "/" while
+			// forwarding GCSFUSE_PARENT_PROCESS_DIR from the parent.
+			t.Setenv(util.GCSFUSE_PARENT_PROCESS_DIR, parentDir)
+			require.NoError(t, os.Chdir("/"))
+
+			childArgv := append([]string{"gcsfuse"}, daemonArgs(parentArgs[1:], parentInfo.dashTailLen)...)
+			childInfo, _, childMountPoint := executeRootCmdForTest(t, childArgv)
+
+			assert.True(t, childInfo.config.Foreground)
+			assert.Equal(t, parentMountPoint, childMountPoint)
+		})
+	}
+}
+
 func TestMount_RefusesRecursiveDaemonize(t *testing.T) {
-	// Arrange
 	t.Setenv(logger.GCSFuseInBackgroundMode, "true")
 	t.Setenv(logger.MountUUIDEnvKey, "test-mount-uuid")
 	mi := &mountInfo{
@@ -3339,10 +3388,8 @@ func TestMount_RefusesRecursiveDaemonize(t *testing.T) {
 		},
 	}
 
-	// Act
 	err := Mount(mi, "my-bucket", "/tmp/mnt")
 
-	// Assert
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "refusing to recursively daemonize")
 }
