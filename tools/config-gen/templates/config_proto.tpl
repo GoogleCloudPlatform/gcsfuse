@@ -25,6 +25,7 @@ option go_package = "github.com/googlecloudplatform/gcsfuse/v4/cfg/pb";
 message ConfigPayload {
   // Tags 2 (app_name) and 3 (mount_id) are reserved; both are sent in User-Agent.
   reserved 2, 3;
+  reserved "app_name", "mount_id";
   Config config = 1;
 }
 
