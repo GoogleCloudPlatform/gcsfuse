@@ -99,10 +99,42 @@ flags:
 			expectedErrorSubstring: "invalid flag string",
 		},
 		{
+			name: "TabInFlags",
+			yaml: `
+flags:
+  - "--implicit-dirs=false\t--client-protocol=http1"
+`,
+			expectedErrorSubstring: "invalid flag string",
+		},
+		{
+			name: "NewlineInFlags",
+			yaml: `
+flags:
+  - "--implicit-dirs=false\n--client-protocol=http1"
+`,
+			expectedErrorSubstring: "invalid flag string",
+		},
+		{
 			name: "SpaceInSecondaryFlags",
 			yaml: `
 secondary_flags:
   - "--enable-streaming-writes=true --write-block-size-mb=32"
+`,
+			expectedErrorSubstring: "invalid secondary flag string",
+		},
+		{
+			name: "TabInSecondaryFlags",
+			yaml: `
+secondary_flags:
+  - "--enable-streaming-writes=true\t--write-block-size-mb=32"
+`,
+			expectedErrorSubstring: "invalid secondary flag string",
+		},
+		{
+			name: "NewlineInSecondaryFlags",
+			yaml: `
+secondary_flags:
+  - "--enable-streaming-writes=true\n--write-block-size-mb=32"
 `,
 			expectedErrorSubstring: "invalid secondary flag string",
 		},
