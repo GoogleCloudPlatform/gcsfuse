@@ -102,20 +102,30 @@ func (rr *RangeReader) checkInvariants() {
 
 func (rr *RangeReader) destroy() {
 	// Close out the reader, if we have one.
-	if rr.reader != nil {
-		rr.closeReader()
-		rr.reader = nil
-		rr.cancel = nil
-	}
+	rr.closeReader()
 }
 
-// closeReader fetches the readHandle before closing the reader instance.
+// closeReader fetches the readHandle, closes the active reader, and clears the
+// reader and cancel handles to preserve (reader == nil) == (cancel == nil).
 func (rr *RangeReader) closeReader() {
+	if rr.reader == nil {
+		return
+	}
 	rr.readHandle = rr.reader.ReadHandle()
 	err := rr.reader.Close()
 	if err != nil {
 		logger.Warnf("error while closing reader: %v", err)
 	}
+	rr.reader = nil
+	rr.cancel = nil
+}
+
+// resetReader closes any active reader and resets the range bounds so the next
+// read opens a new stream.
+func (rr *RangeReader) resetReader() {
+	rr.closeReader()
+	rr.start = -1
+	rr.limit = -1
 }
 
 func (rr *RangeReader) ReadAt(ctx context.Context, req *gcsx.GCSReaderRequest) (gcsx.ReadResponse, error) {
@@ -125,11 +135,7 @@ func (rr *RangeReader) ReadAt(ctx context.Context, req *gcsx.GCSReaderRequest) (
 	)
 
 	if req.ForceCreateReader && rr.reader != nil {
-		rr.closeReader()
-		rr.reader = nil
-		rr.cancel = nil
-		rr.start = -1
-		rr.limit = -1
+		rr.resetReader()
 	}
 
 	readResponse.Size, err = rr.readFromExistingReader(ctx, req)
@@ -154,7 +160,8 @@ func (rr *RangeReader) readFromRangeReader(ctx context.Context, p []byte, offset
 	}
 
 	var n int
-	n, err = rr.readFull(ctx, p)
+	var canceled bool
+	n, canceled, err = rr.readFull(ctx, p)
 	rr.start += int64(n)
 
 	// Sanity check.
@@ -162,11 +169,7 @@ func (rr *RangeReader) readFromRangeReader(ctx context.Context, p []byte, offset
 		err = fmt.Errorf("reader returned extra bytes: %d", rr.start-rr.limit)
 
 		// Don't attempt to reuse the reader when it's malfunctioning.
-		rr.closeReader()
-		rr.reader = nil
-		rr.cancel = nil
-		rr.start = -1
-		rr.limit = -1
+		rr.resetReader()
 
 		return 0, err
 	}
@@ -174,8 +177,6 @@ func (rr *RangeReader) readFromRangeReader(ctx context.Context, p []byte, offset
 	// Are we finished with this reader now?
 	if rr.start == rr.limit {
 		rr.closeReader()
-		rr.reader = nil
-		rr.cancel = nil
 	}
 
 	// Handle errors.
@@ -186,50 +187,45 @@ func (rr *RangeReader) readFromRangeReader(ctx context.Context, p []byte, offset
 		// have hit the limit above.
 		if rr.reader != nil {
 			err = fmt.Errorf("range reader returned early by skipping %d bytes: %w", rr.limit-rr.start, util.ErrShortRead)
+			rr.resetReader()
 			return 0, err
 		}
 
 		err = nil
 
 	case err != nil:
-		// Propagate other errors.
+		// Discard the failed reader so future reads do not reuse a dead stream.
+		rr.resetReader()
 		err = fmt.Errorf("readFull: %w", err)
 		return 0, err
+	}
+
+	if canceled && rr.reader != nil {
+		// Context cancellation fired rr.cancel asynchronously even though
+		// buffered bytes satisfied this read; discard the cancelled reader so
+		// the next read opens a fresh stream.
+		rr.resetReader()
 	}
 
 	return n, err
 }
 
-// Like io.ReadFull, but deals with the cancellation issues.
+// Like io.ReadFull, but deals with the cancellation issues. Returns canceled=true
+// if ctx cancellation triggered rr.cancel before this call finished.
 //
 // REQUIRES: rr.reader != nil
-func (rr *RangeReader) readFull(ctx context.Context, p []byte) (int, error) {
+func (rr *RangeReader) readFull(ctx context.Context, p []byte) (int, bool, error) {
+	var stop func() bool
 	if rr.config != nil && !rr.config.FileSystem.IgnoreInterrupts {
-		// Start a goroutine that will cancel the read operation we block on below if
-		// the calling context is cancelled, but only if this method has not already
-		// returned (to avoid souring the reader for the next read if this one is
-		// successful, since the calling context will eventually be cancelled).
-		readDone := make(chan struct{})
-		defer close(readDone)
-
-		go func() {
-			select {
-			case <-readDone:
-				return
-
-			case <-ctx.Done():
-				select {
-				case <-readDone:
-					return
-
-				default:
-					rr.cancel()
-				}
-			}
-		}()
+		// Cancel the underlying read only if ctx is cancelled before this call
+		// returns (avoiding souring the reader for subsequent reads and avoiding
+		// racing on rr.cancel if the caller resets the reader on error).
+		stop = context.AfterFunc(ctx, rr.cancel)
 	}
 
-	return io.ReadFull(rr.reader, p)
+	n, err := io.ReadFull(rr.reader, p)
+	canceled := stop != nil && !stop()
+	return n, canceled, err
 }
 
 // Ensure that rr.reader is set up for a range for which [start, start+size) is
@@ -330,8 +326,6 @@ func (rr *RangeReader) invalidateReaderIfMisalignedOrTooSmall(startOffset, endOf
 	dataToRead := math.Min(float64(endOffset), float64(rr.object.Size))
 	if rr.reader != nil && (rr.start != startOffset || int64(dataToRead) > rr.limit) {
 		rr.closeReader()
-		rr.reader = nil
-		rr.cancel = nil
 	}
 }
 

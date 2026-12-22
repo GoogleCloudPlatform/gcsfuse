@@ -23,6 +23,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/util/diskutil"
@@ -1248,5 +1249,188 @@ func (t *RandomReaderStretchrTest) Test_ReadAt_WithAndWithoutReadConfig() {
 			_, isInactiveTimeoutReader := t.rr.wrapped.reader.(*InactiveTimeoutReader)
 			assert.Equal(t.T(), tc.expectInactiveTimeoutReader, isInactiveTimeoutReader)
 		})
+	}
+}
+
+func (t *RandomReaderStretchrTest) Test_ReadAt_ClosesAndDiscardsReaderOnError() {
+	tests := []struct {
+		name       string
+		badReader  io.Reader
+		wantSubstr string
+	}{
+		{
+			name:       "ReadError",
+			badReader:  iotest.ErrReader(iotest.ErrTimeout),
+			wantSubstr: iotest.ErrTimeout.Error(),
+		},
+		{
+			name:       "ShortRead",
+			badReader:  strings.NewReader("ab"),
+			wantSubstr: "skipping 3 bytes",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func() {
+			t.SetupTest()
+			defer t.TearDownTest()
+
+			const wantContent = "hello"
+			t.object.Size = uint64(len(wantContent))
+			t.rr.wrapped.config = &cfg.Config{FileSystem: cfg.FileSystemConfig{IgnoreInterrupts: false}}
+			badCloser := &countingCloser{Reader: tc.badReader}
+			badGCSReader := &fake.FakeReader{ReadCloser: badCloser}
+			goodGCSReader := &fake.FakeReader{ReadCloser: getReadCloser([]byte(wantContent))}
+			t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketType{Zonal: false})
+			t.mockBucket.On("NewReaderWithReadHandle", mock.Anything, mock.Anything).Return(badGCSReader, nil).Once()
+			t.mockBucket.On("NewReaderWithReadHandle", mock.Anything, mock.Anything).Return(goodGCSReader, nil).Once()
+
+			buf := make([]byte, len(wantContent))
+			_, err := t.rr.ReadAt(buf, 0)
+
+			assert.ErrorContains(t.T(), err, tc.wantSubstr)
+			assert.Equal(t.T(), 1, badCloser.closeCount)
+			assert.Nil(t.T(), t.rr.wrapped.reader)
+			assert.Nil(t.T(), t.rr.wrapped.cancel)
+			assert.Equal(t.T(), int64(-1), t.rr.wrapped.start)
+			assert.Equal(t.T(), int64(-1), t.rr.wrapped.limit)
+
+			// A retry at the same offset must open a fresh reader.
+			objectData, err := t.rr.ReadAt(buf, 0)
+
+			assert.NoError(t.T(), err)
+			assert.Equal(t.T(), len(wantContent), objectData.Size)
+			assert.Equal(t.T(), wantContent, string(buf[:objectData.Size]))
+			t.mockBucket.AssertExpectations(t.T())
+		})
+	}
+}
+
+func (t *RandomReaderStretchrTest) Test_ReadFromRangeReader_ErrorAtLimitDoesNotDoubleClose() {
+	badCloser := &countingCloser{
+		Reader: io.MultiReader(strings.NewReader("hello"), iotest.ErrReader(iotest.ErrTimeout)),
+	}
+	t.rr.wrapped.start = 0
+	t.rr.wrapped.limit = 5
+	t.rr.wrapped.reader = &fake.FakeReader{ReadCloser: badCloser}
+	t.rr.wrapped.cancel = func() {}
+
+	_, err := t.rr.wrapped.readFromRangeReader(t.rr.ctx, make([]byte, 10), 0, 10, metrics.ReadTypeUnknown)
+
+	assert.ErrorIs(t.T(), err, iotest.ErrTimeout)
+	assert.Equal(t.T(), 1, badCloser.closeCount)
+	assert.Nil(t.T(), t.rr.wrapped.reader)
+	assert.Nil(t.T(), t.rr.wrapped.cancel)
+	assert.Equal(t.T(), int64(-1), t.rr.wrapped.start)
+	assert.Equal(t.T(), int64(-1), t.rr.wrapped.limit)
+}
+
+type syncErrReader struct {
+	started chan struct{}
+	ctx     context.Context
+	err     error
+}
+
+func (r *syncErrReader) Read([]byte) (int, error) {
+	close(r.started)
+	<-r.ctx.Done()
+	return 0, r.err
+}
+
+func (t *RandomReaderStretchrTest) Test_ReadAt_ConcurrentCancelAndReadErrorNoRace() {
+	t.object.Size = 5
+	t.rr.wrapped.config = &cfg.Config{FileSystem: cfg.FileSystemConfig{IgnoreInterrupts: false}}
+	t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketType{Zonal: false})
+
+	for range 20 {
+		ctx, cancel := context.WithCancel(context.Background())
+		t.rr.ctx = ctx
+		started := make(chan struct{})
+		badCloser := &countingCloser{Reader: &syncErrReader{started: started, ctx: ctx, err: iotest.ErrTimeout}}
+		t.mockBucket.On("NewReaderWithReadHandle", mock.Anything, mock.Anything).Return(&fake.FakeReader{ReadCloser: badCloser}, nil).Once()
+
+		done := make(chan struct{})
+		go func() {
+			<-started
+			cancel()
+			close(done)
+		}()
+
+		_, err := t.rr.ReadAt(make([]byte, 5), 0)
+		<-done
+
+		assert.ErrorIs(t.T(), err, iotest.ErrTimeout)
+		assert.Equal(t.T(), 1, badCloser.closeCount)
+		assert.Nil(t.T(), t.rr.wrapped.reader)
+		assert.Nil(t.T(), t.rr.wrapped.cancel)
+		assert.Equal(t.T(), int64(-1), t.rr.wrapped.start)
+		assert.Equal(t.T(), int64(-1), t.rr.wrapped.limit)
+	}
+	t.mockBucket.AssertExpectations(t.T())
+}
+
+func (t *RandomReaderStretchrTest) Test_ReadAt_BufferedReadWithCanceledCtxResetsReader() {
+	t.object.Size = 6
+	t.rr.wrapped.config = &cfg.Config{FileSystem: cfg.FileSystemConfig{IgnoreInterrupts: false}}
+	t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketType{Zonal: false})
+
+	firstCloser := &countingCloser{Reader: strings.NewReader("abcdef")}
+	cancelCalled := make(chan struct{})
+	t.rr.wrapped.reader = &fake.FakeReader{ReadCloser: firstCloser}
+	t.rr.wrapped.start = 0
+	t.rr.wrapped.limit = 6
+	t.rr.wrapped.cancel = func() { close(cancelCalled) }
+
+	canceledCtx, cancel := context.WithCancel(context.Background())
+	cancel()
+	t.rr.ctx = canceledCtx
+
+	buf := make([]byte, 2)
+	objectData, err := t.rr.ReadAt(buf, 0)
+	<-cancelCalled
+
+	assert.NoError(t.T(), err)
+	assert.Equal(t.T(), 2, objectData.Size)
+	assert.Equal(t.T(), "ab", string(buf))
+	assert.Equal(t.T(), 1, firstCloser.closeCount)
+	assert.Nil(t.T(), t.rr.wrapped.reader)
+	assert.Nil(t.T(), t.rr.wrapped.cancel)
+	assert.Equal(t.T(), int64(-1), t.rr.wrapped.start)
+	assert.Equal(t.T(), int64(-1), t.rr.wrapped.limit)
+
+	// Next read with a healthy ctx must open a fresh reader.
+	t.rr.ctx = context.Background()
+	t.mockBucket.On("NewReaderWithReadHandle", mock.Anything, mock.Anything).Return(&fake.FakeReader{ReadCloser: getReadCloser([]byte("cdef"))}, nil).Once()
+	objectData, err = t.rr.ReadAt(buf, 2)
+	assert.NoError(t.T(), err)
+	assert.Equal(t.T(), 2, objectData.Size)
+	assert.Equal(t.T(), "cd", string(buf))
+	t.mockBucket.AssertExpectations(t.T())
+}
+
+func (t *RandomReaderStretchrTest) Test_ReadAt_DoesntPropagateCancellationAfterReturning() {
+	t.object.Size = 3
+	t.rr.wrapped.config = &cfg.Config{FileSystem: cfg.FileSystemConfig{IgnoreInterrupts: false}}
+	t.mockBucket.On("BucketType", mock.Anything).Return(gcs.BucketType{Zonal: false})
+	t.rr.wrapped.reader = &fake.FakeReader{ReadCloser: getReadCloser([]byte("xyz"))}
+	t.rr.wrapped.start = 0
+	t.rr.wrapped.limit = 3
+	cancelCalled := make(chan struct{})
+	t.rr.wrapped.cancel = func() { close(cancelCalled) }
+
+	ctx, cancel := context.WithCancel(context.Background())
+	t.rr.ctx = ctx
+	buf := make([]byte, 2)
+	objectData, err := t.rr.ReadAt(buf, 0)
+
+	assert.NoError(t.T(), err)
+	assert.Equal(t.T(), 2, objectData.Size)
+	assert.Equal(t.T(), "xy", string(buf))
+
+	cancel()
+	select {
+	case <-time.After(10 * time.Millisecond):
+	case <-cancelCalled:
+		t.T().Fatal("Read context unexpectedly cancelled")
 	}
 }
