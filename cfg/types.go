@@ -94,12 +94,16 @@ const (
 	RapidWriteStrategyEnabled RapidWriteStrategy = "enabled"
 	// RapidWriteStrategyDisabled uses bucket default storage class for writes.
 	RapidWriteStrategyDisabled RapidWriteStrategy = "disabled"
+	// RapidWriteStrategyExperimentalParallelUploads uses parallel uploads to the
+	// RAPID storage class.
+	// TODO(b/576160379): Remove experimental-parallel-uploads strategy.
+	RapidWriteStrategyExperimentalParallelUploads RapidWriteStrategy = "experimental-parallel-uploads"
 )
 
 func (r *RapidWriteStrategy) UnmarshalText(text []byte) error {
 	strategy := RapidWriteStrategy(strings.ToLower(string(text)))
 	switch strategy {
-	case RapidWriteStrategyEnabled, RapidWriteStrategyDisabled:
+	case RapidWriteStrategyEnabled, RapidWriteStrategyDisabled, RapidWriteStrategyExperimentalParallelUploads:
 		*r = strategy
 		return nil
 	default:

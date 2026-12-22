@@ -270,8 +270,15 @@ func validateParam(param Param, paramsByConfigPath map[string]Param) error {
 						if !ok {
 							return fmt.Errorf("unknown condition config-path %q in optimization for flag %s", k, param.FlagName)
 						}
-						if targetParam.Optimizations != nil {
-							return fmt.Errorf("condition config-path %q in optimization for flag %s cannot reference a parameter that has optimizations", k, param.FlagName)
+						// Only reject targets with bucket-type optimizations. In production,
+						// ApplyOptimizations runs twice: cmd/root.go applies profile/machine rules
+						// first (no BucketType), then internal/fs/fs.go applies bucket-type rules.
+						// Callers must keep this two-pass order because a single call processes one
+						// flag at a time (profile -> machine -> bucket-type) in flag-name order, so an
+						// earlier flag's bucket-type condition would run before a later flag's
+						// profile/machine rule.
+						if targetParam.Optimizations != nil && len(targetParam.Optimizations.BucketTypeOptimization) > 0 {
+							return fmt.Errorf("condition config-path %q in optimization for flag %s cannot reference a parameter that has bucket-type optimizations", k, param.FlagName)
 						}
 						fmt.Fprintf(&b, ";%s=%v", k, bto.Conditions[k])
 					}

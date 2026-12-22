@@ -640,7 +640,7 @@ params:
 			expectedErrorSubstring: "unknown condition config-path \"unknown.config.path\"",
 		},
 		{
-			name: "ConditionTargetHasOptimizations",
+			name: "ConditionTargetHasBucketTypeOptimizations",
 			yamlContent: `
 params:
   - config-path: "test-param"
@@ -656,7 +656,7 @@ params:
             test-param: true
           value: true
 `,
-			expectedErrorSubstring: "cannot reference a parameter that has optimizations",
+			expectedErrorSubstring: "cannot reference a parameter that has bucket-type optimizations",
 		},
 		{
 			name: "DuplicateBucketTypeWithSameConditions",
@@ -758,6 +758,39 @@ params:
 	require.Len(t, parsed.Params, 2)
 	require.NotNil(t, parsed.Params[0].Optimizations)
 	require.Len(t, parsed.Params[0].Optimizations.BucketTypeOptimization, 2)
+}
+
+func TestParseParamsYAML_ConditionTargetWithProfileOptimization(t *testing.T) {
+	yamlContent := `
+params:
+  - config-path: "write.max-blocks-per-file"
+    proto-tag: 1
+    flag-name: "write-max-blocks-per-file"
+    type: "int"
+    default: 1
+    usage: "Max blocks per file"
+    optimizations:
+      bucket-type-optimization:
+        - bucket-type: "rcu"
+          conditions:
+            write.rapid-write: "experimental-parallel-uploads"
+          value: 4
+  - config-path: "write.rapid-write"
+    proto-tag: 2
+    flag-name: "rapid-write"
+    type: "rapidWriteStrategy"
+    default: "disabled"
+    usage: "Rapid write strategy"
+    optimizations:
+      profiles:
+        - name: "aiml-checkpointing"
+          value: "enabled"
+`
+
+	parsed, err := parseParamsYAMLStr(yamlContent)
+
+	require.NoError(t, err)
+	require.Len(t, parsed.Params, 2)
 }
 
 func TestPopulateProtoMetadataExhaustive(t *testing.T) {
