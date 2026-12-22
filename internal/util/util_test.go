@@ -146,6 +146,57 @@ func (ts *UtilTest) ResolveWhenParentProcDirEnvSetAndAbsoluteFilePath() {
 	assert.Equal(ts.T(), "/var/dir/test.txt", resolvedPath)
 }
 
+func (ts *UtilTest) TestResolveWhenParentProcDirHasWhitespace() {
+	testCases := []struct {
+		name      string
+		parentDir string
+		filePath  string
+		expected  string
+	}{
+		{
+			name:      "trailing_space_relative_path",
+			parentDir: "/tmp/demo ",
+			filePath:  "mnt",
+			expected:  "/tmp/demo /mnt",
+		},
+		{
+			name:      "trailing_space_dot_relative_path",
+			parentDir: "/tmp/demo ",
+			filePath:  "./mnt",
+			expected:  "/tmp/demo /mnt",
+		},
+		{
+			name:      "trailing_space_current_dir",
+			parentDir: "/tmp/demo ",
+			filePath:  ".",
+			expected:  "/tmp/demo ",
+		},
+		{
+			name:      "trailing_tab_relative_path",
+			parentDir: "/tmp/demo\t",
+			filePath:  "mnt",
+			expected:  "/tmp/demo\t/mnt",
+		},
+		{
+			name:      "trailing_space_in_both_parent_and_target",
+			parentDir: "/tmp/demo ",
+			filePath:  "mnt ",
+			expected:  "/tmp/demo /mnt ",
+		},
+	}
+
+	for _, tc := range testCases {
+		ts.T().Run(tc.name, func(t *testing.T) {
+			t.Setenv(GCSFUSE_PARENT_PROCESS_DIR, tc.parentDir)
+
+			resolvedPath, err := GetResolvedPath(tc.filePath)
+
+			assert.NoError(t, err)
+			assert.Equal(t, tc.expected, resolvedPath)
+		})
+	}
+}
+
 func (ts *UtilTest) TestMiBsToBytes() {
 	cases := []struct {
 		mib   uint64
