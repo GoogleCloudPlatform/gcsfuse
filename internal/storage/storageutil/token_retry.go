@@ -187,12 +187,15 @@ func isCredentialHelperLaunchError(err error) bool {
 }
 
 // isRetryableCredentialError reports whether a credential-fetch error should
-// be retried: HTTP 408/429/5xx (and MDS errors the GCS retry logic already
-// treats as transient) are retried, other HTTP errors and configuration errors
-// are not, and everything else (credential helper failures, network errors,
-// timeouts) is retried.
+// be retried: HTTP 408/429/5xx (and metadata server 400) are retried, other
+// HTTP errors and configuration errors are not, and everything else
+// (credential helper failures, network errors, timeouts) is retried.
 func isRetryableCredentialError(err error) bool {
-	if isTransientMDSError(err) {
+	// The GKE metadata server can return 400 transiently during start-up. This
+	// exception is limited to *metadata.Error: e.g. --token-url errors are
+	// *auth.Error wrapping *oauth2.RetrieveError, and a 400 there is permanent.
+	var metaErr *metadata.Error
+	if errors.As(err, &metaErr) && metaErr.Code == http.StatusBadRequest {
 		return true
 	}
 	if code, ok := credentialHTTPStatus(err); ok {

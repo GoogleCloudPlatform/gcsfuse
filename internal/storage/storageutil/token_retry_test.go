@@ -30,6 +30,7 @@ import (
 	"time"
 
 	"cloud.google.com/go/auth"
+	"cloud.google.com/go/auth/oauth2adapt"
 	"cloud.google.com/go/compute/metadata"
 	"cloud.google.com/go/storage"
 	control "cloud.google.com/go/storage/control/apiv2"
@@ -112,6 +113,12 @@ func TestIsRetryableCredentialError(t *testing.T) {
 		{name: "MDS 400 (transient during GKE start-up)", err: &metadata.Error{Code: 400}, want: true},
 		{name: "MDS 404", err: &metadata.Error{Code: 404}, want: false},
 		{name: "oauth2 RetrieveError 401", err: &oauth2.RetrieveError{Response: &http.Response{StatusCode: 401}}, want: false},
+		// --token-url: proxyTokenSource returns *oauth2.RetrieveError, which
+		// oauth2adapt wraps in *auth.Error.
+		{name: "token-url 400", err: oauth2adapt.AuthErrorFromRetrieveError(&oauth2.RetrieveError{Response: &http.Response{StatusCode: 400}}), want: false},
+		{name: "token-url 503", err: oauth2adapt.AuthErrorFromRetrieveError(&oauth2.RetrieveError{Response: &http.Response{StatusCode: 503}}), want: true},
+		{name: "token-url 429", err: oauth2adapt.AuthErrorFromRetrieveError(&oauth2.RetrieveError{Response: &http.Response{StatusCode: 429}}), want: true},
+		{name: "wrapped MDS 400", err: fmt.Errorf("credentials: cannot fetch token: %w", &metadata.Error{Code: 400}), want: true},
 		{name: "helper not found", err: fmt.Errorf("credentials: executable command failed: %w", exec.ErrNotFound), want: false},
 		{name: "executables not allowed", err: errors.New("credentials: executables need to be explicitly allowed"), want: false},
 		{name: "per-attempt timeout", err: context.DeadlineExceeded, want: true},
