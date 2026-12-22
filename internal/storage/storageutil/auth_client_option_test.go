@@ -75,12 +75,14 @@ func Test_NewClientAuth_TokenUrlTokenSourceGoesThroughRetryingTokenProvider(t *t
 	clientAuth, err := NewClientAuth(context.TODO(), config)
 	require.NoError(t, err)
 
-	require.NoError(t, clientAuth.Prime(context.TODO()))
+	first, err := clientAuth.tokenProvider.Token(context.TODO())
+	require.NoError(t, err)
 	tok, err := clientAuth.TokenSource.Token()
 
 	require.NoError(t, err)
+	assert.Equal(t, "dummy-token", first.Value)
 	assert.Equal(t, "dummy-token", tok.AccessToken)
-	// The token minted by Prime is reused by the shared token source.
+	// The token source is backed by the shared token provider: no second mint.
 	assert.EqualValues(t, 1, hits.Load())
 }
 
@@ -148,6 +150,5 @@ func Test_NewClientAuth_FallbackToKeyFileError(t *testing.T) {
 func Test_ClientAuth_NilSafe(t *testing.T) {
 	var clientAuth *ClientAuth
 
-	assert.NoError(t, clientAuth.Prime(context.TODO()))
 	clientAuth.MarkMountComplete() // must not panic
 }

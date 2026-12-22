@@ -33,9 +33,10 @@ import (
 //
 // All clients built from the same ClientAuth share one retryingTokenProvider
 // and therefore one token cache. This means:
-//   - a token minted at mount (Prime) is reused by the data clients, so the
-//     first workload fan-out doesn't have to mint a token synchronously on
-//     every pod at once;
+//   - the token fetched at mount (e.g. by the control client's
+//     GetStorageLayout call) is reused by the data clients, so the first
+//     workload fan-out doesn't have to mint a token synchronously on every pod
+//     at once;
 //   - mount does only one credential mint instead of one per client;
 //   - credential-fetch retries are coalesced across all clients.
 type ClientAuth struct {
@@ -47,16 +48,6 @@ type ClientAuth struct {
 	TokenSource oauth2.TokenSource
 
 	tokenProvider *retryingTokenProvider
-}
-
-// Prime fetches a token through the shared token provider (with retries as per
-// the current retry policy), so that it is cached before the first GCS call.
-func (a *ClientAuth) Prime(ctx context.Context) error {
-	if a == nil || a.tokenProvider == nil {
-		return nil
-	}
-	_, err := a.tokenProvider.Token(ctx)
-	return err
 }
 
 // MarkMountComplete switches the credential retry policy from the mount policy

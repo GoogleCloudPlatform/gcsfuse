@@ -250,14 +250,11 @@ func mountWithArgs(bucketName string, mountPoint string, newConfig *cfg.Config, 
 			return
 		}
 		// Credential retries use the (longer) mount retry policy until the mount
-		// sequence is done, and the serving policy afterwards.
+		// sequence is done, and the serving policy afterwards. The mount sequence
+		// (e.g. GetStorageLayout) fetches the first token through the token
+		// provider shared by all GCS clients of this mount, so the data clients
+		// start with a cached token.
 		defer storage.MarkMountComplete(storageHandle)
-
-		// Fetch a token up front, so that all GCS clients of this mount (which
-		// share one token provider) start with a cached token.
-		if err = storage.PrimeCredentials(context.Background(), storageHandle); err != nil {
-			return
-		}
 	}
 
 	// Mount the file system.

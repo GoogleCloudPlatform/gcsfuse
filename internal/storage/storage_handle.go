@@ -524,7 +524,9 @@ func NewStorageHandle(ctx context.Context, clientConfig storageutil.StorageClien
 	var clientOpts []option.ClientOption
 
 	// Create the client auth once, so that the control, gRPC and HTTP clients
-	// share one token provider (and token cache).
+	// share one token provider (and token cache): the token fetched by the
+	// control client's GetStorageLayout call at mount is reused by the data
+	// clients created afterwards.
 	var clientAuth *storageutil.ClientAuth
 	if clientConfig.EnableGoogleLibAuth && !clientConfig.AnonymousAccess {
 		clientAuth, err = getClientAuth(ctx, &clientConfig, nil)
@@ -563,35 +565,6 @@ func NewStorageHandle(ctx context.Context, clientConfig storageutil.StorageClien
 		clientAuth:              clientAuth,
 	}
 	return
-}
-
-// PrimeCredentials fetches a token through the storage handle's shared token
-// provider (with credential retries as per the mount retry policy), so that
-// all clients of the mount start with a cached token instead of every pod
-// minting one synchronously on the first workload fan-out.
-//
-// A failure is returned (and should fail the mount) only when retrying can't
-// help (permanent credential error) or when mount retries are enabled and the
-// mount retry budget was exhausted. Otherwise it is logged and the mount
-// proceeds, preserving the previous behavior where credentials were first
-// fetched lazily.
-func PrimeCredentials(ctx context.Context, sh StorageHandle) error {
-	sc, ok := sh.(*storageClient)
-	if !ok || sc.clientAuth == nil {
-		return nil
-	}
-	startTime := time.Now()
-	err := sc.clientAuth.Prime(ctx)
-	if err == nil {
-		logger.Infof("Fetched initial credentials in %v", time.Since(startTime).Round(time.Millisecond))
-		return nil
-	}
-	var cfe *storageutil.CredentialFetchError
-	if sc.clientConfig.EnableMountRetries || (errors.As(err, &cfe) && cfe.Permanent) {
-		return fmt.Errorf("failed to fetch initial credentials: %w", err)
-	}
-	logger.Warnf("Failed to fetch initial credentials, will retry on first use: %v", err)
-	return nil
 }
 
 // MarkMountComplete switches the storage handle's credential retry policy from

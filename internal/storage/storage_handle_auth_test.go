@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -28,43 +29,48 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// newTokenURLServer returns a token-URL server that counts requests and
-// responds with the given status code.
-func newTokenURLServer(t *testing.T, statusCode int, hits *atomic.Int32) *httptest.Server {
+// newTokenURLServer returns a token-URL server that counts token mints.
+func newTokenURLServer(t *testing.T, hits *atomic.Int32) *httptest.Server {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(statusCode)
-		if statusCode == http.StatusOK {
-			_, _ = fmt.Fprintln(w, `{"access_token":"dummy-token","token_type":"Bearer","expires_in":3600}`)
-		}
+		_, _ = fmt.Fprintln(w, `{"access_token":"dummy-token","token_type":"Bearer","expires_in":3600}`)
 	}))
 	t.Cleanup(server.Close)
 	return server
 }
 
-func tokenURLClientConfig(tokenURL string) storageutil.StorageClientConfig {
+// newFakeGCSJSONServer returns a minimal GCS JSON API server that answers any
+// request with object metadata and records the Authorization headers it saw.
+func newFakeGCSJSONServer(t *testing.T) (*httptest.Server, func() []string) {
+	t.Helper()
+	var mu sync.Mutex
+	var authHeaders []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		authHeaders = append(authHeaders, r.Header.Get("Authorization"))
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"kind":"storage#object","bucket":%q,"name":"obj","size":"1","generation":"1","metageneration":"1"}`, TestBucketName)
+	}))
+	t.Cleanup(server.Close)
+	return server, func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]string(nil), authHeaders...)
+	}
+}
+
+func tokenURLClientConfig(tokenURL, endpoint string) storageutil.StorageClientConfig {
 	sc := storageutil.GetDefaultStorageClientConfig(keyFile)
 	sc.TokenUrl = tokenURL
 	sc.ReuseTokenFromUrl = true
 	sc.EnableGoogleLibAuth = true
-	sc.EnableHNS = false
+	sc.EnableHNS = true
+	sc.CustomEndpoint = endpoint
 	sc.ClientProtocol = cfg.HTTP1
 	return sc
-}
-
-func TestNewStorageHandle_CreatesSharedClientAuth(t *testing.T) {
-	var hits atomic.Int32
-	server := newTokenURLServer(t, http.StatusOK, &hits)
-
-	sh, err := NewStorageHandle(context.Background(), tokenURLClientConfig(server.URL), "")
-
-	require.NoError(t, err)
-	sc := sh.(*storageClient)
-	require.NotNil(t, sc.clientAuth)
-	// Creating the handle doesn't fetch a token; priming does.
-	assert.EqualValues(t, 0, hits.Load())
 }
 
 func TestNewStorageHandle_NoClientAuthForAnonymousOrLegacyAuth(t *testing.T) {
@@ -79,51 +85,38 @@ func TestNewStorageHandle_NoClientAuthForAnonymousOrLegacyAuth(t *testing.T) {
 
 			require.NoError(t, err)
 			assert.Nil(t, sh.(*storageClient).clientAuth)
-			assert.NoError(t, PrimeCredentials(context.Background(), sh))
 			MarkMountComplete(sh) // must not panic
 		})
 	}
 }
 
-func TestPrimeCredentials_TokenIsSharedWithDataClient(t *testing.T) {
-	var hits atomic.Int32
-	server := newTokenURLServer(t, http.StatusOK, &hits)
-	sh, err := NewStorageHandle(context.Background(), tokenURLClientConfig(server.URL), "")
+// The control client and the data clients of a storage handle share one token
+// provider: the token fetched by the control client at mount (GetStorageLayout)
+// is reused by the HTTP client created afterwards, without a second mint.
+func TestNewStorageHandle_ControlAndHTTPClientsShareToken(t *testing.T) {
+	var mints atomic.Int32
+	tokenServer := newTokenURLServer(t, &mints)
+	gcsServer, authHeaders := newFakeGCSJSONServer(t)
+	sh, err := NewStorageHandle(context.Background(), tokenURLClientConfig(tokenServer.URL, gcsServer.URL), "")
 	require.NoError(t, err)
 	sc := sh.(*storageClient)
+	require.NotNil(t, sc.rawStorageControlClient, "control client should be created")
+	require.NotNil(t, sc.clientAuth)
+	assert.EqualValues(t, 0, mints.Load(), "creating the handle must not mint a token")
 
-	require.NoError(t, PrimeCredentials(context.Background(), sh))
-	require.EqualValues(t, 1, hits.Load())
-	// The HTTP data client is built from the same (primed) client auth.
+	// The control client authenticates through sc.clientAuth (its client
+	// options are sc.clientAuth.ClientOpts). Simulate its GetStorageLayout
+	// token fetch at mount.
+	_, err = sc.clientAuth.TokenSource.Token()
+	require.NoError(t, err)
+	require.EqualValues(t, 1, mints.Load())
+	// Then the data client is created and used, as on the first workload op.
 	httpClient, err := sc.getClient(context.Background(), false, TestBucketName, "")
 	require.NoError(t, err)
-	require.NotNil(t, httpClient)
-	tok, err := sc.clientAuth.TokenSource.Token()
+	_, err = httpClient.Bucket(TestBucketName).Object("obj").Attrs(context.Background())
 
 	require.NoError(t, err)
-	assert.Equal(t, "dummy-token", tok.AccessToken)
-	// No additional mint: the data client reuses the token fetched at mount.
-	assert.EqualValues(t, 1, hits.Load())
+	assert.Equal(t, []string{"Bearer dummy-token"}, authHeaders())
+	assert.EqualValues(t, 1, mints.Load(), "the HTTP client must reuse the token fetched at mount")
 	MarkMountComplete(sh)
-}
-
-func TestPrimeCredentials_PermanentErrorFailsMount(t *testing.T) {
-	for _, enableMountRetries := range []bool{false, true} {
-		t.Run(fmt.Sprintf("EnableMountRetries=%t", enableMountRetries), func(t *testing.T) {
-			var hits atomic.Int32
-			server := newTokenURLServer(t, http.StatusForbidden, &hits)
-			config := tokenURLClientConfig(server.URL)
-			config.EnableMountRetries = enableMountRetries
-			sh, err := NewStorageHandle(context.Background(), config, "")
-			require.NoError(t, err)
-
-			err = PrimeCredentials(context.Background(), sh)
-
-			require.Error(t, err)
-			assert.True(t, storageutil.IsCredentialFetchError(err))
-			assert.True(t, storageutil.IsCredentialAccessDenied(err))
-			// Permanent errors are not retried.
-			assert.EqualValues(t, 1, hits.Load())
-		})
-	}
 }
