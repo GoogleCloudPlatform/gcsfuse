@@ -109,7 +109,7 @@ func NewSharedStatCache(maxSize uint64, metricHandle metrics.MetricHandle) *lru.
 		if e, ok := v.(entry); ok {
 			status := e.status()
 			metricHandle.MetadataCacheSize(delta, status)
-			if kind == lru.Insert && delta > 0 {
+			if (kind == lru.Insert || kind == lru.Replace) && delta > 0 {
 				metricHandle.MetadataCacheIngestBytesCount(delta, status)
 			}
 		}
