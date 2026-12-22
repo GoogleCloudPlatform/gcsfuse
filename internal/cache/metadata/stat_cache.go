@@ -96,18 +96,26 @@ type StatCache interface {
 // NewSharedStatCache returns the LRU cache, of maxSize bytes, that backs the
 // stat caches of all the buckets of a mount: see NewStatCacheBucketView.
 //
-// It keeps metadata_cache/size up to date: every entry that enters or leaves
-// the cache - inserted, replaced, erased, expired or evicted, for any bucket -
-// adds or subtracts its size, as accounted by the cache, to the series of its
-// entry_status. Recording runs under the cache's lock, is one atomic add and
-// allocates nothing. A nil metricHandle records nothing.
+// It keeps metadata_cache/size and metadata_cache/evict_bytes_count up to date:
+// every entry that enters or leaves the cache updates metadata_cache/size, and
+// evictions (capacity) or erasures/expirations (invalidation) increment
+// metadata_cache/evict_bytes_count for its entry_status and evict_reason.
+// Overwrites (Replace) are not counted. Recording runs under the cache's lock
+// with no allocations. A nil metricHandle records nothing.
 func NewSharedStatCache(maxSize uint64, metricHandle metrics.MetricHandle) *lru.Cache {
 	if metricHandle == nil {
 		return lru.NewCache(maxSize)
 	}
-	return lru.NewCache(maxSize, lru.WithSizeObserver(func(v lru.ValueType, delta int64, _ lru.ChangeKind) {
+	return lru.NewCache(maxSize, lru.WithSizeObserver(func(v lru.ValueType, delta int64, kind lru.ChangeKind) {
 		if e, ok := v.(entry); ok {
-			metricHandle.MetadataCacheSize(delta, e.status())
+			status := e.status()
+			metricHandle.MetadataCacheSize(delta, status)
+			switch kind {
+			case lru.Evict:
+				metricHandle.MetadataCacheEvictBytesCount(-delta, status, metrics.EvictReasonCapacityAttr)
+			case lru.Erase:
+				metricHandle.MetadataCacheEvictBytesCount(-delta, status, metrics.EvictReasonInvalidationAttr)
+			}
 		}
 	}))
 }
