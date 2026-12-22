@@ -510,68 +510,27 @@ func (t *MainTest) TestForwardedEnvVars_NotPassedWhenUnset() {
 }
 
 func (t *MainTest) TestGetMountConfigsHeader() {
-	const (
-		longMountID = "1234567890123456789012345678901234567890123456789012345678901234" +
-			"1234567890123456789012345678901234567890123456789012345678901234" +
-			"1234567890123456789012345678901234567890123456789012345678901234" +
-			"1234567890123456789012345678901234567890123456789012345678901234"
-	)
 	testCases := []struct {
-		name            string
-		mountConfig     *cfg.Config
-		mountInstanceID string
-		expectedAppName string
-		expectedMountID string
+		name        string
+		mountConfig *cfg.Config
 	}{
 		{
-			name:            "DefaultConfig",
-			mountConfig:     &cfg.Config{},
-			mountInstanceID: "testFS-123",
-			expectedMountID: "testFS-123",
+			name:        "DefaultConfig",
+			mountConfig: &cfg.Config{},
 		},
 		{
-			name: "AppNameAndConfigFieldsSet",
+			name: "ConfigFieldsSet",
 			mountConfig: &cfg.Config{
 				AppName:   "my-app",
 				EnableHns: true,
 				FileCache: cfg.FileCacheConfig{EnableParallelDownloads: true},
 			},
-			mountInstanceID: "testFS-123",
-			expectedAppName: "my-app",
-			expectedMountID: "testFS-123",
-		},
-		{
-			name:            "NonPrintableAndNonASCIIAppNameIsKept",
-			mountConfig:     &cfg.Config{AppName: "app\nnamé"},
-			mountInstanceID: "testFS-123",
-			expectedAppName: "app\nnamé",
-			expectedMountID: "testFS-123",
-		},
-		{
-			name:            "InvalidUTF8IsReplaced",
-			mountConfig:     &cfg.Config{AppName: "app\xff"},
-			mountInstanceID: "testFS-\xfe",
-			expectedAppName: "app\uFFFD",
-			expectedMountID: "testFS-\uFFFD",
-		},
-		{
-			name:            "LongAppNameIsCapped",
-			mountConfig:     &cfg.Config{AppName: "123456789012345678901234567890123456"},
-			mountInstanceID: "testFS-123",
-			expectedAppName: "12345678901234567890123456789012345",
-			expectedMountID: "testFS-123",
-		},
-		{
-			name:            "LongMountIDIsCapped",
-			mountConfig:     &cfg.Config{},
-			mountInstanceID: longMountID + "a",
-			expectedMountID: longMountID,
 		},
 	}
 
 	for _, tc := range testCases {
 		t.T().Run(tc.name, func(t *testing.T) {
-			header := getMountConfigsHeader(tc.mountConfig, tc.mountInstanceID)
+			header := getMountConfigsHeader(tc.mountConfig)
 
 			// GCS decodes this header with absl::WebSafeBase64Unescape, so it must be
 			// bare unpadded base64url that round-trips to the ConfigPayload.
@@ -580,14 +539,12 @@ func (t *MainTest) TestGetMountConfigsHeader() {
 			payload := &pb.ConfigPayload{}
 			require.NoError(t, proto.Unmarshal(decoded, payload))
 			assert.True(t, proto.Equal(tc.mountConfig.ToProto(), payload.GetConfig()))
-			assert.Equal(t, tc.expectedAppName, payload.GetAppName())
-			assert.Equal(t, tc.expectedMountID, payload.GetMountId())
 		})
 	}
 }
 
 func (t *MainTest) TestGetMountConfigsHeaderIsEmptyForNilConfig() {
-	header := getMountConfigsHeader(nil, "testFS-123")
+	header := getMountConfigsHeader(nil)
 
 	assert.Empty(t.T(), header)
 }

@@ -641,7 +641,7 @@ func TestValidateConfigFile_FileSystemConfigSuccessful(t *testing.T) {
 			configFile: "testdata/empty_file.yaml",
 			expectedConfig: &cfg.Config{
 				FileSystem: cfg.FileSystemConfig{
-					FuseMaxRequestSizeKb:   int64(cfg.StorageClassRapid.DefaultFuseMaxRequestSizeKb()),
+					FuseMaxRequestSizeKb:   int64(cfg.BucketTypeZonal.DefaultFuseMaxRequestSizeKb()),
 					FuseMaxWriteSizeKb:     1024,
 					FuseNumReaders:         8,
 					DirMode:                0755,
@@ -664,7 +664,7 @@ func TestValidateConfigFile_FileSystemConfigSuccessful(t *testing.T) {
 			configFile: "testdata/file_system_config/unset_file_system_config.yaml",
 			expectedConfig: &cfg.Config{
 				FileSystem: cfg.FileSystemConfig{
-					FuseMaxRequestSizeKb:   int64(cfg.StorageClassRapid.DefaultFuseMaxRequestSizeKb()),
+					FuseMaxRequestSizeKb:   int64(cfg.BucketTypeZonal.DefaultFuseMaxRequestSizeKb()),
 					FuseMaxWriteSizeKb:     1024,
 					FuseNumReaders:         8,
 					DirMode:                0755,
@@ -687,7 +687,7 @@ func TestValidateConfigFile_FileSystemConfigSuccessful(t *testing.T) {
 			configFile: "testdata/valid_config.yaml",
 			expectedConfig: &cfg.Config{
 				FileSystem: cfg.FileSystemConfig{
-					FuseMaxRequestSizeKb:   int64(cfg.StorageClassRapid.DefaultFuseMaxRequestSizeKb()),
+					FuseMaxRequestSizeKb:   int64(cfg.BucketTypeZonal.DefaultFuseMaxRequestSizeKb()),
 					FuseMaxWriteSizeKb:     1024,
 					FuseNumReaders:         8,
 					DirMode:                0777,

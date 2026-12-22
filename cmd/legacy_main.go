@@ -20,7 +20,6 @@
 package cmd
 
 import (
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -38,7 +37,6 @@ import (
 	"context"
 
 	"github.com/googlecloudplatform/gcsfuse/v4/cfg"
-	"github.com/googlecloudplatform/gcsfuse/v4/cfg/pb"
 	"github.com/googlecloudplatform/gcsfuse/v4/common"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/canned"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/kernelparams"
@@ -56,7 +54,6 @@ import (
 	"github.com/kardianos/osext"
 	"github.com/spf13/viper"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/protobuf/proto"
 )
 
 const (
@@ -149,29 +146,16 @@ func getConfigForUserAgent(mountConfig *cfg.Config) string {
 	return strings.Join(parts, ":")
 }
 
-// maxMountIDLen caps the mount ID sent in the telemetry payload. GCS clears
-// longer mount IDs on its side.
-const maxMountIDLen = 256
-
 // getMountConfigsHeader returns the base64url-encoded ConfigPayload sent on
 // GetStorageLayout, or "" if it can't be built, since telemetry must never fail
-// the mount. GCS base64url-decodes the whole value and drops it on failure, so
-// app name and mount-id travel as proto fields, not as extra text.
-func getMountConfigsHeader(mountConfig *cfg.Config, mountInstanceID string) string {
-	if mountConfig == nil {
-		return ""
-	}
-	payload := &pb.ConfigPayload{
-		Config:  mountConfig.ToProto(),
-		AppName: cfg.TruncateProtoString(mountConfig.AppName, cfg.MaxProtoStringLen),
-		MountId: cfg.TruncateProtoString(mountInstanceID, maxMountIDLen),
-	}
-	data, err := proto.Marshal(payload)
+// the mount.
+func getMountConfigsHeader(mountConfig *cfg.Config) string {
+	header, err := mountConfig.SerializeConfigToProtoBase64()
 	if err != nil {
-		logger.Warnf("Skipping mount configs telemetry: marshaling config payload: %v", err)
+		logger.Warnf("Skipping mount configs telemetry: %v", err)
 		return ""
 	}
-	return base64.RawURLEncoding.EncodeToString(data)
+	return header
 }
 
 func createStorageHandle(newConfig *cfg.Config, userAgent string, mountConfigsHeader string, metricHandle metrics.MetricHandle, isGKE bool, isDynamicMount bool) (storageHandle storage.StorageHandle, err error) {
@@ -242,7 +226,7 @@ func mountWithArgs(bucketName string, mountPoint string, newConfig *cfg.Config, 
 	if bucketName != canned.FakeBucketName {
 		mountInstanceID := logger.MountInstanceID(fsName(bucketName), newConfig.MountId)
 		userAgent := getUserAgent(newConfig.AppName, getConfigForUserAgent(newConfig), mountInstanceID)
-		mountConfigsHeader := getMountConfigsHeader(newConfig, mountInstanceID)
+		mountConfigsHeader := getMountConfigsHeader(newConfig)
 		logger.Info("Creating Storage handle...")
 		storageHandle, err = createStorageHandle(newConfig, userAgent, mountConfigsHeader, metricHandle, isGKE, isDynamicMount(bucketName))
 		if err != nil {
