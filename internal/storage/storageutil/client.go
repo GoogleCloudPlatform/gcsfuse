@@ -176,6 +176,9 @@ func CreateHttpClient(storageClientConfig *StorageClientConfig, tokenSrc oauth2.
 // FUSE op) stops waiting for a token.
 func CreateHttpClientWithTokenProvider(storageClientConfig *StorageClientConfig, tp gauth.TokenProvider, clientProtocol cfg.Protocol) (*http.Client, error) {
 	return createHttpClient(storageClientConfig, clientProtocol, func(base http.RoundTripper) (http.RoundTripper, error) {
+		if tp == nil {
+			return nil, fmt.Errorf("no token provider for authenticated HTTP client")
+		}
 		return &tokenProviderTransport{base: base, tp: tp}, nil
 	})
 }

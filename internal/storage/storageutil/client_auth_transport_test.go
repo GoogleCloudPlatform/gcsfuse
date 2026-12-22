@@ -24,6 +24,7 @@ import (
 	"testing"
 
 	"cloud.google.com/go/auth"
+	"github.com/googlecloudplatform/gcsfuse/v4/cfg"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -71,6 +72,24 @@ func TestTokenProviderTransport_SetsAuthHeaderWithRequestContext(t *testing.T) {
 	assert.Equal(t, "Bearer tok", gotAuth)
 	assert.Equal(t, "request-ctx", tp.gotCtx.Value(ctxKey{}), "token must be fetched with the request's context")
 	assert.Empty(t, req.Header.Get("Authorization"), "caller's request must not be modified")
+}
+
+func TestCreateHttpClientWithTokenProvider_NilProvider(t *testing.T) {
+	sc := GetDefaultStorageClientConfig("")
+
+	_, err := CreateHttpClientWithTokenProvider(&sc, nil, cfg.HTTP1)
+
+	assert.Error(t, err)
+}
+
+func TestCreateHttpClientWithTokenProvider_NilProviderAnonymous(t *testing.T) {
+	sc := GetDefaultStorageClientConfig("")
+	sc.AnonymousAccess = true
+
+	httpClient, err := CreateHttpClientWithTokenProvider(&sc, nil, cfg.HTTP1)
+
+	require.NoError(t, err)
+	assert.NotNil(t, httpClient)
 }
 
 func TestTokenProviderTransport_TokenErrorClosesBody(t *testing.T) {

@@ -47,6 +47,7 @@ func newTokenServer(t *testing.T, hits *atomic.Int32) *httptest.Server {
 }
 
 func Test_NewClientAuth_TokenUrlSuccess(t *testing.T) {
+	t.Setenv("GOOGLE_CLOUD_UNIVERSE_DOMAIN", "")
 	server := newTokenServer(t, nil)
 	config := &StorageClientConfig{
 		TokenUrl:          server.URL,
@@ -60,6 +61,26 @@ func Test_NewClientAuth_TokenUrlSuccess(t *testing.T) {
 	assert.Same(t, clientAuth.tokenProvider, clientAuth.TokenProvider())
 	assert.Equal(t, "googleapis.com", clientAuth.universeDomain)
 	assert.Len(t, clientAuth.ClientOptions(), 2) // UniverseDomain + AuthCredentials
+}
+
+func Test_NewClientAuth_TokenUrlHonorsUniverseDomainEnv(t *testing.T) {
+	t.Setenv("GOOGLE_CLOUD_UNIVERSE_DOMAIN", "example-universe.com")
+	server := newTokenServer(t, nil)
+
+	clientAuth, err := NewClientAuth(context.TODO(), &StorageClientConfig{TokenUrl: server.URL})
+
+	require.NoError(t, err)
+	assert.Equal(t, "example-universe.com", clientAuth.universeDomain)
+	ud, err := clientAuth.newCredentials().UniverseDomain(context.TODO())
+	require.NoError(t, err)
+	assert.Equal(t, "example-universe.com", ud)
+}
+
+func Test_ClientAuth_TokenProviderNilIsUntyped(t *testing.T) {
+	var clientAuth *ClientAuth
+
+	assert.Nil(t, clientAuth.TokenProvider())
+	assert.True(t, clientAuth.TokenProvider() == nil)
 }
 
 func Test_NewClientAuth_TokenUrlError(t *testing.T) {

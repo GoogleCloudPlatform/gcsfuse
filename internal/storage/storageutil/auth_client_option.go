@@ -48,6 +48,9 @@ type ClientAuth struct {
 // authenticated HTTP transport, which fetches the token with each request's
 // context.
 func (a *ClientAuth) TokenProvider() auth.TokenProvider {
+	if a == nil || a.tokenProvider == nil {
+		return nil // untyped nil, so callers' nil checks work
+	}
 	return a.tokenProvider
 }
 
@@ -114,9 +117,15 @@ func NewClientAuth(ctx context.Context, config *StorageClientConfig) (*ClientAut
 		}
 
 		tokenProvider := newRetryingTokenProvider(oauth2adapt.TokenProviderFromTokenSource(baseTokenSrc), policy)
+		// Honor GOOGLE_CLOUD_UNIVERSE_DOMAIN like google-api-go did when
+		// --token-url used option.WithTokenSource without a universe domain.
+		domain := os.Getenv("GOOGLE_CLOUD_UNIVERSE_DOMAIN")
+		if domain == "" {
+			domain = auth2.UniverseDomainDefault
+		}
 		return &ClientAuth{
 			tokenProvider:  tokenProvider,
-			universeDomain: auth2.UniverseDomainDefault,
+			universeDomain: domain,
 		}, nil
 	}
 
