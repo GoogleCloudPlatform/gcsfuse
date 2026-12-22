@@ -171,7 +171,7 @@ func createClientOptionForGRPCClient(ctx context.Context, clientConfig *storageu
 		if err != nil {
 			return nil, err
 		}
-		clientOpts = append(clientOpts, clientAuth.ClientOpts...)
+		clientOpts = append(clientOpts, clientAuth.ClientOptions()...)
 	} else {
 		var tokenSrc oauth2.TokenSource
 		tokenSrc, err = storageutil.CreateTokenSource(clientConfig)
@@ -378,7 +378,7 @@ func createHTTPClientHandle(ctx context.Context, clientConfig *storageutil.Stora
 			return nil, err
 		}
 		tokenSrc = clientAuth.TokenSource
-		clientOpts = append(clientOpts, clientAuth.ClientOpts...)
+		clientOpts = append(clientOpts, clientAuth.ClientOptions()...)
 	} else {
 		tokenSrc, err = storageutil.CreateTokenSource(clientConfig)
 		if err != nil {

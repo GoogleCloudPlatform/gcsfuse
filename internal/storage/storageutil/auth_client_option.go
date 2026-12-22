@@ -40,14 +40,44 @@ import (
 //   - mount does only one credential mint instead of one per client;
 //   - credential-fetch retries are coalesced across all clients.
 type ClientAuth struct {
-	// ClientOpts are the auth-related client options to pass to the Go storage
-	// and storage control clients.
-	ClientOpts []option.ClientOption
 	// TokenSource is the token source backed by the shared token provider; it is
 	// used to build the authenticated HTTP transport.
 	TokenSource oauth2.TokenSource
 
 	tokenProvider *retryingTokenProvider
+	// useTokenSource is true for the --token-url flow, where clients are
+	// authenticated with option.WithTokenSource(TokenSource).
+	useTokenSource bool
+	// universeDomain is the universe domain for the key file / ADC flow.
+	universeDomain string
+}
+
+// ClientOptions returns the auth-related client options to pass to one Go
+// storage or storage control client.
+//
+// Call it once per client: every call returns a new *auth.Credentials (all
+// backed by the same shared token provider). The credentials must not be
+// shared between clients because cloud.google.com/go/auth/httptransport (used
+// e.g. by the HTTP mTLS client) mutates creds.TokenProvider in place, which
+// would race with other clients reading it.
+func (a *ClientAuth) ClientOptions() []option.ClientOption {
+	if a.useTokenSource {
+		return []option.ClientOption{option.WithTokenSource(a.TokenSource)}
+	}
+	return []option.ClientOption{option.WithUniverseDomain(a.universeDomain), option.WithAuthCredentials(a.newCredentials())}
+}
+
+// newCredentials returns a new *auth.Credentials backed by the shared token
+// provider.
+func (a *ClientAuth) newCredentials() *auth.Credentials {
+	domain := a.universeDomain
+	// Temporary Workaround: We've created a small auth object here that omits the 'quota project ID'
+	// to bypass a known issue (b/442805436) in the current authentication library.
+	// TODO: Remove this workaround once issue b/442805436 is resolved in the library.
+	return auth.NewCredentials(&auth.CredentialsOptions{
+		TokenProvider:          a.tokenProvider,
+		UniverseDomainProvider: auth.CredentialsPropertyFunc(func(_ context.Context) (string, error) { return domain, nil }),
+	})
 }
 
 // MarkMountComplete switches the credential retry policy from the mount policy
@@ -85,9 +115,9 @@ func NewClientAuth(ctx context.Context, config *StorageClientConfig) (*ClientAut
 		tokenProvider := newRetryingTokenProvider(oauth2adapt.TokenProviderFromTokenSource(baseTokenSrc), policy)
 		tokenSrc := oauth2adapt.TokenSourceFromTokenProvider(tokenProvider)
 		return &ClientAuth{
-			ClientOpts:    []option.ClientOption{option.WithTokenSource(tokenSrc)},
-			TokenSource:   tokenSrc,
-			tokenProvider: tokenProvider,
+			TokenSource:    tokenSrc,
+			tokenProvider:  tokenProvider,
+			useTokenSource: true,
 		}, nil
 	}
 
@@ -129,17 +159,9 @@ func NewClientAuth(ctx context.Context, config *StorageClientConfig) (*ClientAut
 		}
 	}
 
-	// Temporary Workaround: We've created a small auth object here that omits the 'quota project ID'
-	// to bypass a known issue (b/442805436) in the current authentication library.
-	// TODO: Remove this workaround once issue b/442805436 is resolved in the library.
-	newCreds := auth.NewCredentials(&auth.CredentialsOptions{
-		TokenProvider:          tokenProvider,
-		UniverseDomainProvider: auth.CredentialsPropertyFunc(func(_ context.Context) (string, error) { return domain, nil }),
-	})
-
 	return &ClientAuth{
-		ClientOpts:    []option.ClientOption{option.WithUniverseDomain(domain), option.WithAuthCredentials(newCreds)},
-		TokenSource:   tokenSrc,
-		tokenProvider: tokenProvider,
+		TokenSource:    tokenSrc,
+		tokenProvider:  tokenProvider,
+		universeDomain: domain,
 	}, nil
 }

@@ -105,7 +105,7 @@ func TestNewStorageHandle_ControlAndHTTPClientsShareToken(t *testing.T) {
 	assert.EqualValues(t, 0, mints.Load(), "creating the handle must not mint a token")
 
 	// The control client authenticates through sc.clientAuth (its client
-	// options are sc.clientAuth.ClientOpts). Simulate its GetStorageLayout
+	// options come from sc.clientAuth.ClientOptions()). Simulate its GetStorageLayout
 	// token fetch at mount.
 	_, err = sc.clientAuth.TokenSource.Token()
 	require.NoError(t, err)

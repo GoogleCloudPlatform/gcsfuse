@@ -19,10 +19,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"cloud.google.com/go/auth"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -57,7 +59,7 @@ func Test_NewClientAuth_TokenUrlSuccess(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotNil(t, clientAuth.TokenSource)
 	assert.NotNil(t, clientAuth.tokenProvider)
-	assert.Len(t, clientAuth.ClientOpts, 1) // Only tokenSource option attached
+	assert.Len(t, clientAuth.ClientOptions(), 1) // Only tokenSource option attached
 }
 
 func Test_NewClientAuth_TokenUrlError(t *testing.T) {
@@ -139,7 +141,7 @@ func Test_NewClientAuth_FallbackToKeyFileSuccess(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotNil(t, clientAuth.TokenSource)
 	assert.NotNil(t, clientAuth.tokenProvider)
-	assert.Len(t, clientAuth.ClientOpts, 2) // UniverseDomain + AuthCredentials
+	assert.Len(t, clientAuth.ClientOptions(), 2) // UniverseDomain + AuthCredentials
 }
 
 func Test_NewClientAuth_FallbackToKeyFileWithMountRetries(t *testing.T) {
@@ -152,7 +154,7 @@ func Test_NewClientAuth_FallbackToKeyFileWithMountRetries(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.NotNil(t, clientAuth.TokenSource)
-	assert.Len(t, clientAuth.ClientOpts, 2) // UniverseDomain + AuthCredentials
+	assert.Len(t, clientAuth.ClientOptions(), 2) // UniverseDomain + AuthCredentials
 	assert.Equal(t, MountCredentialRetryPolicy(config), *clientAuth.tokenProvider.policy.Load())
 }
 
@@ -203,6 +205,38 @@ func Test_NewClientAuth_FallbackToKeyFileError(t *testing.T) {
 
 	assert.Error(t, err)
 	assert.Nil(t, clientAuth)
+}
+
+// Each client must get its own *auth.Credentials (httptransport mutates
+// creds.TokenProvider in place), all backed by the same shared token provider.
+func Test_ClientAuth_NewCredentialsPerClient(t *testing.T) {
+	clientAuth, err := NewClientAuth(context.TODO(), &StorageClientConfig{KeyFile: "testdata/key.json"})
+	require.NoError(t, err)
+
+	creds1 := clientAuth.newCredentials()
+	creds2 := clientAuth.newCredentials()
+
+	require.NotSame(t, creds1, creds2)
+	assert.Same(t, clientAuth.tokenProvider, creds1.TokenProvider)
+	assert.Same(t, clientAuth.tokenProvider, creds2.TokenProvider)
+	// Simulate httptransport wrapping one client's credentials concurrently with
+	// another client reading its own; must not race (run with -race) and must
+	// not affect the other client.
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		creds1.TokenProvider = auth.NewCachedTokenProvider(creds1.TokenProvider, nil)
+	}()
+	go func() {
+		defer wg.Done()
+		_ = creds2.TokenProvider
+	}()
+	wg.Wait()
+	assert.Same(t, clientAuth.tokenProvider, creds2.TokenProvider)
+	ud, err := creds2.UniverseDomain(context.TODO())
+	require.NoError(t, err)
+	assert.Equal(t, clientAuth.universeDomain, ud)
 }
 
 func Test_ClientAuth_NilSafe(t *testing.T) {
