@@ -252,24 +252,59 @@ func TestRetryingTokenProvider_CoalescesConcurrentCallers(t *testing.T) {
 	assert.EqualValues(t, 3, base.calls.Load())
 }
 
+// gatedTokenProvider blocks its first call until release is closed, signalling
+// started when that call begins. It records whether the first call's context
+// was still alive when released. Later calls return a token immediately.
+type gatedTokenProvider struct {
+	started       chan struct{}
+	release       chan struct{}
+	calls         atomic.Int32
+	firstCtxAlive atomic.Bool
+}
+
+func newGatedTokenProvider() *gatedTokenProvider {
+	return &gatedTokenProvider{started: make(chan struct{}), release: make(chan struct{})}
+}
+
+func (g *gatedTokenProvider) Token(ctx context.Context) (*auth.Token, error) {
+	if g.calls.Add(1) == 1 {
+		close(g.started)
+		<-g.release
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		g.firstCtxAlive.Store(true)
+		return &auth.Token{Value: "shared"}, nil
+	}
+	return &auth.Token{Value: "later"}, nil
+}
+
 func TestRetryingTokenProvider_CancelledCallerDoesNotFailOthers(t *testing.T) {
-	e := helperExitError(t)
-	base := &scriptedTokenProvider{errs: []error{e, e}, delay: 20 * time.Millisecond}
+	base := newGatedTokenProvider()
 	p := newRetryingTokenProvider(base, testPolicy(5, 5*time.Second))
 	leaderCtx, cancelLeader := context.WithCancel(context.Background())
 	leaderErr := make(chan error, 1)
-
 	go func() {
 		_, err := p.Token(leaderCtx)
 		leaderErr <- err
 	}()
-	time.Sleep(5 * time.Millisecond) // let the leader start the shared loop
-	cancelLeader()
-	tok, err := p.Token(context.Background())
+	<-base.started // the leader's shared loop is now in its first token fetch
 
-	require.NoError(t, err)
-	assert.Equal(t, "token-2", tok.Value)
+	// Cancel the leader while the shared loop is blocked: the leader stops
+	// waiting with an interrupt error.
+	cancelLeader()
 	gotLeaderErr := <-leaderErr
+	// A follower waits on the same (still running) loop.
+	followerErr := make(chan error, 1)
+	go func() {
+		_, err := p.Token(context.Background())
+		followerErr <- err
+	}()
+	close(base.release)
+
+	require.NoError(t, <-followerErr)
+	// The shared loop wasn't cancelled by the leader's cancellation.
+	assert.True(t, base.firstCtxAlive.Load())
 	assert.ErrorIs(t, gotLeaderErr, context.Canceled)
 	var interrupted *CredentialFetchInterruptedError
 	assert.ErrorAs(t, gotLeaderErr, &interrupted)
