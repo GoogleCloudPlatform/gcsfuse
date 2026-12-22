@@ -24,7 +24,6 @@ import (
 	"github.com/google/uuid"
 	auth2 "github.com/googlecloudplatform/gcsfuse/v4/internal/auth"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/logger"
-	"golang.org/x/oauth2"
 	"google.golang.org/api/option"
 )
 
@@ -40,16 +39,16 @@ import (
 //   - mount does only one credential mint instead of one per client;
 //   - credential-fetch retries are coalesced across all clients.
 type ClientAuth struct {
-	// TokenSource is the token source backed by the shared token provider; it is
-	// used to build the authenticated HTTP transport.
-	TokenSource oauth2.TokenSource
-
 	tokenProvider *retryingTokenProvider
-	// useTokenSource is true for the --token-url flow, where clients are
-	// authenticated with option.WithTokenSource(TokenSource).
-	useTokenSource bool
-	// universeDomain is the universe domain for the key file / ADC flow.
+	// universeDomain is the universe domain the credentials are valid for.
 	universeDomain string
+}
+
+// TokenProvider returns the shared token provider. It is used to build the
+// authenticated HTTP transport, which fetches the token with each request's
+// context.
+func (a *ClientAuth) TokenProvider() auth.TokenProvider {
+	return a.tokenProvider
 }
 
 // ClientOptions returns the auth-related client options to pass to one Go
@@ -60,10 +59,12 @@ type ClientAuth struct {
 // shared between clients because cloud.google.com/go/auth/httptransport (used
 // e.g. by the HTTP mTLS client) mutates creds.TokenProvider in place, which
 // would race with other clients reading it.
+//
+// option.WithAuthCredentials (rather than option.WithTokenSource) is used for
+// all auth flows, including --token-url: it selects go/auth's transports, which
+// fetch the token with the RPC's / request's context, so an interrupted FUSE op
+// stops waiting for a token. oauth2.TokenSource has no context parameter.
 func (a *ClientAuth) ClientOptions() []option.ClientOption {
-	if a.useTokenSource {
-		return []option.ClientOption{option.WithTokenSource(a.TokenSource)}
-	}
 	return []option.ClientOption{option.WithUniverseDomain(a.universeDomain), option.WithAuthCredentials(a.newCredentials())}
 }
 
@@ -113,11 +114,9 @@ func NewClientAuth(ctx context.Context, config *StorageClientConfig) (*ClientAut
 		}
 
 		tokenProvider := newRetryingTokenProvider(oauth2adapt.TokenProviderFromTokenSource(baseTokenSrc), policy)
-		tokenSrc := oauth2adapt.TokenSourceFromTokenProvider(tokenProvider)
 		return &ClientAuth{
-			TokenSource:    tokenSrc,
 			tokenProvider:  tokenProvider,
-			useTokenSource: true,
+			universeDomain: auth2.UniverseDomainDefault,
 		}, nil
 	}
 
@@ -128,7 +127,6 @@ func NewClientAuth(ctx context.Context, config *StorageClientConfig) (*ClientAut
 	}
 
 	tokenProvider := newRetryingTokenProvider(cred.TokenProvider, policy)
-	tokenSrc := oauth2adapt.TokenSourceFromTokenProvider(tokenProvider)
 
 	var domain string
 
@@ -160,7 +158,6 @@ func NewClientAuth(ctx context.Context, config *StorageClientConfig) (*ClientAut
 	}
 
 	return &ClientAuth{
-		TokenSource:    tokenSrc,
 		tokenProvider:  tokenProvider,
 		universeDomain: domain,
 	}, nil

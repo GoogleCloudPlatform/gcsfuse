@@ -57,9 +57,9 @@ func Test_NewClientAuth_TokenUrlSuccess(t *testing.T) {
 	clientAuth, err := NewClientAuth(context.TODO(), config)
 
 	require.NoError(t, err)
-	assert.NotNil(t, clientAuth.TokenSource)
-	assert.NotNil(t, clientAuth.tokenProvider)
-	assert.Len(t, clientAuth.ClientOptions(), 1) // Only tokenSource option attached
+	assert.Same(t, clientAuth.tokenProvider, clientAuth.TokenProvider())
+	assert.Equal(t, "googleapis.com", clientAuth.universeDomain)
+	assert.Len(t, clientAuth.ClientOptions(), 2) // UniverseDomain + AuthCredentials
 }
 
 func Test_NewClientAuth_TokenUrlError(t *testing.T) {
@@ -71,22 +71,47 @@ func Test_NewClientAuth_TokenUrlError(t *testing.T) {
 	assert.Nil(t, clientAuth)
 }
 
-func Test_NewClientAuth_TokenUrlTokenSourceGoesThroughRetryingTokenProvider(t *testing.T) {
+func Test_NewClientAuth_TokenUrlGoesThroughRetryingTokenProvider(t *testing.T) {
 	var hits atomic.Int32
 	server := newTokenServer(t, &hits)
 	config := &StorageClientConfig{TokenUrl: server.URL, ReuseTokenFromUrl: true}
 	clientAuth, err := NewClientAuth(context.TODO(), config)
 	require.NoError(t, err)
 
-	first, err := clientAuth.tokenProvider.Token(context.TODO())
+	first, err := clientAuth.TokenProvider().Token(context.TODO())
 	require.NoError(t, err)
-	tok, err := clientAuth.TokenSource.Token()
+	// What the gRPC / HTTP mTLS clients use (via option.WithAuthCredentials).
+	second, err := clientAuth.newCredentials().Token(context.TODO())
 
 	require.NoError(t, err)
 	assert.Equal(t, "dummy-token", first.Value)
-	assert.Equal(t, "dummy-token", tok.AccessToken)
-	// The token source is backed by the shared token provider: no second mint.
+	assert.Equal(t, "dummy-token", second.Value)
+	// Both go through the shared token provider: no second mint.
 	assert.EqualValues(t, 1, hits.Load())
+}
+
+// For --token-url, the caller's context must reach the shared token provider
+// (it previously went through an oauth2.TokenSource, which has no context), so
+// an interrupted op stops waiting for a slow token fetch.
+func Test_NewClientAuth_TokenUrlHonorsCallerContext(t *testing.T) {
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-release // token endpoint hangs
+	}))
+	t.Cleanup(server.Close)
+	t.Cleanup(func() { close(release) })
+	clientAuth, err := NewClientAuth(context.TODO(), &StorageClientConfig{TokenUrl: server.URL})
+	require.NoError(t, err)
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(50*time.Millisecond, cancel)
+	start := time.Now()
+
+	_, err = clientAuth.newCredentials().Token(ctx)
+
+	assert.ErrorIs(t, err, context.Canceled)
+	var interrupted *CredentialFetchInterruptedError
+	assert.ErrorAs(t, err, &interrupted)
+	assert.Less(t, time.Since(start), 5*time.Second)
 }
 
 func Test_NewClientAuth_InitialPolicy(t *testing.T) {
@@ -127,7 +152,7 @@ func Test_NewClientAuth_FallbackToKeyFileSuccess(t *testing.T) {
 	clientAuth, err := NewClientAuth(context.TODO(), config)
 
 	require.NoError(t, err)
-	assert.NotNil(t, clientAuth.TokenSource)
+	assert.NotNil(t, clientAuth.TokenProvider())
 	assert.NotNil(t, clientAuth.tokenProvider)
 	assert.Len(t, clientAuth.ClientOptions(), 2) // UniverseDomain + AuthCredentials
 }
@@ -141,7 +166,7 @@ func Test_NewClientAuth_FallbackToKeyFileWithMountRetries(t *testing.T) {
 	clientAuth, err := NewClientAuth(context.TODO(), config)
 
 	require.NoError(t, err)
-	assert.NotNil(t, clientAuth.TokenSource)
+	assert.NotNil(t, clientAuth.TokenProvider())
 	assert.Len(t, clientAuth.ClientOptions(), 2) // UniverseDomain + AuthCredentials
 	assert.Equal(t, mountCredentialRetryPolicy(config), *clientAuth.tokenProvider.policy.Load())
 }

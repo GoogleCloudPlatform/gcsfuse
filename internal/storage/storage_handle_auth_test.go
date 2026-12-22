@@ -22,6 +22,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/googlecloudplatform/gcsfuse/v4/cfg"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/storageutil"
@@ -107,7 +108,7 @@ func TestNewStorageHandle_ControlAndHTTPClientsShareToken(t *testing.T) {
 	// The control client authenticates through sc.clientAuth (its client
 	// options come from sc.clientAuth.ClientOptions()). Simulate its GetStorageLayout
 	// token fetch at mount.
-	_, err = sc.clientAuth.TokenSource.Token()
+	_, err = sc.clientAuth.TokenProvider().Token(context.Background())
 	require.NoError(t, err)
 	require.EqualValues(t, 1, mints.Load())
 	// Then the data client is created and used, as on the first workload op.
@@ -119,4 +120,34 @@ func TestNewStorageHandle_ControlAndHTTPClientsShareToken(t *testing.T) {
 	assert.Equal(t, []string{"Bearer dummy-token"}, authHeaders())
 	assert.EqualValues(t, 1, mints.Load(), "the HTTP client must reuse the token fetched at mount")
 	sh.MarkMountComplete()
+}
+
+// An HTTP request whose context is cancelled while the token fetch is slow must
+// return promptly with the context error (EINTR), not wait for the token.
+func TestHTTPClient_CancelledRequestStopsWaitingForToken(t *testing.T) {
+	release := make(chan struct{})
+	tokenServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-release // token endpoint hangs
+	}))
+	t.Cleanup(tokenServer.Close)
+	t.Cleanup(func() { close(release) })
+	gcsServer, authHeaders := newFakeGCSJSONServer(t)
+	sh, err := NewStorageHandle(context.Background(), tokenURLClientConfig(tokenServer.URL, gcsServer.URL), "")
+	require.NoError(t, err)
+	httpClient, err := sh.(*storageClient).getClient(context.Background(), false, TestBucketName, "")
+	require.NoError(t, err)
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(50*time.Millisecond, cancel)
+	start := time.Now()
+
+	_, err = httpClient.Bucket(TestBucketName).Object("obj").Attrs(ctx)
+
+	require.Error(t, err)
+	// google-api-go replaces the transport error with ctx.Err() once the
+	// request context is done, so only the context error is asserted here.
+	assert.ErrorIs(t, err, context.Canceled)
+	// Without the request context reaching the token provider, this would
+	// block until the token fetch gives up (~30s).
+	assert.Less(t, time.Since(start), 5*time.Second)
+	assert.Empty(t, authHeaders(), "no request should reach GCS without a token")
 }

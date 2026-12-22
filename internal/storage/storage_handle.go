@@ -383,7 +383,6 @@ func createHTTPClientHandle(ctx context.Context, clientConfig *storageutil.Stora
 		if err != nil {
 			return nil, err
 		}
-		tokenSrc = clientAuth.TokenSource
 		clientOpts = append(clientOpts, clientAuth.ClientOptions()...)
 	} else {
 		tokenSrc, err = storageutil.CreateTokenSource(clientConfig)
@@ -403,7 +402,13 @@ func createHTTPClientHandle(ctx context.Context, clientConfig *storageutil.Stora
 	// Add WithHttpClient option.
 	if clientProtocol != cfg.HTTPMtls {
 		var httpClient *http.Client
-		httpClient, err = storageutil.CreateHttpClient(clientConfig, tokenSrc, clientProtocol)
+		if clientConfig.EnableGoogleLibAuth && !clientConfig.AnonymousAccess {
+			// Fetches the token with each request's context, so an interrupted
+			// FUSE op stops waiting for a token.
+			httpClient, err = storageutil.CreateHttpClientWithTokenProvider(clientConfig, clientAuth.TokenProvider(), clientProtocol)
+		} else {
+			httpClient, err = storageutil.CreateHttpClient(clientConfig, tokenSrc, clientProtocol)
+		}
 		if err != nil {
 			err = fmt.Errorf("while creating http endpoint: %w", err)
 			return
