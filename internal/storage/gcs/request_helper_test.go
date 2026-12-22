@@ -81,7 +81,6 @@ func TestCreateObjectRequest(t *testing.T) {
 				ContentEncoding:          "gzip",
 				ContentType:              "text/plain",
 				CustomTime:               now.Add(-24 * time.Hour).String(),
-				EventBasedHold:           true,
 				StorageClass:             "STANDARD",
 				ChunkRetryDeadlineSecs:   120,
 				ChunkTransferTimeoutSecs: 60,

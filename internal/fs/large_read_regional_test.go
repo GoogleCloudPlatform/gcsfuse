@@ -175,7 +175,7 @@ func TestNewFileSystem_FuseMaxRequestSizeKbNotSetAllowedForRapid(t *testing.T) {
 	serverCfg := &fs.ServerConfig{
 		NewConfig: &cfg.Config{
 			FileSystem: cfg.FileSystemConfig{
-				FuseMaxRequestSizeKb: int64(cfg.StorageClassRapid.DefaultFuseMaxRequestSizeKb()),
+				FuseMaxRequestSizeKb: int64(cfg.BucketTypeZonal.DefaultFuseMaxRequestSizeKb()),
 			},
 		},
 		ViperConfig: viper.New(),
