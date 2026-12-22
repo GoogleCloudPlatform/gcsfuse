@@ -26,12 +26,20 @@ func (*noopMetrics) BufferedReadFallbackTriggerCount(inc int64, reason Reason) {
 
 func (*noopMetrics) BufferedReadReadLatency(ctx context.Context, latency time.Duration) {}
 
+func (*noopMetrics) FileCacheEvictBytesCount(inc int64, evictReason EvictReason) {}
+
+func (*noopMetrics) FileCacheIngestBytesCount(inc int64) {}
+
 func (*noopMetrics) FileCacheReadBytesCount(inc int64, readType ReadType) {}
 
 func (*noopMetrics) FileCacheReadCount(inc int64, cacheHit bool, readType ReadType) {}
 
 func (*noopMetrics) FileCacheReadLatencies(ctx context.Context, latency time.Duration, cacheHit bool) {
 }
+
+func (*noopMetrics) FileCacheSize(inc int64) {}
+
+func (*noopMetrics) FsOpsClientLatencies(ctx context.Context, latency time.Duration, fsOp FsOp) {}
 
 func (*noopMetrics) FsOpsCount(inc int64, fsOp FsOp) {}
 
@@ -43,6 +51,8 @@ func (*noopMetrics) FsReadBytesCount(inc int64) {}
 
 func (*noopMetrics) FsStreamingWriteFallbackCount(inc int64, openMode OpenMode, writeFallbackReason WriteFallbackReason) {
 }
+
+func (*noopMetrics) FsWriteBytesCount(inc int64) {}
 
 func (*noopMetrics) GcsDownloadBytesCount(inc int64, readType ReadType) {}
 
@@ -60,6 +70,11 @@ func (*noopMetrics) GcsRequestLatencies(ctx context.Context, latency time.Durati
 func (*noopMetrics) GcsRetryCount(inc int64, retryErrorCategory RetryErrorCategory) {}
 
 func (*noopMetrics) GcsUploadBytesCount(inc int64) {}
+
+func (*noopMetrics) MetadataCacheEvictBytesCount(inc int64, entryStatus EntryStatus, evictReason EvictReason) {
+}
+
+func (*noopMetrics) MetadataCacheIngestBytesCount(inc int64, entryStatus EntryStatus) {}
 
 func (*noopMetrics) MetadataCacheReadCount(inc int64, cacheHit bool, entryStatus EntryStatus, lookupDetail LookupDetail) {
 }

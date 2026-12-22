@@ -29,6 +29,14 @@ const (
 	EntryStatusPositiveAttr EntryStatus = "positive"
 )
 
+// EvictReason is a custom type for the evict_reason attribute.
+type EvictReason string
+
+const (
+	EvictReasonCapacityAttr     EvictReason = "capacity"
+	EvictReasonInvalidationAttr EvictReason = "invalidation"
+)
+
 // FsErrorCategory is a custom type for the fs_error_category attribute.
 type FsErrorCategory string
 
@@ -191,6 +199,12 @@ type MetricHandle interface {
 	// BufferedReadReadLatency - The cumulative distribution of latencies for ReadAt calls served by the buffered reader.
 	BufferedReadReadLatency(ctx context.Context, latency time.Duration)
 
+	// FileCacheEvictBytesCount - The cumulative number of bytes removed from the file cache, by evict_reason: capacity (evicted to make room for new entries) or invalidation (removed due to object modification, deletion, or failed/invalidated downloads).
+	FileCacheEvictBytesCount(inc int64, evictReason EvictReason)
+
+	// FileCacheIngestBytesCount - The cumulative number of bytes added to the file cache, using the same size accounting as file_cache/size. By default, a file's accounted size is counted when caching starts on a read miss (before the download finishes); when chunk caching is enabled, bytes are counted as chunks are downloaded.
+	FileCacheIngestBytesCount(inc int64)
+
 	// FileCacheReadBytesCount - The cumulative number of bytes read from file cache along with read type - Sequential/Random
 	FileCacheReadBytesCount(inc int64, readType ReadType)
 
@@ -199,6 +213,12 @@ type MetricHandle interface {
 
 	// FileCacheReadLatencies - The cumulative distribution of the file cache read latencies along with cache hit - true/false.
 	FileCacheReadLatencies(ctx context.Context, latency time.Duration, cacheHit bool)
+
+	// FileCacheSize - The current size (in bytes) of entries in the file cache, including space reserved for downloads in progress.
+	FileCacheSize(inc int64)
+
+	// FsOpsClientLatencies - The cumulative distribution of file system operation latencies spent in GCSFuse itself: total operation latency minus the wall-clock time spent waiting on GCS requests. Operations served without GCS have a client latency equal to their full latency.
+	FsOpsClientLatencies(ctx context.Context, latency time.Duration, fsOp FsOp)
 
 	// FsOpsCount - The cumulative number of ops processed by the file system.
 	FsOpsCount(inc int64, fsOp FsOp)
@@ -214,6 +234,9 @@ type MetricHandle interface {
 
 	// FsStreamingWriteFallbackCount - The cumulative number of streaming write fallbacks with reason attached
 	FsStreamingWriteFallbackCount(inc int64, openMode OpenMode, writeFallbackReason WriteFallbackReason)
+
+	// FsWriteBytesCount - The cumulative number of bytes GCSFuse accepted from successful file write requests, regardless of write path (streaming or staged). Its rate gives the write throughput received by GCSFuse rather than GCS upload throughput. Bytes are counted when the FUSE write succeeds, even if a subsequent upload fails.
+	FsWriteBytesCount(inc int64)
 
 	// GcsDownloadBytesCount - The cumulative number of bytes downloaded from GCS along with type - Sequential/Random
 	GcsDownloadBytesCount(inc int64, readType ReadType)
@@ -236,8 +259,14 @@ type MetricHandle interface {
 	// GcsRetryCount - The cumulative number of retry requests made to GCS.
 	GcsRetryCount(inc int64, retryErrorCategory RetryErrorCategory)
 
-	// GcsUploadBytesCount - The cumulative number of bytes GCSFuse handed to the GCS Go SDK for object uploads (staged, streaming and zonal appendable writes). Bytes handed over before a failed upload are counted, as in gcs/download_bytes_count. Its rate gives the upload throughput to GCS. Changing part of an existing object re-uploads the whole object, so this can be higher than fs/write_bytes_count.
+	// GcsUploadBytesCount - The cumulative number of bytes GCSFuse passed to the GCS client for object uploads across staged, streaming, and appendable writes. Bytes passed before a failed upload are still counted. Its rate gives the upload throughput to GCS and can exceed fs/write_bytes_count (for example, when modifying a non-appendable object requires re-uploading the full object, or on retries/failed uploads).
 	GcsUploadBytesCount(inc int64)
+
+	// MetadataCacheEvictBytesCount - The cumulative number of bytes removed from the metadata (stat) cache, by entry_status and evict_reason: capacity (evicted by the LRU to make room for new entries) or invalidation (expired, or erased because the object changed or was deleted). Overwriting an existing entry is not counted. Sizes are the same estimates that metadata_cache/size uses.
+	MetadataCacheEvictBytesCount(inc int64, entryStatus EntryStatus, evictReason EvictReason)
+
+	// MetadataCacheIngestBytesCount - The cumulative number of bytes of entries inserted into the metadata (stat) cache, including entries that overwrite an existing one, by entry_status. Sizes are the same estimates that metadata_cache/size uses.
+	MetadataCacheIngestBytesCount(inc int64, entryStatus EntryStatus)
 
 	// MetadataCacheReadCount - Total number of read requests to the metadata cache. Use attributes to analyze hit/miss ratios, entry types, and specific lookup outcomes (e.g., expiration vs. total absence).
 	MetadataCacheReadCount(inc int64, cacheHit bool, entryStatus EntryStatus, lookupDetail LookupDetail)

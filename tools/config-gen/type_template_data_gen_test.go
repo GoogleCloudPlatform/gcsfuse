@@ -129,6 +129,48 @@ func TestFormatReservedTags(t *testing.T) {
 	}
 }
 
+func TestComputeNextProtoTag(t *testing.T) {
+	testCases := []struct {
+		name        string
+		params      []Param
+		retiredTags []int
+		expected    int
+	}{
+		{
+			name:        "Empty",
+			params:      nil,
+			retiredTags: nil,
+			expected:    1,
+		},
+		{
+			name: "ActiveMaxHighest",
+			params: []Param{
+				{ProtoTag: 2},
+				{ProtoTag: 5},
+			},
+			retiredTags: []int{1, 3},
+			expected:    6,
+		},
+		{
+			name: "RetiredMaxHighest",
+			params: []Param{
+				{ProtoTag: 1},
+				{ProtoTag: 2},
+			},
+			retiredTags: []int{3, 4},
+			expected:    5,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			actual := computeNextProtoTag(tc.params, tc.retiredTags)
+
+			assert.Equal(t, tc.expected, actual)
+		})
+	}
+}
+
 func TestConstructTypeTemplateData(t *testing.T) {
 	params := []Param{
 		{

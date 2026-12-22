@@ -155,7 +155,6 @@ func (oc *composeObjectCreator) Create(
 			ContentEncoding:     srcObject.ContentEncoding,
 			ContentType:         srcObject.ContentType,
 			CustomTime:          srcObject.CustomTime,
-			EventBasedHold:      srcObject.EventBasedHold,
 			StorageClass:        srcObject.StorageClass,
 			DeleteSourceObjects: true,
 		})
