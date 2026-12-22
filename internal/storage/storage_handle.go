@@ -93,6 +93,12 @@ type StorageHandle interface {
 	//
 	// A user-project is required for all operations on Requester Pays buckets.
 	BucketHandle(ctx context.Context, bucketName string, billingProject string) (bh *bucketHandle, err error)
+
+	// MarkMountComplete must be called once the mount sequence is done
+	// (successfully or not). It switches credential-fetch retries from the
+	// mount policy (which follows the user's retry config and may be
+	// unlimited) to the bounded serving policy.
+	MarkMountComplete()
 }
 
 type storageClient struct {
@@ -567,13 +573,11 @@ func NewStorageHandle(ctx context.Context, clientConfig storageutil.StorageClien
 	return
 }
 
-// MarkMountComplete switches the storage handle's credential retry policy from
-// the mount policy to the serving policy. Call it once the mount sequence is
-// done (successfully or not).
-func MarkMountComplete(sh StorageHandle) {
-	if sc, ok := sh.(*storageClient); ok {
-		sc.clientAuth.MarkMountComplete()
-	}
+// MarkMountComplete switches the credential retry policy from the mount
+// policy to the serving policy. No-op when there is no shared client auth
+// (anonymous access or legacy auth).
+func (sh *storageClient) MarkMountComplete() {
+	sh.clientAuth.MarkMountComplete()
 }
 
 func (sh *storageClient) getClient(ctx context.Context, isBucketRapid bool, bucketName string, billingProject string) (*storage.Client, error) {

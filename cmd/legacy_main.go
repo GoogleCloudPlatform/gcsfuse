@@ -254,7 +254,7 @@ func mountWithArgs(bucketName string, mountPoint string, newConfig *cfg.Config, 
 		// (e.g. GetStorageLayout) fetches the first token through the token
 		// provider shared by all GCS clients of this mount, so the data clients
 		// start with a cached token.
-		defer storage.MarkMountComplete(storageHandle)
+		defer storageHandle.MarkMountComplete()
 	}
 
 	// Mount the file system.

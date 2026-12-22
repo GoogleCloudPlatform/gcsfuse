@@ -85,7 +85,7 @@ func TestNewStorageHandle_NoClientAuthForAnonymousOrLegacyAuth(t *testing.T) {
 
 			require.NoError(t, err)
 			assert.Nil(t, sh.(*storageClient).clientAuth)
-			MarkMountComplete(sh) // must not panic
+			sh.MarkMountComplete() // must not panic
 		})
 	}
 }
@@ -118,5 +118,5 @@ func TestNewStorageHandle_ControlAndHTTPClientsShareToken(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"Bearer dummy-token"}, authHeaders())
 	assert.EqualValues(t, 1, mints.Load(), "the HTTP client must reuse the token fetched at mount")
-	MarkMountComplete(sh)
+	sh.MarkMountComplete()
 }
