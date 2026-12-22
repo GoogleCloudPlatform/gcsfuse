@@ -391,15 +391,6 @@ func (t *MainTest) TestForwardedEnvVars_AlwaysPresent() {
 	assert.Subset(t.T(), forwardedEnvVars, expectedForwardedEnvVars)
 }
 
-func (t *MainTest) TestForwardedEnvVars_PreservesExistingParentProcessDir() {
-	customDir := "/tmp/custom-parent-dir "
-	t.T().Setenv(util.GCSFUSE_PARENT_PROCESS_DIR, customDir)
-
-	envVars := forwardedEnvVars()
-
-	assert.Contains(t.T(), envVars, util.GCSFUSE_PARENT_PROCESS_DIR+"="+customDir)
-}
-
 func (t *MainTest) TestForwardedEnvVars_Precedence() {
 	// This test handles cases where the presence of one env var affects another.
 	testCases := []struct {

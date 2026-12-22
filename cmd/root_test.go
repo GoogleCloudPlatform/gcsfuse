@@ -3355,10 +3355,7 @@ func TestDaemonChild_RelativeMountPointResolution(t *testing.T) {
 			parentDir := filepath.Join(baseDir, tc.parentDirName)
 			require.NoError(t, os.MkdirAll(filepath.Join(parentDir, "mnt"), 0755))
 
-			origWd, err := os.Getwd()
-			require.NoError(t, err)
-			require.NoError(t, os.Chdir(parentDir))
-			t.Cleanup(func() { _ = os.Chdir(origWd) })
+			t.Chdir(parentDir)
 
 			parentArgs := []string{"gcsfuse", "--foreground=false", "my-bucket", tc.mountPointArg}
 			parentInfo, _, parentMountPoint := executeRootCmdForTest(t, parentArgs)
@@ -3367,7 +3364,7 @@ func TestDaemonChild_RelativeMountPointResolution(t *testing.T) {
 			// Simulate daemonize.Run changing working directory to "/" while
 			// forwarding GCSFUSE_PARENT_PROCESS_DIR from the parent.
 			t.Setenv(util.GCSFUSE_PARENT_PROCESS_DIR, parentDir)
-			require.NoError(t, os.Chdir("/"))
+			t.Chdir("/")
 
 			childArgv := append([]string{"gcsfuse"}, daemonArgs(parentArgs[1:], parentInfo.dashTailLen)...)
 			childInfo, _, childMountPoint := executeRootCmdForTest(t, childArgv)

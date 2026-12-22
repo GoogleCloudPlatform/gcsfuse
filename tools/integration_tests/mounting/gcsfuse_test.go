@@ -594,6 +594,7 @@ func (t *GcsfuseTest) ExplicitForegroundFalse() {
 
 			// The file system should be available.
 			fi, err := os.Lstat(path.Join(t.dir, canned.TopLevelFile))
+
 			AssertEq(nil, err, "case %s", tc.name)
 			ExpectEq(os.FileMode(0644), fi.Mode(), "case %s", tc.name)
 			ExpectEq(len(canned.TopLevelFile_Contents), fi.Size(), "case %s", tc.name)
