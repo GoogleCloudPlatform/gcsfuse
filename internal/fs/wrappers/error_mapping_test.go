@@ -142,28 +142,12 @@ func (testSuite *ErrorMapping) TestCredentialFetchErrorGrpcPathIsEIO() {
 	assert.Equal(testSuite.T(), DefaultFSError, gotErrno)
 }
 
-func (testSuite *ErrorMapping) TestCredentialFetchErrorPlainString403IsEIO() {
-	// Plain-string go/auth errors are not treated as definitive denials.
-	credErr := &storageutil.CredentialFetchError{Attempts: 1, Permanent: true, Err: fmt.Errorf("credentials: status code 403: denied")}
+func (testSuite *ErrorMapping) TestCredentialFetchError403IsEIO() {
+	credErr := &storageutil.CredentialFetchError{Attempts: 1, Err: &auth.Error{Response: &http.Response{StatusCode: http.StatusForbidden}}}
 
 	gotErrno := errno(fmt.Errorf("StatObject: %v", credErr))
 
 	assert.Equal(testSuite.T(), DefaultFSError, gotErrno)
-}
-
-func (testSuite *ErrorMapping) TestCredentialAccessDeniedIsEACCES() {
-	credErr := &storageutil.CredentialFetchError{
-		Attempts:     1,
-		Permanent:    true,
-		AccessDenied: true,
-		Err:          &auth.Error{Response: &http.Response{StatusCode: http.StatusForbidden}},
-	}
-	httpErr := &url.Error{Op: "Get", URL: "https://storage.googleapis.com/storage/v1/b/bucket/o/obj", Err: credErr}
-	grpcErr := status.Errorf(codes.Unauthenticated, "transport: per-RPC creds failed due to error: %v", credErr)
-
-	assert.Equal(testSuite.T(), syscall.EACCES, errno(fmt.Errorf("StatObject: %w", httpErr)))
-	assert.Equal(testSuite.T(), syscall.EACCES, errno(fmt.Errorf("StatObject: %v", credErr)))
-	assert.Equal(testSuite.T(), syscall.EACCES, errno(grpcErr))
 }
 
 func (testSuite *ErrorMapping) TestServerSideUnauthenticatedStillEACCES() {

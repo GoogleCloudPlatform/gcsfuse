@@ -86,16 +86,16 @@ func (a *ClientAuth) MarkMountComplete() {
 	if a == nil || a.tokenProvider == nil {
 		return
 	}
-	a.tokenProvider.SetPolicy(ServingCredentialRetryPolicy)
+	a.tokenProvider.setPolicy(servingCredentialRetryPolicy)
 }
 
 // initialCredentialRetryPolicy returns the credential retry policy to use
 // until the mount completes.
-func initialCredentialRetryPolicy(config *StorageClientConfig) CredentialRetryPolicy {
+func initialCredentialRetryPolicy(config *StorageClientConfig) credentialRetryPolicy {
 	if config.EnableMountRetries {
-		return MountCredentialRetryPolicy(config)
+		return mountCredentialRetryPolicy(config)
 	}
-	return ServingCredentialRetryPolicy
+	return servingCredentialRetryPolicy
 }
 
 // NewClientAuth returns the shared client auth, using either a token URL or

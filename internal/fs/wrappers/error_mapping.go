@@ -73,16 +73,12 @@ func errno(err error) error {
 	}
 
 	// Credential-fetch failures (credential helper, STS, IAMCredentials, MDS,
-	// token URL) after bounded retries by the shared retryingTokenProvider.
-	// Only a definitive, typed 401/403 from the credential backend maps to
-	// EACCES. Exhausted transient failures (and plain-string go/auth errors)
-	// stay EIO, so that callers' EIO retry layers still apply and triage isn't
-	// pointed at IAM. This must run before the gRPC status check below, which
-	// maps every Unauthenticated (including per-RPC creds failures) to EACCES.
+	// token URL) that were already retried by the shared token provider. They
+	// map to EIO (not EACCES), so that callers' EIO retry layers still apply
+	// and triage isn't pointed at IAM. This must run before the gRPC status
+	// check below, which maps every Unauthenticated (including per-RPC creds
+	// failures) to EACCES.
 	if storageutil.IsCredentialFetchError(err) {
-		if storageutil.IsCredentialAccessDenied(err) {
-			return syscall.EACCES
-		}
 		return DefaultFSError
 	}
 
