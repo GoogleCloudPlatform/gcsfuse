@@ -21,6 +21,7 @@ import (
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -93,12 +94,29 @@ func Test_NewClientAuth_InitialPolicy(t *testing.T) {
 		enableMountRetries bool
 		want               CredentialRetryPolicy
 	}{
-		{name: "mount retries enabled", enableMountRetries: true, want: MountCredentialRetryPolicy},
+		{
+			name:               "mount retries enabled: follows user retry config",
+			enableMountRetries: true,
+			want: CredentialRetryPolicy{
+				Budget:            0,
+				MaxAttempts:       0, // unlimited, as with --max-retry-attempts=0
+				PerAttemptTimeout: DefaultRetryDeadline,
+				InitialBackoff:    DefaultInitialBackoff,
+				MaxBackoff:        30 * time.Second,
+				Multiplier:        2,
+			},
+		},
 		{name: "mount retries disabled", enableMountRetries: false, want: ServingCredentialRetryPolicy},
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			config := &StorageClientConfig{TokenUrl: server.URL, EnableMountRetries: tc.enableMountRetries}
+			config := &StorageClientConfig{
+				TokenUrl:           server.URL,
+				EnableMountRetries: tc.enableMountRetries,
+				MaxRetryAttempts:   0,
+				MaxRetrySleep:      30 * time.Second,
+				RetryMultiplier:    2,
+			}
 
 			clientAuth, err := NewClientAuth(context.TODO(), config)
 
@@ -135,7 +153,47 @@ func Test_NewClientAuth_FallbackToKeyFileWithMountRetries(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotNil(t, clientAuth.TokenSource)
 	assert.Len(t, clientAuth.ClientOpts, 2) // UniverseDomain + AuthCredentials
-	assert.Equal(t, MountCredentialRetryPolicy, *clientAuth.tokenProvider.policy.Load())
+	assert.Equal(t, MountCredentialRetryPolicy(config), *clientAuth.tokenProvider.policy.Load())
+}
+
+func TestMountCredentialRetryPolicy(t *testing.T) {
+	testCases := []struct {
+		name   string
+		config StorageClientConfig
+		want   CredentialRetryPolicy
+	}{
+		{
+			name:   "user-limited attempts and custom backoff",
+			config: StorageClientConfig{MaxRetryAttempts: 10, MaxRetrySleep: 5 * time.Second, RetryMultiplier: 1.5},
+			want: CredentialRetryPolicy{
+				MaxAttempts: 10, PerAttemptTimeout: DefaultRetryDeadline,
+				InitialBackoff: DefaultInitialBackoff, MaxBackoff: 5 * time.Second, Multiplier: 1.5,
+			},
+		},
+		{
+			name:   "max-retry-sleep below initial backoff",
+			config: StorageClientConfig{MaxRetrySleep: 100 * time.Millisecond, RetryMultiplier: 2},
+			want: CredentialRetryPolicy{
+				PerAttemptTimeout: DefaultRetryDeadline,
+				InitialBackoff:    100 * time.Millisecond, MaxBackoff: 100 * time.Millisecond, Multiplier: 2,
+			},
+		},
+		{
+			name:   "invalid backoff settings fall back to serving defaults",
+			config: StorageClientConfig{MaxRetryAttempts: -1, MaxRetrySleep: 0, RetryMultiplier: 0},
+			want: CredentialRetryPolicy{
+				PerAttemptTimeout: DefaultRetryDeadline,
+				InitialBackoff:    DefaultInitialBackoff,
+				MaxBackoff:        ServingCredentialRetryPolicy.MaxBackoff,
+				Multiplier:        ServingCredentialRetryPolicy.Multiplier,
+			},
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, MountCredentialRetryPolicy(&tc.config))
+		})
+	}
 }
 
 func Test_NewClientAuth_FallbackToKeyFileError(t *testing.T) {

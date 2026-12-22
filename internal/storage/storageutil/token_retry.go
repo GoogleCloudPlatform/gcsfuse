@@ -52,10 +52,10 @@ import (
 // credential fetch.
 type CredentialRetryPolicy struct {
 	// Budget is the total wall-clock time of one (shared) retry loop. 0 means
-	// no time limit (MaxAttempts must then be > 0).
+	// no time limit. If both Budget and MaxAttempts are 0, transient errors are
+	// retried until they succeed (used at mount with --max-retry-attempts=0).
 	Budget time.Duration
-	// MaxAttempts caps the number of attempts in one retry loop. 0 means no cap
-	// (Budget must then be > 0).
+	// MaxAttempts caps the number of attempts in one retry loop. 0 means no cap.
 	MaxAttempts int
 	// PerAttemptTimeout bounds each individual token fetch. The executable
 	// credential helper additionally enforces its own timeout.
@@ -80,20 +80,36 @@ var (
 		MaxBackoff:        8 * time.Second,
 		Multiplier:        2,
 	}
-
-	// MountCredentialRetryPolicy is used during mount when mount retries are
-	// enabled (--enable-mount-retries). Fleet-wide mount storms are the worst
-	// case for the credential backends, and failing pod start-up is more
-	// expensive than waiting, so the budget is much longer.
-	MountCredentialRetryPolicy = CredentialRetryPolicy{
-		Budget:            5 * time.Minute,
-		MaxAttempts:       0,
-		PerAttemptTimeout: 30 * time.Second,
-		InitialBackoff:    1 * time.Second,
-		MaxBackoff:        30 * time.Second,
-		Multiplier:        2,
-	}
 )
+
+// MountCredentialRetryPolicy returns the credential retry policy used during
+// mount when mount retries are enabled (--enable-mount-retries).
+//
+// It follows the user's GCS retry settings, exactly like the mount-time token
+// retries did before: --max-retry-attempts (0 = unlimited, the default),
+// --max-retry-sleep and --retry-multiplier, with no wall-clock limit. Mount
+// start-up delays (metadata server readiness, IAM propagation, fleet-wide
+// mount storms) can last minutes, and failing pod start-up is more expensive
+// than waiting. Permanent errors still fail fast. Once the mount completes,
+// the serving policy is used instead.
+func MountCredentialRetryPolicy(config *StorageClientConfig) CredentialRetryPolicy {
+	maxBackoff := config.MaxRetrySleep
+	if maxBackoff <= 0 {
+		maxBackoff = ServingCredentialRetryPolicy.MaxBackoff
+	}
+	multiplier := config.RetryMultiplier
+	if multiplier <= 1 {
+		multiplier = ServingCredentialRetryPolicy.Multiplier
+	}
+	return CredentialRetryPolicy{
+		Budget:            0,
+		MaxAttempts:       max(config.MaxRetryAttempts, 0),
+		PerAttemptTimeout: DefaultRetryDeadline,
+		InitialBackoff:    min(DefaultInitialBackoff, maxBackoff),
+		MaxBackoff:        maxBackoff,
+		Multiplier:        multiplier,
+	}
+}
 
 const (
 	// CredentialFetchErrPrefix is the GCSFuse-owned prefix of every

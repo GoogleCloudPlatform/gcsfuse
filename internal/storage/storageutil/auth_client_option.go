@@ -63,7 +63,7 @@ func (a *ClientAuth) MarkMountComplete() {
 // until the mount completes.
 func initialCredentialRetryPolicy(config *StorageClientConfig) CredentialRetryPolicy {
 	if config.EnableMountRetries {
-		return MountCredentialRetryPolicy
+		return MountCredentialRetryPolicy(config)
 	}
 	return ServingCredentialRetryPolicy
 }

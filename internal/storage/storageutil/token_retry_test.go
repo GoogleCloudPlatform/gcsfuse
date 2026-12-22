@@ -344,6 +344,32 @@ func TestRetryingTokenProvider_SharedBackoffLevel(t *testing.T) {
 	assert.EqualValues(t, 0, p.backoffLevel.Load())
 }
 
+func TestRetryingTokenProvider_UnlimitedMountPolicy(t *testing.T) {
+	// Budget=0 and MaxAttempts=0 (mount with --max-retry-attempts=0): transient
+	// errors are retried until success, permanent errors still fail fast.
+	unlimited := fastPolicy(0, 0)
+	transient := helperExitError(t)
+	errs := make([]error, 20)
+	for i := range errs {
+		errs[i] = transient
+	}
+	base := &scriptedTokenProvider{errs: errs}
+	p := newRetryingTokenProvider(base, unlimited)
+
+	tok, err := p.Token(context.Background())
+
+	require.NoError(t, err)
+	assert.Equal(t, "token-20", tok.Value)
+	assert.EqualValues(t, 21, base.calls.Load())
+
+	permanent := &scriptedTokenProvider{errs: []error{stsStatusError(403)}}
+	_, err = newRetryingTokenProvider(permanent, unlimited).Token(context.Background())
+	var cfe *CredentialFetchError
+	require.ErrorAs(t, err, &cfe)
+	assert.True(t, cfe.Permanent)
+	assert.EqualValues(t, 1, permanent.calls.Load())
+}
+
 func TestRetryingTokenProvider_NextBackoff(t *testing.T) {
 	p := newRetryingTokenProvider(&scriptedTokenProvider{}, ServingCredentialRetryPolicy)
 	policy := ServingCredentialRetryPolicy
