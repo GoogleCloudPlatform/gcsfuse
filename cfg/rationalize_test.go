@@ -1245,7 +1245,7 @@ func TestRationalizeWithBucketOptimization(t *testing.T) {
 			setupConfig: func(c *Config) {
 				c.FileSystem.FuseMaxRequestSizeKb = int64(BucketTypeRCU.DefaultFuseMaxRequestSizeKb())
 			},
-			expectedReadAheadKb: 65536, // 64 MiB
+			expectedReadAheadKb: 16384, // 16 MiB
 			expectedRequestKb:   1024,  // 1 MiB
 			expectedKernelRd:    true,
 		},
