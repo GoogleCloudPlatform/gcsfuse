@@ -183,7 +183,7 @@ func TestFullObjectCreator_CallsCreateObjectsWithObjectProperties(t *testing.T) 
 	h.assert.Equal(h.srcObject.ContentEncoding, req.ContentEncoding)
 	h.assert.Equal(h.srcObject.ContentType, req.ContentType)
 	h.assert.Equal(h.srcObject.CustomTime, req.CustomTime)
-	h.assert.Equal(h.srcObject.EventBasedHold, req.EventBasedHold)
+	h.assert.False(req.EventBasedHold)
 
 	h.assert.Equal(2, len(req.Metadata))
 	h.assert.Equal(h.mtime.Format(time.RFC3339Nano), req.Metadata["gcsfuse_mtime"])

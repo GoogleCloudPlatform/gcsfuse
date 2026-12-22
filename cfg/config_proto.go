@@ -29,10 +29,10 @@ import (
 
 // MaxProtoStringLen is the maximum length, in bytes, of the raw strings sent in
 // the telemetry payload: the whitelisted free-text flags (machine-type,
-// profile), the enum-like flags and the app name. It's sized for GCE machine
-// type names, the longest values sent: the 655 predefined types (Nov 2026)
-// average 15 characters, with a p99 of 27 and a max of 34, so 35 fits all of
-// them. Valid enum and profile values are all shorter.
+// profile) and the enum-like flags. It's sized for GCE machine type names, the
+// longest values sent: the 655 predefined types (Nov 2026) average 15
+// characters, with a p99 of 27 and a max of 34, so 35 fits all of them. Valid
+// enum and profile values are all shorter.
 const MaxProtoStringLen = 35
 
 // TruncateProtoString makes s safe to send as a proto3 string field: invalid
