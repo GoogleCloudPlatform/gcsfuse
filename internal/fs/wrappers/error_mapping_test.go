@@ -132,20 +132,21 @@ func (testSuite *ErrorMapping) TestCredentialFetchErrorHttpPathIsEIO() {
 }
 
 func (testSuite *ErrorMapping) TestCredentialFetchErrorGrpcPathIsEIO() {
-	// Per-RPC creds failures surface as gRPC Unauthenticated, which would
-	// otherwise map to EACCES.
+	// On gRPC, grpc-go passes the typed error through (it implements
+	// GRPCStatus with codes.Unauthenticated, which would otherwise map to
+	// EACCES).
 	credErr := &storageutil.CredentialFetchError{Err: fmt.Errorf("credentials: status code 503: unavailable")}
-	grpcErr := status.Errorf(codes.Unauthenticated, "transport: per-RPC creds failed due to error: %v", credErr)
 
-	gotErrno := errno(fmt.Errorf("StatObject: %w", grpcErr))
+	gotErrno := errno(fmt.Errorf("StatObject: %w", credErr))
 
+	assert.Equal(testSuite.T(), codes.Unauthenticated, status.Code(credErr))
 	assert.Equal(testSuite.T(), DefaultFSError, gotErrno)
 }
 
 func (testSuite *ErrorMapping) TestCredentialFetchError403IsEIO() {
 	credErr := &storageutil.CredentialFetchError{Err: &auth.Error{Response: &http.Response{StatusCode: http.StatusForbidden}}}
 
-	gotErrno := errno(fmt.Errorf("StatObject: %v", credErr))
+	gotErrno := errno(fmt.Errorf("StatObject: %w", credErr))
 
 	assert.Equal(testSuite.T(), DefaultFSError, gotErrno)
 }
@@ -162,6 +163,16 @@ func (testSuite *ErrorMapping) TestCredentialFetchErrorWithInnerErrnoIsEIO() {
 	assert.Equal(testSuite.T(), DefaultFSError, gotErrno)
 }
 
+func (testSuite *ErrorMapping) TestCredentialFetchInterruptedIsEINTR() {
+	interrupted := &storageutil.CredentialFetchInterruptedError{Err: context.Canceled}
+	httpErr := &url.Error{Op: "Get", URL: "https://storage.googleapis.com/storage/v1/b/bucket/o/obj", Err: interrupted}
+
+	// HTTP path (url.Error) and gRPC path (grpc-go passes the error through
+	// because it implements GRPCStatus).
+	assert.Equal(testSuite.T(), syscall.EINTR, errno(fmt.Errorf("StatObject: %w", httpErr)))
+	assert.Equal(testSuite.T(), syscall.EINTR, errno(fmt.Errorf("StatObject: %w", interrupted)))
+}
+
 func (testSuite *ErrorMapping) TestServerSideUnauthenticatedStillEACCES() {
 	gotErrno := errno(status.Error(codes.Unauthenticated, "Request had invalid authentication credentials."))
 
@@ -173,12 +184,4 @@ func (testSuite *ErrorMapping) TestUntaggedGoAuthErrorStillEIO() {
 	gotErrno := errno(fmt.Errorf("credentials: status code 503: unavailable"))
 
 	assert.Equal(testSuite.T(), DefaultFSError, gotErrno)
-}
-
-func (testSuite *ErrorMapping) TestInterruptedCredentialFetchIsEINTR() {
-	err := fmt.Errorf("credential fetch interrupted: %w (last credential error: %v)", context.Canceled, "exit status 1")
-
-	gotErrno := errno(err)
-
-	assert.Equal(testSuite.T(), syscall.EINTR, gotErrno)
 }

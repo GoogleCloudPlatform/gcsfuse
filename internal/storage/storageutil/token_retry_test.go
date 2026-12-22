@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -30,12 +31,21 @@ import (
 
 	"cloud.google.com/go/auth"
 	"cloud.google.com/go/compute/metadata"
+	"cloud.google.com/go/storage"
+	control "cloud.google.com/go/storage/control/apiv2"
+	"cloud.google.com/go/storage/control/apiv2/controlpb"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/oauth2"
 	"google.golang.org/api/googleapi"
+	"google.golang.org/api/option"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/health"
+	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/status"
+	"google.golang.org/grpc/test/bufconn"
 )
 
 // testPolicy returns a credential retry policy with tiny backoffs.
@@ -261,7 +271,93 @@ func TestRetryingTokenProvider_CancelledCallerDoesNotFailOthers(t *testing.T) {
 	assert.Equal(t, "token-2", tok.Value)
 	gotLeaderErr := <-leaderErr
 	assert.ErrorIs(t, gotLeaderErr, context.Canceled)
+	var interrupted *CredentialFetchInterruptedError
+	assert.ErrorAs(t, gotLeaderErr, &interrupted)
+	assert.Equal(t, codes.Canceled, status.Code(gotLeaderErr))
 	assert.False(t, IsCredentialFetchError(gotLeaderErr))
+}
+
+// perRPCTokenCreds mirrors how go/auth's grpctransport exposes a token
+// provider to grpc-go as per-RPC credentials (Token error returned as-is).
+type perRPCTokenCreds struct {
+	tp auth.TokenProvider
+}
+
+func (c perRPCTokenCreds) GetRequestMetadata(ctx context.Context, _ ...string) (map[string]string, error) {
+	tok, err := c.tp.Token(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]string{"authorization": "Bearer " + tok.Value}, nil
+}
+
+func (perRPCTokenCreds) RequireTransportSecurity() bool { return false }
+
+// errTokenProvider always fails with err.
+type errTokenProvider struct{ err error }
+
+func (p errTokenProvider) Token(context.Context) (*auth.Token, error) { return nil, p.err }
+
+// bufconnWithTokenProvider returns a gRPC connection to an in-process server
+// that authenticates calls through grpc-go's per-RPC credentials path, backed
+// by tp.
+func bufconnWithTokenProvider(t *testing.T, tp auth.TokenProvider) *grpc.ClientConn {
+	t.Helper()
+	lis := bufconn.Listen(1 << 20)
+	srv := grpc.NewServer()
+	healthpb.RegisterHealthServer(srv, health.NewServer())
+	go func() { _ = srv.Serve(lis) }()
+	t.Cleanup(srv.Stop)
+	conn, err := grpc.NewClient("passthrough:///bufnet",
+		grpc.WithContextDialer(func(context.Context, string) (net.Conn, error) { return lis.Dial() }),
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithPerRPCCredentials(perRPCTokenCreds{tp: tp}))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.Close() })
+	return conn
+}
+
+// grpcCallWithTokenProvider makes a real gRPC call through grpc-go's per-RPC
+// credentials path, backed by tp, and returns the RPC error.
+func grpcCallWithTokenProvider(t *testing.T, ctx context.Context, tp auth.TokenProvider) error {
+	t.Helper()
+	_, err := healthpb.NewHealthClient(bufconnWithTokenProvider(t, tp)).Check(ctx, &healthpb.HealthCheckRequest{})
+	return err
+}
+
+func TestRetryingTokenProvider_InterruptedErrorSurvivesGRPC(t *testing.T) {
+	// Token fetch is slow; the caller gives up while waiting for it.
+	slow := &scriptedTokenProvider{delay: 2 * time.Second}
+	p := newRetryingTokenProvider(slow, testPolicy(5, 5*time.Second))
+
+	t.Run("cancelled", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		time.AfterFunc(100*time.Millisecond, cancel)
+
+		err := grpcCallWithTokenProvider(t, ctx, p)
+
+		require.Error(t, err)
+		assert.Equal(t, codes.Canceled, status.Code(err), "err: %v", err)
+		assert.ErrorIs(t, err, context.Canceled)
+		assert.Contains(t, err.Error(), "gcsfuse: credential fetch interrupted")
+	})
+	t.Run("deadline exceeded", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+		defer cancel()
+
+		err := grpcCallWithTokenProvider(t, ctx, p)
+
+		require.Error(t, err)
+		assert.Equal(t, codes.DeadlineExceeded, status.Code(err), "err: %v", err)
+		assert.ErrorIs(t, err, context.DeadlineExceeded)
+	})
+	t.Run("control: plain error is flattened to Unauthenticated", func(t *testing.T) {
+		err := grpcCallWithTokenProvider(t, context.Background(), errTokenProvider{err: fmt.Errorf("interrupted: %w", context.Canceled)})
+
+		require.Error(t, err)
+		assert.Equal(t, codes.Unauthenticated, status.Code(err))
+		assert.NotErrorIs(t, err, context.Canceled)
+	})
 }
 
 func TestRetryingTokenProvider_SetPolicy(t *testing.T) {
@@ -287,12 +383,7 @@ func TestIsCredentialFetchError(t *testing.T) {
 		{name: "nil", err: nil},
 		{name: "tagged", err: tagged, want: true},
 		{name: "tagged wrapped by url.Error (HTTP path)", err: &url.Error{Op: "Get", URL: "u", Err: tagged}, want: true},
-		{name: "tagged wrapped with %v", err: fmt.Errorf("stat: %v", tagged), want: true},
-		{
-			name: "gRPC per-RPC creds error",
-			err:  status.Errorf(codes.Unauthenticated, "transport: per-RPC creds failed due to error: %v", tagged),
-			want: true,
-		},
+		{name: "tagged wrapped with %w", err: fmt.Errorf("stat: %w", tagged), want: true},
 		{name: "server-side gRPC Unauthenticated", err: status.Error(codes.Unauthenticated, "invalid credentials")},
 		{name: "untagged helper error", err: helperExitError(t)},
 		{name: "GCS 401", err: &googleapi.Error{Code: 401}},
@@ -302,6 +393,46 @@ func TestIsCredentialFetchError(t *testing.T) {
 			assert.Equal(t, tc.want, IsCredentialFetchError(tc.err))
 		})
 	}
+}
+
+// The typed CredentialFetchError must survive grpc-go's per-RPC credentials
+// path (it implements GRPCStatus), through the raw gRPC client, the Go storage
+// gRPC client and the GAPIC storage control client.
+func TestCredentialFetchErrorSurvivesGRPC(t *testing.T) {
+	// Always fails with a non-retryable error, so every RPC gets a CredentialFetchError.
+	failing := newRetryingTokenProvider(errTokenProvider{err: stsStatusError(403)}, testPolicy(5, time.Second))
+	ctx := context.Background()
+
+	assertTypedCredentialError := func(t *testing.T, err error) {
+		t.Helper()
+		require.Error(t, err)
+		var cfe *CredentialFetchError
+		assert.ErrorAs(t, err, &cfe, "err (%T): %v", err, err)
+		assert.Equal(t, codes.Unauthenticated, status.Code(err))
+		assert.False(t, ShouldRetryWithoutLogging(err))
+	}
+
+	t.Run("raw gRPC call", func(t *testing.T) {
+		assertTypedCredentialError(t, grpcCallWithTokenProvider(t, ctx, failing))
+	})
+	t.Run("Go storage gRPC client", func(t *testing.T) {
+		client, err := storage.NewGRPCClient(ctx, option.WithGRPCConn(bufconnWithTokenProvider(t, failing)))
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = client.Close() })
+
+		_, err = client.Bucket("bucket").Object("object").Attrs(ctx)
+
+		assertTypedCredentialError(t, err)
+	})
+	t.Run("GAPIC storage control client", func(t *testing.T) {
+		client, err := control.NewStorageControlClient(ctx, option.WithGRPCConn(bufconnWithTokenProvider(t, failing)))
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = client.Close() })
+
+		_, err = client.GetStorageLayout(ctx, &controlpb.GetStorageLayoutRequest{Name: "projects/_/buckets/bucket/storageLayout"})
+
+		assertTypedCredentialError(t, err)
+	})
 }
 
 func TestDetermineRetryAction_CredentialFetchErrors(t *testing.T) {
@@ -315,7 +446,6 @@ func TestDetermineRetryAction_CredentialFetchErrors(t *testing.T) {
 		{name: "tagged HTTP credential error", err: &url.Error{Op: "Get", URL: "u", Err: tagged}, want: false},
 		// Must not be picked up by storage.ShouldRetry via auth.Error.Temporary().
 		{name: "tagged temporary auth.Error", err: tagged, want: false},
-		{name: "tagged gRPC credential error", err: status.Errorf(codes.Unauthenticated, "transport: per-RPC creds failed due to error: %v", tagged), want: false},
 		// Unchanged behavior for GCS errors and server-side Unauthenticated.
 		{name: "GCS 503", err: &googleapi.Error{Code: 503}, want: true},
 		{name: "GCS 401", err: &googleapi.Error{Code: 401}, want: true},

@@ -32,6 +32,8 @@ import (
 	"github.com/google/uuid"
 	"golang.org/x/oauth2"
 	"golang.org/x/sync/singleflight"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // Credential-fetch failures (credential helper, STS, IAMCredentials, MDS, token
@@ -64,32 +66,62 @@ func mountCredentialRetryPolicy(config *StorageClientConfig) credentialRetryPoli
 	return credentialRetryPolicy{retryConfig: NewRetryConfig(config)}
 }
 
-// CredentialFetchErrPrefix prefixes every CredentialFetchError message. gRPC
-// turns per-RPC credential errors into Unauthenticated status errors that only
-// keep the error text, so the prefix is what identifies them there.
-const CredentialFetchErrPrefix = "gcsfuse: credential fetch failed"
+// CredentialFetchInterruptedError is returned by retryingTokenProvider.Token
+// when the caller's context is done (cancelled or deadline exceeded) before
+// the shared retry loop finished. It is not a CredentialFetchError: the
+// operation was interrupted, it did not fail to authenticate.
+//
+// It unwraps to the context error, so errors.Is(err, context.Canceled) works
+// on the HTTP path (EINTR in errno). It also implements GRPCStatus, which makes
+// grpc-go pass it through per-RPC credentials unchanged (codes.Canceled /
+// codes.DeadlineExceeded) instead of flattening it into an Unauthenticated
+// status that only keeps the text (which errno would map to EACCES). So the
+// same typed error, and errors.Is(err, context.Canceled), reach errno on the
+// gRPC path too.
+type CredentialFetchInterruptedError struct {
+	Err error
+}
+
+func (e *CredentialFetchInterruptedError) Error() string {
+	return fmt.Sprintf("gcsfuse: credential fetch interrupted: %v", e.Err)
+}
+
+func (e *CredentialFetchInterruptedError) Unwrap() error {
+	return e.Err
+}
+
+// GRPCStatus returns codes.Canceled or codes.DeadlineExceeded (from the
+// context error).
+func (e *CredentialFetchInterruptedError) GRPCStatus() *status.Status {
+	return status.New(status.FromContextError(e.Err).Code(), e.Error())
+}
 
 // CredentialFetchError is returned when fetching an access token failed after
 // retries (as opposed to an error returned by GCS). It intentionally has no
 // Unwrap: generic checks in errno() (e.g. syscall.Errno, context.Canceled)
 // must not match errors from inside the credential flow, such as ENOENT for a
 // missing credential helper binary.
+//
+// It implements GRPCStatus (codes.Unauthenticated), so grpc-go passes it
+// through per-RPC credentials unchanged instead of flattening it into a new
+// status that only keeps the text. The typed error therefore reaches callers
+// on both the HTTP and the gRPC path, and errors.As is enough to detect it.
 type CredentialFetchError struct {
 	Err error
 }
 
 func (e *CredentialFetchError) Error() string {
-	return fmt.Sprintf("%s: %v", CredentialFetchErrPrefix, e.Err)
+	return fmt.Sprintf("gcsfuse: credential fetch failed: %v", e.Err)
 }
 
-// IsCredentialFetchError reports whether err is, wraps, or (for gRPC and %v
-// wrapping) mentions a CredentialFetchError.
+func (e *CredentialFetchError) GRPCStatus() *status.Status {
+	return status.New(codes.Unauthenticated, e.Error())
+}
+
+// IsCredentialFetchError reports whether err is or wraps a CredentialFetchError.
 func IsCredentialFetchError(err error) bool {
-	if err == nil {
-		return false
-	}
 	var cfe *CredentialFetchError
-	return errors.As(err, &cfe) || strings.Contains(err.Error(), CredentialFetchErrPrefix)
+	return errors.As(err, &cfe)
 }
 
 // goAuthStatusCodeRe matches the plain-string HTTP errors returned by go/auth
@@ -210,8 +242,7 @@ func (p *retryingTokenProvider) Token(ctx context.Context) (*auth.Token, error) 
 		}
 		return res.Val.(*auth.Token), nil
 	case <-ctx.Done():
-		// Not a CredentialFetchError, so that it maps to EINTR.
-		return nil, fmt.Errorf("credential fetch interrupted: %w", ctx.Err())
+		return nil, &CredentialFetchInterruptedError{Err: ctx.Err()}
 	}
 }
 
