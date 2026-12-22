@@ -384,7 +384,7 @@ func createSingleMountFileCacheHandler(baseCacheDir string, filePerm, dirPerm os
 		logger.Infof("File Cache: Regular cache size: %d MB (%d bytes)", serverCfg.NewConfig.FileCache.MaxSizeMb, sizeInBytes)
 	}
 
-	fileInfoCache := lru.NewCache(sizeInBytes)
+	fileInfoCache := lru.NewCache(sizeInBytes, file.FileInfoCacheMetrics(serverCfg.MetricHandle))
 	cacheDirVolumeBlockSize := cacheDirVolumeBlockSize(serverCfg, cacheDir)
 	jobManager := downloader.NewJobManager(
 		fileInfoCache,
