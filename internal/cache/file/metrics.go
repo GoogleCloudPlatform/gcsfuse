@@ -29,7 +29,7 @@ func FileInfoCacheMetrics(mh metrics.MetricHandle) lru.Option {
 		if delta == 0 {
 			return
 		}
-		if kind == lru.Insert || kind == lru.Grow {
+		if kind == lru.Insert || kind == lru.Grow || (kind == lru.Replace && delta > 0) {
 			mh.FileCacheIngestBytesCount(delta)
 		}
 	})
