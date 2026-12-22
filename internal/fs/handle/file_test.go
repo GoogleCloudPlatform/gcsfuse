@@ -78,7 +78,7 @@ func (t *fileTest) SetupTest() {
 		/*appendThreshold=*/ 1,
 		/*chunkRetryDeadlineSecs=*/ 120,
 		/*chunkTransferTimeoutSecs=*/ 10,
-		".gcsfuse_tmp/", fake.NewFakeBucket(&t.clock, "some_bucket", gcs.BucketType{}),
+		".gcsfuse_tmp/", fake.NewFakeBucket(&t.clock, "some_bucket", gcs.BucketInfo{}),
 		false,
 	)
 }
@@ -670,7 +670,7 @@ func (t *fileTest) Test_ReadWithKernelReader_Success() {
 			objectName := "test_obj_kernel_reader"
 			// Set up mock bucket expectations for bucket type.
 			mockBucket := new(storage.TestifyMockBucket)
-			mockBucket.On("BucketType").Return(gcs.BucketType{Zonal: tc.isZonal})
+			mockBucket.On("BucketType").Return(gcs.BucketInfo{Zonal: tc.isZonal})
 			mockBucket.On("CreateObject", mock.Anything, mock.Anything).Return(&gcs.Object{}, nil).Once()
 			mockSyncerBucket := gcsx.NewSyncerBucket(
 				/*appendThreshold=*/ 1,
@@ -736,7 +736,7 @@ func (t *fileTest) Test_ReadWithKernelReader_NotAuthoritative() {
 				/*appendThreshold=*/ 1,
 				/*chunkRetryDeadlineSecs=*/ 120,
 				/*chunkTransferTimeoutSecs=*/ 10,
-				".gcsfuse_tmp/", fake.NewFakeBucket(&t.clock, "test_bucket", gcs.BucketType{Zonal: tc.isZonal}),
+				".gcsfuse_tmp/", fake.NewFakeBucket(&t.clock, "test_bucket", gcs.BucketInfo{Zonal: tc.isZonal}),
 				false,
 			)
 			originalData := []byte("some data")
@@ -793,7 +793,7 @@ func (t *fileTest) Test_ReadWithKernelReader_NotAuthoritative_ReadError() {
 				/*appendThreshold=*/ 1,
 				/*chunkRetryDeadlineSecs=*/ 120,
 				/*chunkTransferTimeoutSecs=*/ 10,
-				".gcsfuse_tmp/", fake.NewFakeBucket(&t.clock, "test_bucket", gcs.BucketType{Zonal: tc.isZonal}),
+				".gcsfuse_tmp/", fake.NewFakeBucket(&t.clock, "test_bucket", gcs.BucketInfo{Zonal: tc.isZonal}),
 				false,
 			)
 			originalData := []byte("some data")
@@ -849,7 +849,7 @@ func (t *fileTest) Test_ReadWithKernelReader_NilReader() {
 				/*appendThreshold=*/ 1,
 				/*chunkRetryDeadlineSecs=*/ 120,
 				/*chunkTransferTimeoutSecs=*/ 10,
-				".gcsfuse_tmp/", fake.NewFakeBucket(&t.clock, "test_bucket", gcs.BucketType{Zonal: tc.isZonal}),
+				".gcsfuse_tmp/", fake.NewFakeBucket(&t.clock, "test_bucket", gcs.BucketInfo{Zonal: tc.isZonal}),
 				false,
 			)
 			// Create file inode.
@@ -898,7 +898,7 @@ func (t *fileTest) Test_ReadWithKernelReader_ReadAtError() {
 			expectedData := []byte("hello from kernel reader")
 			objectName := "test_obj_kernel_reader_error"
 			mockBucket := new(storage.TestifyMockBucket)
-			mockBucket.On("BucketType").Return(gcs.BucketType{Zonal: tc.isZonal})
+			mockBucket.On("BucketType").Return(gcs.BucketInfo{Zonal: tc.isZonal})
 			mockBucket.On("CreateObject", mock.Anything, mock.Anything).Return(&gcs.Object{}, nil).Once()
 			mockSyncerBucket := gcsx.NewSyncerBucket(
 				/*appendThreshold=*/ 1,
@@ -1364,11 +1364,11 @@ func (t *fileTest) Test_ShouldSkipSizeChecks() {
 	}
 	bucketTypes := []struct {
 		name       string
-		bucketType gcs.BucketType
+		bucketType gcs.BucketInfo
 	}{
-		{name: "Zonal", bucketType: gcs.BucketType{Zonal: true}},
-		{name: "RCU", bucketType: gcs.BucketType{RCU: true}},
-		{name: "Standard", bucketType: gcs.BucketType{}},
+		{name: "Zonal", bucketType: gcs.BucketInfo{Zonal: true}},
+		{name: "RCU", bucketType: gcs.BucketInfo{RCU: true}},
+		{name: "Standard", bucketType: gcs.BucketInfo{}},
 	}
 
 	for _, bt := range bucketTypes {

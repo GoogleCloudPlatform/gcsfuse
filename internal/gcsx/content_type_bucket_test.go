@@ -84,7 +84,7 @@ func TestContentTypeBucket_CreateObject(t *testing.T) {
 	for i, tc := range contentTypeBucketTestCases {
 		// Set up a bucket.
 		bucket := gcsx.NewContentTypeBucket(
-			fake.NewFakeBucket(timeutil.RealClock(), "", gcs.BucketType{}))
+			fake.NewFakeBucket(timeutil.RealClock(), "", gcs.BucketInfo{}))
 
 		// Create the object.
 		req := &gcs.CreateObjectRequest{
@@ -109,7 +109,7 @@ func TestContentTypeBucket_CreateObjectChunkWriter(t *testing.T) {
 	for i, tc := range contentTypeBucketTestCases {
 		// Set up a bucket.
 		bucket := gcsx.NewContentTypeBucket(
-			fake.NewFakeBucket(timeutil.RealClock(), "", gcs.BucketType{}))
+			fake.NewFakeBucket(timeutil.RealClock(), "", gcs.BucketInfo{}))
 
 		// Create the object.
 		req := &gcs.CreateObjectRequest{
@@ -134,7 +134,7 @@ func TestContentTypeBucket_CreateAppendableObjectWriter(t *testing.T) {
 	for i, tc := range contentTypeBucketTestCases {
 		// Set up a bucket.
 		bucket := gcsx.NewContentTypeBucket(
-			fake.NewFakeBucket(timeutil.RealClock(), "", gcs.BucketType{}))
+			fake.NewFakeBucket(timeutil.RealClock(), "", gcs.BucketInfo{}))
 
 		// Create the object writer request.
 		req := &gcs.CreateObjectChunkWriterRequest{
@@ -166,7 +166,7 @@ func TestContentTypeBucket_ComposeObjects(t *testing.T) {
 	for i, tc := range contentTypeBucketTestCases {
 		// Set up a bucket.
 		bucket := gcsx.NewContentTypeBucket(
-			fake.NewFakeBucket(timeutil.RealClock(), "", gcs.BucketType{}))
+			fake.NewFakeBucket(timeutil.RealClock(), "", gcs.BucketInfo{}))
 
 		// Create a source object.
 		const srcName = "some_src"

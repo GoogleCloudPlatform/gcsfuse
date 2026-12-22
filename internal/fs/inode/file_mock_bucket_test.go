@@ -59,7 +59,7 @@ func (t *FileMockBucketTest) SetupTest() {
 	t.ctx = context.Background()
 	t.clock.SetTime(time.Date(2012, 8, 15, 22, 56, 0, 0, time.Local))
 	t.bucket = new(storagemock.TestifyMockBucket)
-	t.bucket.On("BucketType").Return(gcs.BucketType{Hierarchical: false, Zonal: false})
+	t.bucket.On("BucketType").Return(gcs.BucketInfo{Hierarchical: false, Zonal: false})
 
 	// Create the inode.
 	t.createLockedInode(fileName, localFile)
@@ -343,7 +343,7 @@ func (t *FileMockBucketTest) TestAttributes_NoChangeInAttributes() {
 func (t *FileMockBucketTest) TestInitStreamingWriteHandlerIfEligible_ZonalBucket_DoesNotFetchMetadataFromGCS_ForAppends() {
 	// Setup Mock Bucket for Zonal
 	t.bucket = new(storagemock.TestifyMockBucket)
-	t.bucket.On("BucketType").Return(gcs.BucketType{Zonal: true})
+	t.bucket.On("BucketType").Return(gcs.BucketInfo{Zonal: true})
 	// Setup expectations for inode creation (emptyGCSFile triggers CreateObject)
 	t.bucket.On("CreateObject", t.ctx, mock.AnythingOfType("*gcs.CreateObjectRequest")).
 		Return(&gcs.Object{Name: fileName, Size: 0, Generation: 1, MetaGeneration: 1}, nil)
@@ -367,7 +367,7 @@ func (t *FileMockBucketTest) TestInitStreamingWriteHandlerIfEligible_ZonalBucket
 func (t *FileMockBucketTest) TestInitStreamingWriteHandlerIfEligible_ZonalBucket_FetchesLatestMetadataFromGCS_ForOverwrites() {
 	// Setup Mock Bucket for Zonal
 	t.bucket = new(storagemock.TestifyMockBucket)
-	t.bucket.On("BucketType").Return(gcs.BucketType{Zonal: true})
+	t.bucket.On("BucketType").Return(gcs.BucketInfo{Zonal: true})
 	// Setup expectations for inode creation
 	t.bucket.On("CreateObject", t.ctx, mock.AnythingOfType("*gcs.CreateObjectRequest")).
 		Return(&gcs.Object{Name: fileName, Size: 0, Generation: 1, MetaGeneration: 1}, nil)
@@ -392,7 +392,7 @@ func (t *FileMockBucketTest) TestInitStreamingWriteHandlerIfEligible_ZonalBucket
 func (t *FileMockBucketTest) TestInitStreamingWriteHandlerIfEligible_RegionalBucket_FetchesLatestMetadataFromGCS_Always() {
 	// Setup Mock Bucket for Non-Zonal
 	t.bucket = new(storagemock.TestifyMockBucket)
-	t.bucket.On("BucketType").Return(gcs.BucketType{Zonal: false})
+	t.bucket.On("BucketType").Return(gcs.BucketInfo{Zonal: false})
 	// Setup expectations for inode creation
 	t.bucket.On("CreateObject", t.ctx, mock.AnythingOfType("*gcs.CreateObjectRequest")).
 		Return(&gcs.Object{Name: fileName, Size: 0, Generation: 1, MetaGeneration: 1}, nil)

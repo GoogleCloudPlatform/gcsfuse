@@ -31,9 +31,9 @@ func (m *TestifyMockBucket) Name() string {
 	return args.String(0)
 }
 
-func (m *TestifyMockBucket) BucketType() gcs.BucketType {
+func (m *TestifyMockBucket) BucketType() gcs.BucketInfo {
 	args := m.Called()
-	return args.Get(0).(gcs.BucketType)
+	return args.Get(0).(gcs.BucketInfo)
 }
 
 func (m *TestifyMockBucket) NewReaderWithReadHandle(ctx context.Context, req *gcs.ReadObjectRequest) (gcs.StorageReader, error) {

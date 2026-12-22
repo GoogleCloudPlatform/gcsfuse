@@ -77,7 +77,7 @@ func TestDirTest(t *testing.T) {
 func (t *DirTest) SetupTest() {
 	t.ctx = context.Background()
 	t.clock.SetTime(time.Date(2015, 4, 5, 2, 15, 0, 0, time.Local))
-	bucket := fake.NewFakeBucket(&t.clock, "some_bucket", gcs.BucketType{})
+	bucket := fake.NewFakeBucket(&t.clock, "some_bucket", gcs.BucketInfo{})
 	t.bucket = gcsx.NewSyncerBucket(
 		/*appendThreshold=*/ 1,
 		chunkRetryDeadlineSecs,
@@ -341,8 +341,8 @@ func (m *mockNegativeCacheBucket) StatObject(ctx context.Context, req *gcs.StatO
 	return nil, nil, &gcs.NotFoundError{Err: errors.New("negative cache")}
 }
 
-func (m *mockNegativeCacheBucket) BucketType() gcs.BucketType {
-	return gcs.BucketType{}
+func (m *mockNegativeCacheBucket) BucketType() gcs.BucketInfo {
+	return gcs.BucketInfo{}
 }
 
 func (t *DirTest) TestLookUpChild_NegativeCacheHit() {
@@ -2257,7 +2257,7 @@ func (t *DirTest) Test_IsTypeCacheDeprecated_true() {
 
 func (t *DirTest) TestLookUpChild_TypeCacheDeprecated_CacheMiss() {
 	mockBucket := new(storagemock.TestifyMockBucket)
-	mockBucket.On("BucketType").Return(gcs.BucketType{})
+	mockBucket.On("BucketType").Return(gcs.BucketInfo{})
 	syncerBucket := gcsx.NewSyncerBucket(
 		/*appendThreshold=*/ 1,
 		chunkRetryDeadlineSecs,
@@ -2308,7 +2308,7 @@ func (t *DirTest) TestLookUpChild_TypeCacheDeprecated_CacheMiss() {
 
 func (t *DirTest) TestLookUpChild_TypeCacheDeprecated_CacheHit() {
 	mockBucket := new(storagemock.TestifyMockBucket)
-	mockBucket.On("BucketType").Return(gcs.BucketType{})
+	mockBucket.On("BucketType").Return(gcs.BucketInfo{})
 	syncerBucket := gcsx.NewSyncerBucket(
 		/*appendThreshold=*/ 1,
 		chunkRetryDeadlineSecs,

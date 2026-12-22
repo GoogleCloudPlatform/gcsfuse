@@ -84,7 +84,7 @@ func NewGCSReader(obj *gcs.MinObject, bucket gcs.Bucket, config *GCSReaderConfig
 // Detects whether the read was short or not and returns whether it should be retried or not.
 // Reads would only be retried in case of rapid buckets and when the read data was less than requested (& object size)
 // and there was no error apart from EOF or short reads.
-func shouldRetryForShortRead(err error, bytesRead int, p []byte, offset int64, objectSize uint64, bucketType gcs.BucketType, skipSizeChecks bool) bool {
+func shouldRetryForShortRead(err error, bytesRead int, p []byte, offset int64, objectSize uint64, bucketType gcs.BucketInfo, skipSizeChecks bool) bool {
 	if !bucketType.IsRapid() {
 		return false
 	}
@@ -185,7 +185,7 @@ func (gr *GCSReader) read(ctx context.Context, readReq *gcsx.GCSReaderRequest) (
 }
 
 // readerType specifies the go-sdk interface to use for reads.
-func (gr *GCSReader) readerType(readType int64, bucketType gcs.BucketType) ReaderType {
+func (gr *GCSReader) readerType(readType int64, bucketType gcs.BucketInfo) ReaderType {
 	if readType == metrics.ReadTypeRandom && bucketType.IsRapid() {
 		return MultiRangeReaderType
 	}

@@ -69,7 +69,7 @@ func newTestServerConfig(t *testing.T, ignoreInterrupts bool) (*ServerConfig, gc
 	t.Helper()
 	const bucketName = "test-bucket"
 	clock := &timeutil.SimulatedClock{}
-	baseBucket := fake.NewFakeBucket(clock, bucketName, gcs.BucketType{})
+	baseBucket := fake.NewFakeBucket(clock, bucketName, gcs.BucketInfo{})
 	bucket := &ctxCheckingBucket{Bucket: baseBucket}
 	return &ServerConfig{
 		NewConfig: &newcfg.Config{

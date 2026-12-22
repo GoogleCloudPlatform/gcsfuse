@@ -34,7 +34,7 @@ func newBenchmarkDirInode(b *testing.B, implicitDirs bool) *dirInode {
 	ctx := context.Background()
 	var clock timeutil.SimulatedClock
 	clock.SetTime(time.Date(2026, 6, 18, 12, 0, 0, 0, time.Local))
-	bucket := fake.NewFakeBucket(&clock, "some_bucket", gcs.BucketType{Hierarchical: true})
+	bucket := fake.NewFakeBucket(&clock, "some_bucket", gcs.BucketInfo{Hierarchical: true})
 	syncerBucket := gcsx.NewSyncerBucket(
 		/*appendThreshold=*/ 1,
 		chunkRetryDeadlineSecs,

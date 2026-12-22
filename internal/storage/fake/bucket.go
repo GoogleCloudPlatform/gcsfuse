@@ -40,7 +40,7 @@ import (
 var crc32cTable = crc32.MakeTable(crc32.Castagnoli)
 
 // Equivalent to NewConn(clock).GetBucket(name).
-func NewFakeBucket(clock timeutil.Clock, name string, bucketType gcs.BucketType) gcs.Bucket {
+func NewFakeBucket(clock timeutil.Clock, name string, bucketType gcs.BucketInfo) gcs.Bucket {
 	b := &bucket{clock: clock, name: name, bucketType: bucketType}
 	b.mu = syncutil.NewInvariantMutex(b.checkInvariants)
 	return b
@@ -166,7 +166,7 @@ func (s fakeObjectSlice) prefixUpperBound(prefix string) int {
 type bucket struct {
 	clock      timeutil.Clock
 	name       string
-	bucketType gcs.BucketType
+	bucketType gcs.BucketInfo
 	mu         syncutil.InvariantMutex
 
 	// The set of extant objects.
@@ -553,7 +553,7 @@ func (b *bucket) Name() string {
 	return b.name
 }
 
-func (b *bucket) BucketType() gcs.BucketType {
+func (b *bucket) BucketType() gcs.BucketInfo {
 	return b.bucketType
 }
 

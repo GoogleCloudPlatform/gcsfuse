@@ -68,7 +68,7 @@ func TestDummyIOBucket_Name(t *testing.T) {
 
 func TestDummyIOBucket_BucketType(t *testing.T) {
 	mockBucket := &TestifyMockBucket{}
-	expectedType := gcs.BucketType{Hierarchical: false, Zonal: false}
+	expectedType := gcs.BucketInfo{Hierarchical: false, Zonal: false}
 	mockBucket.On("BucketType").Return(expectedType)
 	dummyBucket := NewDummyIOBucket(mockBucket, DummyIOBucketParams{})
 	require.NotNil(t, dummyBucket)

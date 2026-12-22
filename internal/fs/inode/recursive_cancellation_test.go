@@ -40,7 +40,7 @@ type RecursiveCancellationTest struct {
 
 func (t *RecursiveCancellationTest) SetupTest() {
 	t.clock.SetTime(time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC))
-	t.fake = fake.NewFakeBucket(&t.clock, "some_bucket", gcs.BucketType{})
+	t.fake = fake.NewFakeBucket(&t.clock, "some_bucket", gcs.BucketInfo{})
 	t.bucket = gcsx.NewSyncerBucket(
 		/*appendThreshold=*/ 1,
 		/*chunkRetryDeadlineSecs=*/ 120,

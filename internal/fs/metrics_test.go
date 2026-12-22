@@ -81,9 +81,9 @@ func createTestFileSystemWithMetrics(ctx context.Context, t *testing.T, params *
 	mh, err := metrics.NewOTelMetrics(ctx, 1, 100)
 	require.NoError(t, err, "metrics.NewOTelMetrics")
 	bucketName := "test-bucket"
-	bucketType := gcs.BucketType{Hierarchical: false}
+	bucketType := gcs.BucketInfo{Hierarchical: false}
 	if isZonalBucket {
-		bucketType = gcs.BucketType{Zonal: true}
+		bucketType = gcs.BucketInfo{Zonal: true}
 	}
 	bucket := fake.NewFakeBucket(timeutil.RealClock(), bucketName, bucketType)
 	serverCfg := &fs.ServerConfig{

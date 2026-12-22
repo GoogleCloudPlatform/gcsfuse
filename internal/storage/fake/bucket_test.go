@@ -36,7 +36,7 @@ func init() {
 		deps.Clock = clock
 
 		// Set up the bucket.
-		deps.Bucket = NewFakeBucket(clock, "some_bucket", gcs.BucketType{})
+		deps.Bucket = NewFakeBucket(clock, "some_bucket", gcs.BucketInfo{})
 
 		return
 	}
