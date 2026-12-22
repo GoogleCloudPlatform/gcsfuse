@@ -25,6 +25,7 @@ import (
 
 	"github.com/googlecloudplatform/gcsfuse/v4/cfg"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/cache/lru"
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/gcswait"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/logger"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/monitor"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/gcs"
@@ -158,7 +159,9 @@ func (mi *MrdInstance) Read(ctx context.Context, p []byte, offset int64, metrics
 		return 0, nil
 	}
 
+	entryWait := gcswait.Start(ctx)
 	entry, err := mi.getMRDEntry()
+	entryWait.End()
 	if err != nil {
 		return 0, err
 	}
@@ -179,6 +182,8 @@ func (mi *MrdInstance) Read(ctx context.Context, p []byte, offset int64, metrics
 
 	start := time.Now()
 	defer monitor.CaptureMultiRangeDownloaderMetrics(ctx, metrics, "MultiRangeDownloader::Add", start)
+	w := gcswait.Start(ctx)
+	defer w.End()
 	entry.mrd.Add(buffer, offset, int64(len(p)), func(offsetAddCallback int64, bytesReadAddCallback int64, e error) {
 		done <- readResult{bytesRead: int(bytesReadAddCallback), err: e}
 	})

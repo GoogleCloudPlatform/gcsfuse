@@ -25,6 +25,7 @@ import (
 
 	"github.com/googlecloudplatform/gcsfuse/v4/cfg"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/cache/metadata"
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/gcswait"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/gcsx"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/locker"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/logger"
@@ -786,29 +787,32 @@ func (d *dirInode) lookUpUnknownType(ctx context.Context, name string) (*Core, e
 		return d.lookUpHNSRace(ctx, name)
 	}
 
-	group, ctx := errgroup.WithContext(ctx)
+	w := gcswait.Start(ctx)
+	group, gctx := errgroup.WithContext(gcswait.Detach(ctx))
 
 	var fileResult *Core
 	var dirResult *Core
 
 	group.Go(func() (err error) {
-		fileResult, err = findExplicitInode(ctx, d.Bucket(), NewFileName(d.Name(), name), false)
+		fileResult, err = findExplicitInode(gctx, d.Bucket(), NewFileName(d.Name(), name), false)
 		return err
 	})
 
 	if d.implicitDirs {
 		group.Go(func() (err error) {
-			dirResult, err = findDirInode(ctx, d.Bucket(), NewDirName(d.Name(), name))
+			dirResult, err = findDirInode(gctx, d.Bucket(), NewDirName(d.Name(), name))
 			return err
 		})
 	} else {
 		group.Go(func() (err error) {
-			dirResult, err = findExplicitInode(ctx, d.Bucket(), NewDirName(d.Name(), name), false)
+			dirResult, err = findExplicitInode(gctx, d.Bucket(), NewDirName(d.Name(), name), false)
 			return err
 		})
 	}
 
-	if err := group.Wait(); err != nil {
+	err := group.Wait()
+	w.End()
+	if err != nil {
 		return nil, err
 	}
 
@@ -819,7 +823,10 @@ func (d *dirInode) lookUpUnknownType(ctx context.Context, name string) (*Core, e
 }
 
 func (d *dirInode) lookUpHNSRace(ctx context.Context, name string) (*Core, error) {
-	raceCtx, cancel := context.WithCancel(ctx)
+	w := gcswait.Start(ctx)
+	defer w.End()
+
+	raceCtx, cancel := context.WithCancel(gcswait.Detach(ctx))
 	defer cancel()
 
 	type raceResult struct {
@@ -1463,7 +1470,8 @@ func (d *dirInode) deletePrefixRecursively(ctx context.Context, prefix string) e
 		}
 
 		// 1. Delete all file-like objects and recurse into subdirectories in parallel.
-		g, gCtx := errgroup.WithContext(ctx)
+		w := gcswait.Start(ctx)
+		g, gCtx := errgroup.WithContext(gcswait.Detach(ctx))
 		for _, obj := range objects.MinObjects {
 			// obj.Name is guaranteed to start with 'prefix'.
 			if !strings.HasSuffix(obj.Name, "/") {
@@ -1480,7 +1488,9 @@ func (d *dirInode) deletePrefixRecursively(ctx context.Context, prefix string) e
 			})
 		}
 
-		if err = g.Wait(); err != nil {
+		err = g.Wait()
+		w.End()
+		if err != nil {
 			return err // Propagate the first error encountered.
 		}
 

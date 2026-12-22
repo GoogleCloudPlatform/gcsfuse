@@ -20,6 +20,7 @@ import (
 	"time"
 
 	storagev2 "cloud.google.com/go/storage"
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/gcswait"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/gcs"
 	"github.com/googlecloudplatform/gcsfuse/v4/metrics"
 )
@@ -59,7 +60,9 @@ func (mb *monitoringBucket) BucketType() gcs.BucketType {
 func setupReader(ctx context.Context, mb *monitoringBucket, req *gcs.ReadObjectRequest, method metrics.GcsMethod) (gcs.StorageReader, error) {
 	startTime := time.Now()
 
+	wait := gcswait.Start(ctx)
 	rc, err := mb.wrapped.NewReaderWithReadHandle(ctx, req)
+	wait.End()
 
 	if err == nil {
 		rc = newMonitoringReadCloser(ctx, req.Name, rc, mb.metricHandle)
@@ -81,42 +84,54 @@ func (mb *monitoringBucket) CreateObject(
 	ctx context.Context,
 	req *gcs.CreateObjectRequest) (*gcs.Object, error) {
 	startTime := time.Now()
+	wait := gcswait.Start(ctx)
 	o, err := mb.wrapped.CreateObject(ctx, req)
+	wait.End()
 	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodCreateObjectAttr, startTime)
 	return o, err
 }
 
 func (mb *monitoringBucket) CreateObjectChunkWriter(ctx context.Context, req *gcs.CreateObjectRequest, chunkSize int, callBack func(bytesUploadedSoFar int64)) (gcs.Writer, error) {
 	startTime := time.Now()
+	wait := gcswait.Start(ctx)
 	wc, err := mb.wrapped.CreateObjectChunkWriter(ctx, req, chunkSize, callBack)
+	wait.End()
 	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodCreateObjectChunkWriterAttr, startTime)
 	return wc, err
 }
 
 func (mb *monitoringBucket) CreateAppendableObjectWriter(ctx context.Context, req *gcs.CreateObjectChunkWriterRequest) (gcs.Writer, error) {
 	startTime := time.Now()
+	wait := gcswait.Start(ctx)
 	wc, err := mb.wrapped.CreateAppendableObjectWriter(ctx, req)
+	wait.End()
 	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodCreateAppendableObjectWriterAttr, startTime)
 	return wc, err
 }
 
 func (mb *monitoringBucket) FinalizeUpload(ctx context.Context, w gcs.Writer) (*gcs.MinObject, error) {
 	startTime := time.Now()
+	wait := gcswait.Start(ctx)
 	o, err := mb.wrapped.FinalizeUpload(ctx, w)
+	wait.End()
 	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodFinalizeUploadAttr, startTime)
 	return o, err
 }
 
 func (mb *monitoringBucket) AbortUpload(ctx context.Context, w gcs.Writer) error {
 	startTime := time.Now()
+	wait := gcswait.Start(ctx)
 	err := mb.wrapped.AbortUpload(ctx, w)
+	wait.End()
 	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodAbortUploadAttr, startTime)
 	return err
 }
 
 func (mb *monitoringBucket) FlushPendingWrites(ctx context.Context, w gcs.Writer) (*gcs.MinObject, error) {
 	startTime := time.Now()
+	wait := gcswait.Start(ctx)
 	o, err := mb.wrapped.FlushPendingWrites(ctx, w)
+	wait.End()
 	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodFlushPendingWritesAttr, startTime)
 	return o, err
 }
@@ -125,7 +140,9 @@ func (mb *monitoringBucket) CopyObject(
 	ctx context.Context,
 	req *gcs.CopyObjectRequest) (*gcs.Object, error) {
 	startTime := time.Now()
+	wait := gcswait.Start(ctx)
 	o, err := mb.wrapped.CopyObject(ctx, req)
+	wait.End()
 	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodCopyObjectAttr, startTime)
 	return o, err
 }
@@ -134,7 +151,9 @@ func (mb *monitoringBucket) ComposeObjects(
 	ctx context.Context,
 	req *gcs.ComposeObjectsRequest) (*gcs.Object, error) {
 	startTime := time.Now()
+	wait := gcswait.Start(ctx)
 	o, err := mb.wrapped.ComposeObjects(ctx, req)
+	wait.End()
 	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodComposeObjectsAttr, startTime)
 	return o, err
 }
@@ -143,7 +162,9 @@ func (mb *monitoringBucket) StatObject(
 	ctx context.Context,
 	req *gcs.StatObjectRequest) (*gcs.MinObject, *gcs.ExtendedObjectAttributes, error) {
 	startTime := time.Now()
+	wait := gcswait.Start(ctx)
 	m, e, err := mb.wrapped.StatObject(ctx, req)
+	wait.End()
 	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodStatObjectAttr, startTime)
 	return m, e, err
 }
@@ -152,7 +173,9 @@ func (mb *monitoringBucket) ListObjects(
 	ctx context.Context,
 	req *gcs.ListObjectsRequest) (*gcs.Listing, error) {
 	startTime := time.Now()
+	wait := gcswait.Start(ctx)
 	listing, err := mb.wrapped.ListObjects(ctx, req)
+	wait.End()
 	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodListObjectsAttr, startTime)
 	return listing, err
 }
@@ -161,7 +184,9 @@ func (mb *monitoringBucket) UpdateObject(
 	ctx context.Context,
 	req *gcs.UpdateObjectRequest) (*gcs.Object, error) {
 	startTime := time.Now()
+	wait := gcswait.Start(ctx)
 	o, err := mb.wrapped.UpdateObject(ctx, req)
+	wait.End()
 	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodUpdateObjectAttr, startTime)
 	return o, err
 }
@@ -170,42 +195,54 @@ func (mb *monitoringBucket) DeleteObject(
 	ctx context.Context,
 	req *gcs.DeleteObjectRequest) error {
 	startTime := time.Now()
+	wait := gcswait.Start(ctx)
 	err := mb.wrapped.DeleteObject(ctx, req)
+	wait.End()
 	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodDeleteObjectAttr, startTime)
 	return err
 }
 
 func (mb *monitoringBucket) MoveObject(ctx context.Context, req *gcs.MoveObjectRequest) (*gcs.Object, error) {
 	startTime := time.Now()
+	wait := gcswait.Start(ctx)
 	o, err := mb.wrapped.MoveObject(ctx, req)
+	wait.End()
 	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodMoveObjectAttr, startTime)
 	return o, err
 }
 
 func (mb *monitoringBucket) DeleteFolder(ctx context.Context, folderName string) error {
 	startTime := time.Now()
+	wait := gcswait.Start(ctx)
 	err := mb.wrapped.DeleteFolder(ctx, folderName)
+	wait.End()
 	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodDeleteFolderAttr, startTime)
 	return err
 }
 
 func (mb *monitoringBucket) GetFolder(ctx context.Context, req *gcs.GetFolderRequest) (*gcs.Folder, error) {
 	startTime := time.Now()
+	wait := gcswait.Start(ctx)
 	folder, err := mb.wrapped.GetFolder(ctx, req)
+	wait.End()
 	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodGetFolderAttr, startTime)
 	return folder, err
 }
 
 func (mb *monitoringBucket) CreateFolder(ctx context.Context, folderName string) (*gcs.Folder, error) {
 	startTime := time.Now()
+	wait := gcswait.Start(ctx)
 	folder, err := mb.wrapped.CreateFolder(ctx, folderName)
+	wait.End()
 	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodCreateFolderAttr, startTime)
 	return folder, err
 }
 
 func (mb *monitoringBucket) RenameFolder(ctx context.Context, folderName string, destinationFolderId string) (o *gcs.Folder, err error) {
 	startTime := time.Now()
+	wait := gcswait.Start(ctx)
 	o, err = mb.wrapped.RenameFolder(ctx, folderName, destinationFolderId)
+	wait.End()
 	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodRenameFolderAttr, startTime)
 	return
 }
@@ -213,7 +250,9 @@ func (mb *monitoringBucket) RenameFolder(ctx context.Context, folderName string,
 func (mb *monitoringBucket) NewMultiRangeDownloader(
 	ctx context.Context, req *gcs.MultiRangeDownloaderRequest) (mrd gcs.MultiRangeDownloader, err error) {
 	startTime := time.Now()
+	wait := gcswait.Start(ctx)
 	mrd, err = mb.wrapped.NewMultiRangeDownloader(ctx, req)
+	wait.End()
 	recordRequest(ctx, mb.metricHandle, metrics.GcsMethodNewMultiRangeDownloaderAttr, startTime)
 	return
 }

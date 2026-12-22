@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/gcswait"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/logger"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/gcs"
 	"github.com/googlecloudplatform/gcsfuse/v4/tracing"
@@ -232,7 +233,9 @@ func (wh *unbufferedWriteHandlerImpl) write(ctx context.Context, data []byte) er
 	}
 	// The writer copies data before Write returns, so the caller can reuse the
 	// buffer.
+	w := gcswait.Start(ctx)
 	n, err := wh.writer.Write(data)
+	w.End()
 	wh.totalSize += int64(n)
 	if err != nil {
 		// The writer uploads in the background, so this may also be the error of
@@ -280,7 +283,9 @@ func (wh *unbufferedWriteHandlerImpl) ensureWriter(ctx context.Context) error {
 	writerCtx, cancel := context.WithCancel(wh.traceHandle.PropagateTraceContext(context.Background(), ctx))
 	// Parallel uploads don't use the chunk size.
 	// TODO(b/581184469): Remove the chunkSize argument of CreateObjectChunkWriter.
+	w := gcswait.Start(ctx)
 	writer, err := wh.bucket.CreateObjectChunkWriter(writerCtx, req, 0, nil)
+	w.End()
 	if err != nil {
 		// No writer holds the context, so release it here.
 		cancel()
