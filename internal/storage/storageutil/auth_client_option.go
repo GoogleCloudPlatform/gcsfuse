@@ -28,49 +28,85 @@ import (
 	"google.golang.org/api/option"
 )
 
-// GetClientAuthOptionsAndTokenSource returns client options and a token source using either a token URL or fallback to key file/ADC.
-func GetClientAuthOptionsAndTokenSource(ctx context.Context, config *StorageClientConfig) ([]option.ClientOption, oauth2.TokenSource, error) {
-	retryConfig := NewRetryConfig(config)
+// ClientAuth holds the authentication shared by all GCS clients (storage
+// control, gRPC and HTTP) of a mount.
+//
+// All clients built from the same ClientAuth share one retryingTokenProvider
+// and therefore one token cache. This means:
+//   - a token minted at mount (Prime) is reused by the data clients, so the
+//     first workload fan-out doesn't have to mint a token synchronously on
+//     every pod at once;
+//   - mount does only one credential mint instead of one per client;
+//   - credential-fetch retries are coalesced across all clients.
+type ClientAuth struct {
+	// ClientOpts are the auth-related client options to pass to the Go storage
+	// and storage control clients.
+	ClientOpts []option.ClientOption
+	// TokenSource is the token source backed by the shared token provider; it is
+	// used to build the authenticated HTTP transport.
+	TokenSource oauth2.TokenSource
+
+	tokenProvider *retryingTokenProvider
+}
+
+// Prime fetches a token through the shared token provider (with retries as per
+// the current retry policy), so that it is cached before the first GCS call.
+func (a *ClientAuth) Prime(ctx context.Context) error {
+	if a == nil || a.tokenProvider == nil {
+		return nil
+	}
+	_, err := a.tokenProvider.Token(ctx)
+	return err
+}
+
+// MarkMountComplete switches the credential retry policy from the mount policy
+// to the serving policy.
+func (a *ClientAuth) MarkMountComplete() {
+	if a == nil || a.tokenProvider == nil {
+		return
+	}
+	a.tokenProvider.SetPolicy(ServingCredentialRetryPolicy)
+}
+
+// initialCredentialRetryPolicy returns the credential retry policy to use
+// until the mount completes.
+func initialCredentialRetryPolicy(config *StorageClientConfig) CredentialRetryPolicy {
+	if config.EnableMountRetries {
+		return MountCredentialRetryPolicy
+	}
+	return ServingCredentialRetryPolicy
+}
+
+// NewClientAuth returns the shared client auth, using either a token URL or
+// falling back to key file / ADC. In both cases the token provider is wrapped in
+// a retryingTokenProvider (bounded, coalesced credential-fetch retries,
+// independent of --max-retry-attempts).
+func NewClientAuth(ctx context.Context, config *StorageClientConfig) (*ClientAuth, error) {
+	policy := initialCredentialRetryPolicy(config)
+
 	// If Token URL is provided, attempt to fetch token source directly.
 	if config.TokenUrl != "" {
-		tokenSrc, err := auth2.NewTokenSourceFromURL(ctx, config.TokenUrl, config.ReuseTokenFromUrl)
+		baseTokenSrc, err := auth2.NewTokenSourceFromURL(ctx, config.TokenUrl, config.ReuseTokenFromUrl)
 		if err != nil {
-			return nil, nil, fmt.Errorf("while fetching token source: %w", err)
+			return nil, fmt.Errorf("while fetching token source: %w", err)
 		}
 
-		if config.EnableMountRetries {
-			tokenSrc = &retryingTokenSource{
-				base:        tokenSrc,
-				retryConfig: retryConfig,
-			}
-		}
-
-		// Bounded credential-fetch retries; exhausted failures are tagged as
-		// CredentialFetchError so API-level retry loops don't retry them again.
-		tokenSrc = newCredRetryingTokenSource(tokenSrc)
-
-		clientOpts := []option.ClientOption{option.WithTokenSource(tokenSrc)}
-		return clientOpts, tokenSrc, nil
+		tokenProvider := newRetryingTokenProvider(oauth2adapt.TokenProviderFromTokenSource(baseTokenSrc), policy)
+		tokenSrc := oauth2adapt.TokenSourceFromTokenProvider(tokenProvider)
+		return &ClientAuth{
+			ClientOpts:    []option.ClientOption{option.WithTokenSource(tokenSrc)},
+			TokenSource:   tokenSrc,
+			tokenProvider: tokenProvider,
+		}, nil
 	}
 
 	// Fallback: Use key file credentials.
 	cred, err := auth2.GetCredentials(config.KeyFile)
 	if err != nil {
-		return nil, nil, fmt.Errorf("while fetching credentials: %w", err)
+		return nil, fmt.Errorf("while fetching credentials: %w", err)
 	}
 
-	tokenProvider := cred.TokenProvider
-	if config.EnableMountRetries {
-		tokenProvider = &retryingTokenProvider{
-			base:        cred.TokenProvider,
-			retryConfig: retryConfig,
-		}
-	}
-	// Bounded credential-fetch retries (helper / STS / IAMCredentials failures),
-	// independent of --max-retry-attempts. Exhausted failures are tagged as
-	// CredentialFetchError so API-level retry loops don't retry them again.
-	tokenProvider = newCredRetryingTokenProvider(tokenProvider)
-
+	tokenProvider := newRetryingTokenProvider(cred.TokenProvider, policy)
 	tokenSrc := oauth2adapt.TokenSourceFromTokenProvider(tokenProvider)
 
 	var domain string
@@ -82,6 +118,7 @@ func GetClientAuthOptionsAndTokenSource(ctx context.Context, config *StorageClie
 		logger.Infof("Bypassing UniverseDomain metadata server lookup on standard commercial GCP setup")
 		domain = auth2.UniverseDomainDefault
 	} else {
+		retryConfig := NewRetryConfig(config)
 		apiCall := func(attemptCtx context.Context) (string, error) {
 			d, err := cred.UniverseDomain(attemptCtx)
 			return d, err
@@ -108,7 +145,10 @@ func GetClientAuthOptionsAndTokenSource(ctx context.Context, config *StorageClie
 		TokenProvider:          tokenProvider,
 		UniverseDomainProvider: auth.CredentialsPropertyFunc(func(_ context.Context) (string, error) { return domain, nil }),
 	})
-	clientOpts := []option.ClientOption{option.WithUniverseDomain(domain), option.WithAuthCredentials(newCreds)}
 
-	return clientOpts, tokenSrc, nil
+	return &ClientAuth{
+		ClientOpts:    []option.ClientOption{option.WithUniverseDomain(domain), option.WithAuthCredentials(newCreds)},
+		TokenSource:   tokenSrc,
+		tokenProvider: tokenProvider,
+	}, nil
 }

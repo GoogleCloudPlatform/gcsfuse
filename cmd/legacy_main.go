@@ -249,6 +249,15 @@ func mountWithArgs(bucketName string, mountPoint string, newConfig *cfg.Config, 
 			err = fmt.Errorf("failed to create storage handle using createStorageHandle: %w", err)
 			return
 		}
+		// Credential retries use the (longer) mount retry policy until the mount
+		// sequence is done, and the serving policy afterwards.
+		defer storage.MarkMountComplete(storageHandle)
+
+		// Fetch a token up front, so that all GCS clients of this mount (which
+		// share one token provider) start with a cached token.
+		if err = storage.PrimeCredentials(context.Background(), storageHandle); err != nil {
+			return
+		}
 	}
 
 	// Mount the file system.

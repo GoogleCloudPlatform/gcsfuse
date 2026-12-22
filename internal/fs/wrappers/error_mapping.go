@@ -72,15 +72,22 @@ func errno(err error) error {
 		return syscall.ECANCELED
 	}
 
-	// Cannot authenticate or Permission denied.
-	if strings.Contains(err.Error(), "oauth2: cannot fetch token") {
-		return syscall.EACCES
+	// Credential-fetch failures (credential helper, STS, IAMCredentials, MDS,
+	// token URL) after bounded retries by the shared retryingTokenProvider.
+	// Only a definitive, typed 401/403 from the credential backend maps to
+	// EACCES. Exhausted transient failures (and plain-string go/auth errors)
+	// stay EIO, so that callers' EIO retry layers still apply and triage isn't
+	// pointed at IAM. This must run before the gRPC status check below, which
+	// maps every Unauthenticated (including per-RPC creds failures) to EACCES.
+	if storageutil.IsCredentialFetchError(err) {
+		if storageutil.IsCredentialAccessDenied(err) {
+			return syscall.EACCES
+		}
+		return DefaultFSError
 	}
 
-	// Credential-fetch failures from cloud.google.com/go/auth (credential
-	// helper, STS, IAMCredentials) after bounded retries. Same treatment as the
-	// legacy oauth2 path above and as gRPC Unauthenticated below.
-	if storageutil.IsCredentialFetchError(err) {
+	// Cannot authenticate or Permission denied.
+	if strings.Contains(err.Error(), "oauth2: cannot fetch token") {
 		return syscall.EACCES
 	}
 

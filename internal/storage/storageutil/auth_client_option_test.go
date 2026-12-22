@@ -19,114 +19,135 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"google.golang.org/api/option"
 )
 
 ////////////////////////////////////////////////////////////////////////
 // Tests
 ////////////////////////////////////////////////////////////////////////
 
-func Test_GetClientAuthOptionsAndTokenSource_TokenUrlSuccess(t *testing.T) {
+func newTokenServer(t *testing.T, hits *atomic.Int32) *httptest.Server {
+	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if hits != nil {
+			hits.Add(1)
+		}
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprintln(w, `{"access_token":"dummy-token","token_type":"Bearer"}`)
+		_, _ = fmt.Fprintln(w, `{"access_token":"dummy-token","token_type":"Bearer","expires_in":3600}`)
 	}))
-	defer server.Close()
+	t.Cleanup(server.Close)
+	return server
+}
+
+func Test_NewClientAuth_TokenUrlSuccess(t *testing.T) {
+	server := newTokenServer(t, nil)
 	config := &StorageClientConfig{
 		TokenUrl:          server.URL,
 		ReuseTokenFromUrl: false,
 		KeyFile:           "testdata/key.json",
 	}
 
-	clientOpts, tokenSrc, err := GetClientAuthOptionsAndTokenSource(context.TODO(), config)
+	clientAuth, err := NewClientAuth(context.TODO(), config)
 
-	assert.NoError(t, err)
-	assert.NotNil(t, tokenSrc)
-	assert.Len(t, clientOpts, 1) // Only tokenSource option attached
+	require.NoError(t, err)
+	assert.NotNil(t, clientAuth.TokenSource)
+	assert.NotNil(t, clientAuth.tokenProvider)
+	assert.Len(t, clientAuth.ClientOpts, 1) // Only tokenSource option attached
 }
 
-func Test_GetClientAuthOptionsAndTokenSource_TokenUrlError(t *testing.T) {
+func Test_NewClientAuth_TokenUrlError(t *testing.T) {
 	config := &StorageClientConfig{TokenUrl: ":"}
 
-	clientOpts, tokenSrc, err := GetClientAuthOptionsAndTokenSource(context.TODO(), config)
+	clientAuth, err := NewClientAuth(context.TODO(), config)
 
 	assert.Error(t, err)
-	assert.Nil(t, tokenSrc)
-	assert.Empty(t, clientOpts)
+	assert.Nil(t, clientAuth)
 }
 
-func Test_GetClientAuthOptionsAndTokenSource_TokenUrlWithMountRetries(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = fmt.Fprintln(w, `{"access_token":"dummy-token","token_type":"Bearer"}`)
-	}))
-	defer server.Close()
-	config := &StorageClientConfig{
-		TokenUrl:           server.URL,
-		EnableMountRetries: true,
+func Test_NewClientAuth_TokenUrlTokenSourceGoesThroughRetryingTokenProvider(t *testing.T) {
+	var hits atomic.Int32
+	server := newTokenServer(t, &hits)
+	config := &StorageClientConfig{TokenUrl: server.URL, ReuseTokenFromUrl: true}
+	clientAuth, err := NewClientAuth(context.TODO(), config)
+	require.NoError(t, err)
+
+	require.NoError(t, clientAuth.Prime(context.TODO()))
+	tok, err := clientAuth.TokenSource.Token()
+
+	require.NoError(t, err)
+	assert.Equal(t, "dummy-token", tok.AccessToken)
+	// The token minted by Prime is reused by the shared token source.
+	assert.EqualValues(t, 1, hits.Load())
+}
+
+func Test_NewClientAuth_InitialPolicy(t *testing.T) {
+	server := newTokenServer(t, nil)
+	testCases := []struct {
+		name               string
+		enableMountRetries bool
+		want               CredentialRetryPolicy
+	}{
+		{name: "mount retries enabled", enableMountRetries: true, want: MountCredentialRetryPolicy},
+		{name: "mount retries disabled", enableMountRetries: false, want: ServingCredentialRetryPolicy},
 	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			config := &StorageClientConfig{TokenUrl: server.URL, EnableMountRetries: tc.enableMountRetries}
 
-	clientOpts, tokenSrc, err := GetClientAuthOptionsAndTokenSource(context.TODO(), config)
+			clientAuth, err := NewClientAuth(context.TODO(), config)
 
-	assert.NoError(t, err)
-	assert.NotNil(t, tokenSrc)
-	// Bounded credential retries are the outermost layer; mount retries are inside.
-	require.IsType(t, &credRetryingTokenSource{}, tokenSrc)
-	assert.IsType(t, &retryingTokenSource{}, tokenSrc.(*credRetryingTokenSource).base)
-	assert.Len(t, clientOpts, 1)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, *clientAuth.tokenProvider.policy.Load())
+			clientAuth.MarkMountComplete()
+			assert.Equal(t, ServingCredentialRetryPolicy, *clientAuth.tokenProvider.policy.Load())
+		})
+	}
 }
 
-func Test_GetClientAuthOptionsAndTokenSource_TokenUrlWrappedWithCredentialRetries(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = fmt.Fprintln(w, `{"access_token":"dummy-token","token_type":"Bearer"}`)
-	}))
-	defer server.Close()
-	config := &StorageClientConfig{TokenUrl: server.URL}
-
-	_, tokenSrc, err := GetClientAuthOptionsAndTokenSource(context.TODO(), config)
-
-	assert.NoError(t, err)
-	assert.IsType(t, &credRetryingTokenSource{}, tokenSrc)
-}
-
-func Test_GetClientAuthOptionsAndTokenSource_FallbackToKeyFileSuccess(t *testing.T) {
+func Test_NewClientAuth_FallbackToKeyFileSuccess(t *testing.T) {
 	config := &StorageClientConfig{
 		TokenUrl: "", // triggers fallback
 		KeyFile:  "testdata/key.json",
 	}
 
-	clientOpts, tokenSrc, err := GetClientAuthOptionsAndTokenSource(context.TODO(), config)
+	clientAuth, err := NewClientAuth(context.TODO(), config)
 
-	assert.NoError(t, err)
-	assert.NotNil(t, tokenSrc)
-	assert.Len(t, clientOpts, 2) // UniverseDomain + AuthCredentials
+	require.NoError(t, err)
+	assert.NotNil(t, clientAuth.TokenSource)
+	assert.NotNil(t, clientAuth.tokenProvider)
+	assert.Len(t, clientAuth.ClientOpts, 2) // UniverseDomain + AuthCredentials
 }
 
-func Test_GetClientAuthOptionsAndTokenSource_FallbackToKeyFileWithMountRetries(t *testing.T) {
+func Test_NewClientAuth_FallbackToKeyFileWithMountRetries(t *testing.T) {
 	config := &StorageClientConfig{
 		KeyFile:            "testdata/key.json",
 		EnableMountRetries: true,
 	}
 
-	clientOpts, tokenSrc, err := GetClientAuthOptionsAndTokenSource(context.TODO(), config)
+	clientAuth, err := NewClientAuth(context.TODO(), config)
 
-	assert.NoError(t, err)
-	assert.NotNil(t, tokenSrc)
-	assert.Len(t, clientOpts, 2) // UniverseDomain + AuthCredentials
+	require.NoError(t, err)
+	assert.NotNil(t, clientAuth.TokenSource)
+	assert.Len(t, clientAuth.ClientOpts, 2) // UniverseDomain + AuthCredentials
+	assert.Equal(t, MountCredentialRetryPolicy, *clientAuth.tokenProvider.policy.Load())
 }
 
-func Test_GetClientAuthOptionsAndTokenSource_FallbackToKeyFileError(t *testing.T) {
+func Test_NewClientAuth_FallbackToKeyFileError(t *testing.T) {
 	config := &StorageClientConfig{TokenUrl: "", KeyFile: "fake-key"}
-	var clientOpts []option.ClientOption
 
-	clientOpts, tokenSrc, err := GetClientAuthOptionsAndTokenSource(context.TODO(), config)
+	clientAuth, err := NewClientAuth(context.TODO(), config)
 
 	assert.Error(t, err)
-	assert.Nil(t, tokenSrc)
-	assert.Empty(t, clientOpts)
+	assert.Nil(t, clientAuth)
+}
+
+func Test_ClientAuth_NilSafe(t *testing.T) {
+	var clientAuth *ClientAuth
+
+	assert.NoError(t, clientAuth.Prime(context.TODO()))
+	clientAuth.MarkMountComplete() // must not panic
 }

@@ -77,12 +77,13 @@ func isTransientMDSError(err error) bool {
 }
 
 func determineRetryAction(err error) retryAction {
-	// Credential-fetch failures have already been retried (bounded) at the token
-	// layer by credRetryingTokenProvider / credRetryingTokenSource. Don't retry
-	// them again at the API level: that would make the effective limit
+	// Credential-fetch failures have already been retried (bounded and
+	// coalesced) at the token layer by the shared retryingTokenProvider. Don't
+	// retry them again at the API level: that would make the effective limit
 	// unbounded (max-retry-attempts=0) and hang on permanent credential errors.
 	// This check must run before storage.ShouldRetry, which may otherwise treat
-	// a temporary credential error as a transient GCS error.
+	// a temporary credential error as a transient GCS error, and before the
+	// gRPC Unauthenticated check below.
 	if IsCredentialFetchError(err) {
 		return noRetry
 	}
