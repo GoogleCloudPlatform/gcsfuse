@@ -74,10 +74,27 @@ func errno(err error) error {
 
 	// Credential-fetch failures (credential helper, STS, IAMCredentials, MDS,
 	// token URL) that were already retried by the shared token provider. They
-	// map to EIO (not EACCES), so that callers' EIO retry layers still apply
-	// and triage isn't pointed at IAM. This must run before the gRPC status
+	// map to EIO (not EACCES), including 401/403 from the credential backends:
+	// after retries we can't reliably tell a definitive denial from an
+	// exhausted transient burst, and EACCES would bypass callers' EIO retry
+	// layers and point triage at IAM. This must run before the gRPC status
 	// check below, which maps every Unauthenticated (including per-RPC creds
-	// failures) to EACCES.
+	// failures) to EACCES. GCS's own 401/403 errors are not affected.
+	//
+	// TODO: Once cloud.google.com/go/auth returns typed errors (*auth.Error with
+	// the HTTP response) for STS (stsexchange) and IAMCredentials (impersonate)
+	// instead of plain fmt.Errorf("credentials: status code %d: ..."), map
+	// definitive 401/403 credential errors to EACCES here:
+	//   1. In storageutil, when the retry loop gives up, record whether the last
+	//      error is a typed 401/403 (errors.As *auth.Error) on
+	//      CredentialFetchError, and include a fixed marker for it in
+	//      CredentialFetchError.Error().
+	//   2. Here, return syscall.EACCES when that marker is present.
+	// Checking the marker in the error text (not the type) makes this work for
+	// both HTTP (where the typed CredentialFetchError reaches errno) and gRPC
+	// (where grpc-go flattens per-RPC creds errors into an Unauthenticated
+	// status that only keeps the text). At that point goAuthStatusCodeRe in
+	// storageutil can also be dropped in favor of the typed status code.
 	if storageutil.IsCredentialFetchError(err) {
 		return DefaultFSError
 	}
