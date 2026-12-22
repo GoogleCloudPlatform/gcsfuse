@@ -69,17 +69,16 @@ func mountCredentialRetryPolicy(config *StorageClientConfig) credentialRetryPoli
 const CredentialFetchErrPrefix = "gcsfuse: credential fetch failed"
 
 // CredentialFetchError is returned when fetching an access token failed after
-// retries (as opposed to an error returned by GCS).
+// retries (as opposed to an error returned by GCS). It intentionally has no
+// Unwrap: generic checks in errno() (e.g. syscall.Errno, context.Canceled)
+// must not match errors from inside the credential flow, such as ENOENT for a
+// missing credential helper binary.
 type CredentialFetchError struct {
 	Err error
 }
 
 func (e *CredentialFetchError) Error() string {
 	return fmt.Sprintf("%s: %v", CredentialFetchErrPrefix, e.Err)
-}
-
-func (e *CredentialFetchError) Unwrap() error {
-	return e.Err
 }
 
 // IsCredentialFetchError reports whether err is, wraps, or (for gRPC and %v
@@ -93,11 +92,20 @@ func IsCredentialFetchError(err error) bool {
 }
 
 // goAuthStatusCodeRe matches the plain-string HTTP errors returned by go/auth
-// for STS and IAMCredentials: "credentials: status code %d: %s".
+// (v0.24.4) for STS (credentials/internal/stsexchange/sts_exchange.go),
+// IAMCredentials (credentials/internal/impersonate/impersonate.go) and URL-
+// sourced subject tokens (credentials/internal/externalaccount/url_provider.go):
+// fmt.Errorf("credentials: status code %d: %s", ...).
 var goAuthStatusCodeRe = regexp.MustCompile(`credentials: status code (\d{3})`)
 
 // permanentCredentialErrors are go/auth errors for broken credential
-// configurations, which retrying can't fix.
+// configurations, which retrying can't fix. Source (go/auth v0.24.4,
+// credentials/internal/externalaccount/executable_provider.go):
+//   - executableSubjectProvider.subjectToken: "credentials: executables need
+//     to be explicitly allowed (set GOOGLE_EXTERNAL_ACCOUNT_ALLOW_EXECUTABLES
+//     to '1') to run"
+//   - unsupportedVersionError: "credentials: %v contains unsupported version: %v"
+//   - tokenTypeError: "credentials: %v contains unsupported token type"
 var permanentCredentialErrors = []string{
 	"executables need to be explicitly allowed",
 	"contains unsupported version",

@@ -132,7 +132,7 @@ func TestRetryingTokenProvider_NonRetryableErrorFailsFast(t *testing.T) {
 
 	var cfe *CredentialFetchError
 	require.ErrorAs(t, err, &cfe)
-	assert.ErrorIs(t, err, denied)
+	assert.ErrorContains(t, err, "credentials: status code 403")
 	assert.EqualValues(t, 1, base.calls.Load())
 }
 

@@ -17,6 +17,7 @@ package wrappers
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"syscall"
@@ -145,6 +146,18 @@ func (testSuite *ErrorMapping) TestCredentialFetchError403IsEIO() {
 	credErr := &storageutil.CredentialFetchError{Err: &auth.Error{Response: &http.Response{StatusCode: http.StatusForbidden}}}
 
 	gotErrno := errno(fmt.Errorf("StatObject: %v", credErr))
+
+	assert.Equal(testSuite.T(), DefaultFSError, gotErrno)
+}
+
+func (testSuite *ErrorMapping) TestCredentialFetchErrorWithInnerErrnoIsEIO() {
+	// A missing credential helper binary surfaces as ENOENT inside go/auth's
+	// error chain; it must not leak out as "no such file" for the GCS object.
+	missingHelper := fmt.Errorf("credentials: executable command failed: %w",
+		&fs.PathError{Op: "fork/exec", Path: "/missing/helper", Err: syscall.ENOENT})
+	credErr := &storageutil.CredentialFetchError{Err: missingHelper}
+
+	gotErrno := errno(fmt.Errorf("StatObject: %w", credErr))
 
 	assert.Equal(testSuite.T(), DefaultFSError, gotErrno)
 }
