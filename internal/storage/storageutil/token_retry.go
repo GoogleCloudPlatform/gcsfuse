@@ -49,10 +49,12 @@ type credentialRetryPolicy struct {
 }
 
 // servingCredentialRetryPolicy is used while serving file system operations:
-// a FUSE op waits at most ~30s for a token.
+// a FUSE op waits at most ~30s for a token. Each attempt is limited to 10s,
+// well below the 30s budget, so a single stalled attempt (hung connection or
+// credential helper) still leaves time to retry.
 var servingCredentialRetryPolicy = credentialRetryPolicy{
 	retryConfig: &RetryConfig{
-		RetryDeadline: DefaultRetryDeadline,
+		RetryDeadline: 10 * time.Second,
 		MaxAttempts:   8,
 		BackoffConfig: exponentialBackoffConfig{initial: 500 * time.Millisecond, max: 8 * time.Second, multiplier: 2},
 	},

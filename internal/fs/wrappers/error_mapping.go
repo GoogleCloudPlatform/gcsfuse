@@ -67,11 +67,6 @@ func errno(err error) error {
 		return syscall.ENOENT
 	}
 
-	// The HTTP request is canceled
-	if strings.Contains(err.Error(), "net/http: request canceled") {
-		return syscall.ECANCELED
-	}
-
 	// Credential-fetch failures (credential helper, STS, IAMCredentials, MDS,
 	// token URL) that were already retried by the shared token provider. They
 	// map to EIO (not EACCES), including 401/403 from the credential backends:
@@ -79,7 +74,10 @@ func errno(err error) error {
 	// exhausted transient burst, and EACCES would bypass callers' EIO retry
 	// layers and point triage at IAM. This must run before the gRPC status
 	// check below, which maps every Unauthenticated (including per-RPC creds
-	// failures) to EACCES. GCS's own 401/403 errors are not affected.
+	// failures) to EACCES, and before the "net/http: request canceled" check
+	// below, whose text a credential backend request that timed out (MDS, STS,
+	// IAMCredentials) includes in the CredentialFetchError message. GCS's own
+	// 401/403 errors are not affected.
 	//
 	// TODO: Once cloud.google.com/go/auth returns typed errors (*auth.Error with
 	// the HTTP response) for STS (stsexchange) and IAMCredentials (impersonate)
@@ -96,6 +94,11 @@ func errno(err error) error {
 	// storageutil can also be dropped in favor of the typed status code.
 	if storageutil.IsCredentialFetchError(err) {
 		return DefaultFSError
+	}
+
+	// The HTTP request is canceled
+	if strings.Contains(err.Error(), "net/http: request canceled") {
+		return syscall.ECANCELED
 	}
 
 	// Cannot authenticate or Permission denied.

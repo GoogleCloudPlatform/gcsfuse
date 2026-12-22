@@ -360,6 +360,42 @@ func TestRetryingTokenProvider_InterruptedErrorSurvivesGRPC(t *testing.T) {
 	})
 }
 
+// stallFirstTokenProvider blocks the first call until its context is done
+// (a stalled attempt), then returns tokens.
+type stallFirstTokenProvider struct {
+	calls atomic.Int32
+}
+
+func (s *stallFirstTokenProvider) Token(ctx context.Context) (*auth.Token, error) {
+	if s.calls.Add(1) == 1 {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	return &auth.Token{Value: "after-stall"}, nil
+}
+
+func TestRetryingTokenProvider_StalledAttemptIsRetriedWithinBudget(t *testing.T) {
+	base := &stallFirstTokenProvider{}
+	policy := credentialRetryPolicy{
+		retryConfig: NewRetryConfigForTesting(50*time.Millisecond, time.Millisecond, 2*time.Millisecond, 2, 8),
+		budget:      time.Second,
+	}
+	p := newRetryingTokenProvider(base, policy)
+
+	tok, err := p.Token(context.Background())
+
+	require.NoError(t, err)
+	assert.Equal(t, "after-stall", tok.Value)
+	assert.EqualValues(t, 2, base.calls.Load())
+}
+
+func TestServingCredentialRetryPolicy_PerAttemptDeadlineLeavesRoomToRetry(t *testing.T) {
+	p := servingCredentialRetryPolicy
+
+	// At least two full attempts must fit in the budget.
+	assert.LessOrEqual(t, 2*p.retryConfig.RetryDeadline, p.budget)
+}
+
 func TestRetryingTokenProvider_SetPolicy(t *testing.T) {
 	e := stsStatusError(503)
 	base := &scriptedTokenProvider{errs: []error{e, e, e, e, e}}

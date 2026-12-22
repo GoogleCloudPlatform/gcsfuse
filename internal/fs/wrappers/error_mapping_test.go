@@ -151,6 +151,25 @@ func (testSuite *ErrorMapping) TestCredentialFetchError403IsEIO() {
 	assert.Equal(testSuite.T(), DefaultFSError, gotErrno)
 }
 
+func (testSuite *ErrorMapping) TestCredentialFetchErrorWithHTTPRequestCanceledTextIsEIO() {
+	// A credential backend request (MDS, STS, IAMCredentials) that hit its
+	// timeout includes "net/http: request canceled" in the message; it must not
+	// be mistaken for a canceled GCS request (ECANCELED).
+	credErr := &storageutil.CredentialFetchError{
+		Err: fmt.Errorf(`Post "https://sts.googleapis.com/v1/token": net/http: request canceled (Client.Timeout exceeded while awaiting headers)`),
+	}
+
+	gotErrno := errno(fmt.Errorf("StatObject: %w", credErr))
+
+	assert.Equal(testSuite.T(), DefaultFSError, gotErrno)
+}
+
+func (testSuite *ErrorMapping) TestHTTPRequestCanceledStillECANCELED() {
+	gotErrno := errno(fmt.Errorf("ReadObject: net/http: request canceled"))
+
+	assert.Equal(testSuite.T(), syscall.ECANCELED, gotErrno)
+}
+
 func (testSuite *ErrorMapping) TestCredentialFetchErrorWithInnerErrnoIsEIO() {
 	// A missing credential helper binary surfaces as ENOENT inside go/auth's
 	// error chain; it must not leak out as "no such file" for the GCS object.
