@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"os/exec"
 	"regexp"
@@ -134,6 +135,23 @@ func credentialHTTPStatus(err error) (int, bool) {
 	return 0, false
 }
 
+// isCredentialHelperLaunchError reports whether the executable credential
+// helper couldn't be started because the binary is missing or not executable.
+// go/auth wraps the os/exec error with %w (executable_provider.go
+// executableError). For a command without a path separator, os/exec returns
+// exec.ErrNotFound; for a path (the usual case), os.StartProcess returns
+// *fs.PathError{Op: "fork/exec"} wrapping ENOENT or EACCES. The Op check keeps
+// other not-exist errors retryable, e.g. a file-sourced subject token that
+// doesn't exist yet (go/auth file_provider.go also wraps os.Open errors).
+func isCredentialHelperLaunchError(err error) bool {
+	if errors.Is(err, exec.ErrNotFound) {
+		return true
+	}
+	var pathErr *fs.PathError
+	return errors.As(err, &pathErr) && pathErr.Op == "fork/exec" &&
+		(errors.Is(pathErr, fs.ErrNotExist) || errors.Is(pathErr, fs.ErrPermission))
+}
+
 // isRetryableCredentialError reports whether a credential-fetch error should
 // be retried: HTTP 408/429/5xx (and MDS errors the GCS retry logic already
 // treats as transient) are retried, other HTTP errors and configuration errors
@@ -146,7 +164,7 @@ func isRetryableCredentialError(err error) bool {
 	if code, ok := credentialHTTPStatus(err); ok {
 		return code == http.StatusRequestTimeout || code == http.StatusTooManyRequests || code >= http.StatusInternalServerError
 	}
-	if errors.Is(err, exec.ErrNotFound) {
+	if isCredentialHelperLaunchError(err) {
 		return false
 	}
 	for _, s := range permanentCredentialErrors {

@@ -20,7 +20,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -108,6 +110,39 @@ func TestIsRetryableCredentialError(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.Equal(t, tc.want, isRetryableCredentialError(tc.err))
+		})
+	}
+}
+
+func TestIsRetryableCredentialError_HelperLaunchErrors(t *testing.T) {
+	// Real os/exec errors, wrapped the way go/auth's executableError does.
+	wrap := func(err error) error { return fmt.Errorf("credentials: executable command failed: %w", err) }
+	dir := t.TempDir()
+	notExecutable := filepath.Join(dir, "helper.sh")
+	require.NoError(t, os.WriteFile(notExecutable, []byte("#!/bin/sh\n"), 0o644))
+	missingAbs := exec.Command(filepath.Join(dir, "missing-helper")).Run()
+	permDenied := exec.Command(notExecutable).Run()
+	missingBare := exec.Command("gcsfuse-nonexistent-credential-helper").Run()
+	_, missingTokenFile := os.Open(filepath.Join(dir, "missing-token"))
+
+	testCases := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{name: "missing helper (absolute path)", err: wrap(missingAbs), want: false},
+		{name: "helper not executable", err: wrap(permDenied), want: false},
+		{name: "missing helper (bare name)", err: wrap(missingBare), want: false},
+		{
+			name: "missing file-sourced subject token stays retryable",
+			err:  fmt.Errorf("credentials: failed to open credential file %q: %w", "missing-token", missingTokenFile),
+			want: true,
+		},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Error(t, tc.err)
+			assert.Equal(t, tc.want, isRetryableCredentialError(tc.err), "err: %v", tc.err)
 		})
 	}
 }
