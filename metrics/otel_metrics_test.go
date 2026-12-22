@@ -291,6 +291,31 @@ func TestFileCacheEvictBytesCount(t *testing.T) {
 	}
 }
 
+func TestFileCacheIngestBytesCount(t *testing.T) {
+	ctx := context.Background()
+	encoder := attribute.DefaultEncoder()
+	m, rd := setupOTel(ctx, t)
+
+	m.FileCacheIngestBytesCount(1024)
+	m.FileCacheIngestBytesCount(2048)
+	waitForMetricsProcessing()
+
+	metrics := gatherNonZeroCounterMetrics(ctx, t, rd)
+	metric, ok := metrics["file_cache/ingest_bytes_count"]
+	require.True(t, ok, "file_cache/ingest_bytes_count metric not found")
+	s := attribute.NewSet()
+	assert.Equal(t, map[string]int64{s.Encoded(encoder): 3072}, metric, "Positive increments should be summed.")
+
+	// Test negative increment
+	m.FileCacheIngestBytesCount(-100)
+	waitForMetricsProcessing()
+
+	metrics = gatherNonZeroCounterMetrics(ctx, t, rd)
+	metric, ok = metrics["file_cache/ingest_bytes_count"]
+	require.True(t, ok, "file_cache/ingest_bytes_count metric not found after negative increment")
+	assert.Equal(t, map[string]int64{s.Encoded(encoder): 3072}, metric, "Negative increment should not change the metric value.")
+}
+
 func TestFileCacheReadBytesCount(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -538,6 +563,195 @@ func TestFileCacheReadLatencies(t *testing.T) {
 
 			var attrs []attribute.KeyValue
 			attrs = append(attrs, attribute.Bool("cache_hit", tc.cacheHit))
+			s := attribute.NewSet(attrs...)
+			expectedKey := s.Encoded(encoder)
+			dp, ok := metric[expectedKey]
+			require.True(t, ok, "DataPoint not found for key: %s", expectedKey)
+			assert.Equal(t, uint64(len(tc.latencies)), dp.Count)
+			assert.Equal(t, totalLatency.Microseconds(), dp.Sum)
+		})
+	}
+}
+
+func TestFileCacheSize(t *testing.T) {
+	ctx := context.Background()
+	encoder := attribute.DefaultEncoder()
+	m, rd := setupOTel(ctx, t)
+
+	m.FileCacheSize(1024)
+	m.FileCacheSize(2048)
+	waitForMetricsProcessing()
+
+	metrics := gatherNonZeroCounterMetrics(ctx, t, rd)
+	metric, ok := metrics["file_cache/size"]
+	require.True(t, ok, "file_cache/size metric not found")
+	s := attribute.NewSet()
+	assert.Equal(t, map[string]int64{s.Encoded(encoder): 3072}, metric, "Positive increments should be summed.")
+
+	// Test negative increment
+	m.FileCacheSize(-100)
+	waitForMetricsProcessing()
+
+	metrics = gatherNonZeroCounterMetrics(ctx, t, rd)
+	metric, ok = metrics["file_cache/size"]
+	require.True(t, ok, "file_cache/size metric not found after negative increment")
+	assert.Equal(t, map[string]int64{s.Encoded(encoder): 2972}, metric, "Negative increment should change the metric value.")
+}
+
+func TestFsOpsClientLatencies(t *testing.T) {
+	tests := []struct {
+		name      string
+		latencies []time.Duration
+		fsOp      FsOp
+	}{
+		{
+			name:      "fs_op_BatchForget",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "BatchForget",
+		},
+		{
+			name:      "fs_op_CreateFile",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "CreateFile",
+		},
+		{
+			name:      "fs_op_CreateLink",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "CreateLink",
+		},
+		{
+			name:      "fs_op_CreateSymlink",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "CreateSymlink",
+		},
+		{
+			name:      "fs_op_FlushFile",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "FlushFile",
+		},
+		{
+			name:      "fs_op_ForgetInode",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "ForgetInode",
+		},
+		{
+			name:      "fs_op_GetInodeAttributes",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "GetInodeAttributes",
+		},
+		{
+			name:      "fs_op_LookUpInode",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "LookUpInode",
+		},
+		{
+			name:      "fs_op_MkDir",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "MkDir",
+		},
+		{
+			name:      "fs_op_MkNode",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "MkNode",
+		},
+		{
+			name:      "fs_op_OpenDir",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "OpenDir",
+		},
+		{
+			name:      "fs_op_OpenFile",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "OpenFile",
+		},
+		{
+			name:      "fs_op_Others",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "Others",
+		},
+		{
+			name:      "fs_op_ReadDir",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "ReadDir",
+		},
+		{
+			name:      "fs_op_ReadDirPlus",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "ReadDirPlus",
+		},
+		{
+			name:      "fs_op_ReadFile",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "ReadFile",
+		},
+		{
+			name:      "fs_op_ReadSymlink",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "ReadSymlink",
+		},
+		{
+			name:      "fs_op_ReleaseDirHandle",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "ReleaseDirHandle",
+		},
+		{
+			name:      "fs_op_ReleaseFileHandle",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "ReleaseFileHandle",
+		},
+		{
+			name:      "fs_op_Rename",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "Rename",
+		},
+		{
+			name:      "fs_op_RmDir",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "RmDir",
+		},
+		{
+			name:      "fs_op_SetInodeAttributes",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "SetInodeAttributes",
+		},
+		{
+			name:      "fs_op_SyncFile",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "SyncFile",
+		},
+		{
+			name:      "fs_op_Unlink",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "Unlink",
+		},
+		{
+			name:      "fs_op_WriteFile",
+			latencies: []time.Duration{100 * time.Microsecond, 200 * time.Microsecond},
+			fsOp:      "WriteFile",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			encoder := attribute.DefaultEncoder()
+			m, rd := setupOTel(ctx, t)
+			var totalLatency time.Duration
+
+			for _, latency := range tc.latencies {
+				m.FsOpsClientLatencies(ctx, latency, tc.fsOp)
+				totalLatency += latency
+			}
+			waitForMetricsProcessing()
+
+			metrics := gatherHistogramMetrics(ctx, t, rd)
+			metric, ok := metrics["fs/ops_client_latencies"]
+			require.True(t, ok, "fs/ops_client_latencies metric not found")
+
+			var attrs []attribute.KeyValue
+			if tc.fsOp != "" {
+				attrs = append(attrs, attribute.String("fs_op", string(tc.fsOp)))
+			}
 			s := attribute.NewSet(attrs...)
 			expectedKey := s.Encoded(encoder)
 			dp, ok := metric[expectedKey]
@@ -4895,6 +5109,31 @@ func TestFsStreamingWriteFallbackCount(t *testing.T) {
 	}
 }
 
+func TestFsWriteBytesCount(t *testing.T) {
+	ctx := context.Background()
+	encoder := attribute.DefaultEncoder()
+	m, rd := setupOTel(ctx, t)
+
+	m.FsWriteBytesCount(1024)
+	m.FsWriteBytesCount(2048)
+	waitForMetricsProcessing()
+
+	metrics := gatherNonZeroCounterMetrics(ctx, t, rd)
+	metric, ok := metrics["fs/write_bytes_count"]
+	require.True(t, ok, "fs/write_bytes_count metric not found")
+	s := attribute.NewSet()
+	assert.Equal(t, map[string]int64{s.Encoded(encoder): 3072}, metric, "Positive increments should be summed.")
+
+	// Test negative increment
+	m.FsWriteBytesCount(-100)
+	waitForMetricsProcessing()
+
+	metrics = gatherNonZeroCounterMetrics(ctx, t, rd)
+	metric, ok = metrics["fs/write_bytes_count"]
+	require.True(t, ok, "fs/write_bytes_count metric not found after negative increment")
+	assert.Equal(t, map[string]int64{s.Encoded(encoder): 3072}, metric, "Negative increment should not change the metric value.")
+}
+
 func TestGcsDownloadBytesCount(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -5593,6 +5832,187 @@ func TestGcsRetryCount(t *testing.T) {
 				return
 			}
 			require.True(t, ok, "gcs/retry_count metric not found")
+			expectedMap := make(map[string]int64)
+			for k, v := range tc.expected {
+				expectedMap[k.Encoded(encoder)] = v
+			}
+			assert.Equal(t, expectedMap, metric)
+		})
+	}
+}
+
+func TestGcsUploadBytesCount(t *testing.T) {
+	ctx := context.Background()
+	encoder := attribute.DefaultEncoder()
+	m, rd := setupOTel(ctx, t)
+
+	m.GcsUploadBytesCount(1024)
+	m.GcsUploadBytesCount(2048)
+	waitForMetricsProcessing()
+
+	metrics := gatherNonZeroCounterMetrics(ctx, t, rd)
+	metric, ok := metrics["gcs/upload_bytes_count"]
+	require.True(t, ok, "gcs/upload_bytes_count metric not found")
+	s := attribute.NewSet()
+	assert.Equal(t, map[string]int64{s.Encoded(encoder): 3072}, metric, "Positive increments should be summed.")
+
+	// Test negative increment
+	m.GcsUploadBytesCount(-100)
+	waitForMetricsProcessing()
+
+	metrics = gatherNonZeroCounterMetrics(ctx, t, rd)
+	metric, ok = metrics["gcs/upload_bytes_count"]
+	require.True(t, ok, "gcs/upload_bytes_count metric not found after negative increment")
+	assert.Equal(t, map[string]int64{s.Encoded(encoder): 3072}, metric, "Negative increment should not change the metric value.")
+}
+
+func TestMetadataCacheEvictBytesCount(t *testing.T) {
+	tests := []struct {
+		name     string
+		f        func(m *otelMetrics)
+		expected map[attribute.Set]int64
+	}{
+		{
+			name: "entry_status_negative_evict_reason_capacity",
+			f: func(m *otelMetrics) {
+				m.MetadataCacheEvictBytesCount(5, "negative", "capacity")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("entry_status", "negative"), attribute.String("evict_reason", "capacity")): 5,
+			},
+		},
+		{
+			name: "entry_status_negative_evict_reason_invalidation",
+			f: func(m *otelMetrics) {
+				m.MetadataCacheEvictBytesCount(5, "negative", "invalidation")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("entry_status", "negative"), attribute.String("evict_reason", "invalidation")): 5,
+			},
+		},
+		{
+			name: "entry_status_positive_evict_reason_capacity",
+			f: func(m *otelMetrics) {
+				m.MetadataCacheEvictBytesCount(5, "positive", "capacity")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("entry_status", "positive"), attribute.String("evict_reason", "capacity")): 5,
+			},
+		},
+		{
+			name: "entry_status_positive_evict_reason_invalidation",
+			f: func(m *otelMetrics) {
+				m.MetadataCacheEvictBytesCount(5, "positive", "invalidation")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("entry_status", "positive"), attribute.String("evict_reason", "invalidation")): 5,
+			},
+		}, {
+			name: "multiple_attributes_summed",
+			f: func(m *otelMetrics) {
+				m.MetadataCacheEvictBytesCount(5, "negative", "capacity")
+				m.MetadataCacheEvictBytesCount(2, "negative", "invalidation")
+				m.MetadataCacheEvictBytesCount(3, "negative", "capacity")
+			},
+			expected: map[attribute.Set]int64{attribute.NewSet(attribute.String("entry_status", "negative"), attribute.String("evict_reason", "capacity")): 8,
+				attribute.NewSet(attribute.String("entry_status", "negative"), attribute.String("evict_reason", "invalidation")): 2,
+			},
+		},
+		{
+			name: "negative_increment",
+			f: func(m *otelMetrics) {
+				m.MetadataCacheEvictBytesCount(-5, "negative", "capacity")
+				m.MetadataCacheEvictBytesCount(2, "negative", "capacity")
+			},
+			expected: map[attribute.Set]int64{attribute.NewSet(attribute.String("entry_status", "negative"), attribute.String("evict_reason", "capacity")): 2},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			encoder := attribute.DefaultEncoder()
+			m, rd := setupOTel(ctx, t)
+
+			tc.f(m)
+			waitForMetricsProcessing()
+
+			metrics := gatherNonZeroCounterMetrics(ctx, t, rd)
+			metric, ok := metrics["metadata_cache/evict_bytes_count"]
+			if len(tc.expected) == 0 {
+				assert.False(t, ok, "metadata_cache/evict_bytes_count metric should not be found")
+				return
+			}
+			require.True(t, ok, "metadata_cache/evict_bytes_count metric not found")
+			expectedMap := make(map[string]int64)
+			for k, v := range tc.expected {
+				expectedMap[k.Encoded(encoder)] = v
+			}
+			assert.Equal(t, expectedMap, metric)
+		})
+	}
+}
+
+func TestMetadataCacheIngestBytesCount(t *testing.T) {
+	tests := []struct {
+		name     string
+		f        func(m *otelMetrics)
+		expected map[attribute.Set]int64
+	}{
+		{
+			name: "entry_status_negative",
+			f: func(m *otelMetrics) {
+				m.MetadataCacheIngestBytesCount(5, "negative")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("entry_status", "negative")): 5,
+			},
+		},
+		{
+			name: "entry_status_positive",
+			f: func(m *otelMetrics) {
+				m.MetadataCacheIngestBytesCount(5, "positive")
+			},
+			expected: map[attribute.Set]int64{
+				attribute.NewSet(attribute.String("entry_status", "positive")): 5,
+			},
+		}, {
+			name: "multiple_attributes_summed",
+			f: func(m *otelMetrics) {
+				m.MetadataCacheIngestBytesCount(5, "negative")
+				m.MetadataCacheIngestBytesCount(2, "positive")
+				m.MetadataCacheIngestBytesCount(3, "negative")
+			},
+			expected: map[attribute.Set]int64{attribute.NewSet(attribute.String("entry_status", "negative")): 8,
+				attribute.NewSet(attribute.String("entry_status", "positive")): 2,
+			},
+		},
+		{
+			name: "negative_increment",
+			f: func(m *otelMetrics) {
+				m.MetadataCacheIngestBytesCount(-5, "negative")
+				m.MetadataCacheIngestBytesCount(2, "negative")
+			},
+			expected: map[attribute.Set]int64{attribute.NewSet(attribute.String("entry_status", "negative")): 2},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			encoder := attribute.DefaultEncoder()
+			m, rd := setupOTel(ctx, t)
+
+			tc.f(m)
+			waitForMetricsProcessing()
+
+			metrics := gatherNonZeroCounterMetrics(ctx, t, rd)
+			metric, ok := metrics["metadata_cache/ingest_bytes_count"]
+			if len(tc.expected) == 0 {
+				assert.False(t, ok, "metadata_cache/ingest_bytes_count metric should not be found")
+				return
+			}
+			require.True(t, ok, "metadata_cache/ingest_bytes_count metric not found")
 			expectedMap := make(map[string]int64)
 			for k, v := range tc.expected {
 				expectedMap[k.Encoded(encoder)] = v

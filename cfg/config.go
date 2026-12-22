@@ -83,7 +83,7 @@ var AllFlagOptimizationRules = map[string]shared.OptimizationRules{"gcs-connecti
 				"flat",
 				"hierarchical",
 			},
-			Value: int64(StorageClassStandard.DefaultFuseMaxRequestSizeKb()),
+			Value: int64(BucketTypeFlat.DefaultFuseMaxRequestSizeKb()),
 		},
 	},
 }, "implicit-dirs": {
@@ -121,14 +121,14 @@ var AllFlagOptimizationRules = map[string]shared.OptimizationRules{"gcs-connecti
 				"zonal",
 				"rcu",
 			},
-			Value: int64(StorageClassRapid.DefaultMaxBackground()),
+			Value: int64(BucketTypeZonal.DefaultMaxBackground()),
 		},
 		{
 			BucketTypes: shared.BucketTypeList{
 				"flat",
 				"hierarchical",
 			},
-			Value: int64(StorageClassStandard.DefaultMaxBackground()),
+			Value: int64(BucketTypeFlat.DefaultMaxBackground()),
 		},
 	},
 }, "file-system.max-read-ahead-kb": {
@@ -136,16 +136,21 @@ var AllFlagOptimizationRules = map[string]shared.OptimizationRules{"gcs-connecti
 		{
 			BucketTypes: shared.BucketTypeList{
 				"zonal",
+			},
+			Value: int64(BucketTypeZonal.DefaultMaxReadAheadKb()),
+		},
+		{
+			BucketTypes: shared.BucketTypeList{
 				"rcu",
 			},
-			Value: int64(StorageClassRapid.DefaultMaxReadAheadKb()),
+			Value: int64(BucketTypeRCU.DefaultMaxReadAheadKb()),
 		},
 		{
 			BucketTypes: shared.BucketTypeList{
 				"flat",
 				"hierarchical",
 			},
-			Value: int64(StorageClassStandard.DefaultMaxReadAheadKb()),
+			Value: int64(BucketTypeFlat.DefaultMaxReadAheadKb()),
 		},
 	},
 }, "metadata-cache.negative-ttl-secs": {
@@ -188,6 +193,13 @@ var AllFlagOptimizationRules = map[string]shared.OptimizationRules{"gcs-connecti
 		{
 			Name:  "aiml-checkpointing",
 			Value: int64(-1),
+		},
+	},
+}, "write.rapid-write": {
+	Profiles: []shared.ProfileOptimization{
+		{
+			Name:  "aiml-checkpointing",
+			Value: RapidWriteStrategy("enabled"),
 		},
 	},
 }, "file-system.rename-dir-limit": {
@@ -248,30 +260,32 @@ var AllFlagOptimizationRules = map[string]shared.OptimizationRules{"gcs-connecti
 
 // machineTypeToGroupMap is the generated map from machine type to the group it belongs to.
 var machineTypeToGroupMap = map[string]string{
-	"a2-megagpu-16g":        "high-performance",
-	"a2-ultragpu-8g":        "high-performance",
-	"a3-edgegpu-8g":         "high-performance",
-	"a3-highgpu-8g":         "high-performance",
-	"a3-megagpu-8g":         "high-performance",
-	"a3-ultragpu-8g":        "high-performance",
-	"a4-highgpu-8g":         "high-performance",
-	"a4-highgpu-8g-lowmem":  "high-performance",
-	"a4-highgpu-8g-nolssd":  "high-performance",
-	"a4x-highgpu-4g":        "high-performance",
-	"a4x-highgpu-4g-nolssd": "high-performance",
-	"a4x-maxgpu-4g-metal":   "high-performance",
-	"ct5l-hightpu-8t":       "high-performance",
-	"ct5lp-hightpu-8t":      "high-performance",
-	"ct5p-hightpu-4t":       "high-performance",
-	"ct5p-hightpu-4t-tpu":   "high-performance",
-	"ct6e-standard-4t":      "high-performance",
-	"ct6e-standard-4t-tpu":  "high-performance",
-	"ct6e-standard-8t":      "high-performance",
-	"ct6e-standard-8t-tpu":  "high-performance",
-	"tpu7x-standard-4t":     "high-performance",
-	"tpu7x-standard-4t-tpu": "high-performance",
-	"tpu7x-ultranet-4t":     "high-performance",
-	"tpu7x-ultranet-4t-tpu": "high-performance",
+	"a2-megagpu-16g":              "high-performance",
+	"a2-ultragpu-8g":              "high-performance",
+	"a3-edgegpu-8g":               "high-performance",
+	"a3-highgpu-8g":               "high-performance",
+	"a3-megagpu-8g":               "high-performance",
+	"a3-ultragpu-8g":              "high-performance",
+	"a4-highgpu-8g":               "high-performance",
+	"a4-highgpu-8g-lowmem":        "high-performance",
+	"a4-highgpu-8g-nolssd":        "high-performance",
+	"a4x-highgpu-4g":              "high-performance",
+	"a4x-highgpu-4g-nolssd":       "high-performance",
+	"a4x-maxgpu-4g-metal":         "high-performance",
+	"a5x-highgpu-4g-metal":        "high-performance",
+	"a5x-highgpu-4g-metal-nolssd": "high-performance",
+	"ct5l-hightpu-8t":             "high-performance",
+	"ct5lp-hightpu-8t":            "high-performance",
+	"ct5p-hightpu-4t":             "high-performance",
+	"ct5p-hightpu-4t-tpu":         "high-performance",
+	"ct6e-standard-4t":            "high-performance",
+	"ct6e-standard-4t-tpu":        "high-performance",
+	"ct6e-standard-8t":            "high-performance",
+	"ct6e-standard-8t-tpu":        "high-performance",
+	"tpu7x-standard-4t":           "high-performance",
+	"tpu7x-standard-4t-tpu":       "high-performance",
+	"tpu7x-ultranet-4t":           "high-performance",
+	"tpu7x-ultranet-4t-tpu":       "high-performance",
 }
 
 // ApplyOptimizations modifies the config in-place with optimized values.
@@ -421,6 +435,18 @@ func (c *Config) ApplyOptimizations(v *viper.Viper, input *OptimizationInput) ma
 				if c.MetadataCache.TtlSecs != val {
 					c.MetadataCache.TtlSecs = val
 					optimizedFlags["metadata-cache.ttl-secs"] = result
+				}
+			}
+		}
+	}
+	if !v.IsSet("write.rapid-write") {
+		rules := AllFlagOptimizationRules["write.rapid-write"]
+		result := getOptimizedValue(&rules, c.Write.RapidWrite, profileName, machineType, input, machineTypeToGroupMap, c)
+		if result.Optimized {
+			if val, ok := result.FinalValue.(RapidWriteStrategy); ok {
+				if c.Write.RapidWrite != val {
+					c.Write.RapidWrite = val
+					optimizedFlags["write.rapid-write"] = result
 				}
 			}
 		}
@@ -1284,7 +1310,7 @@ func BuildFlagSet(flagSet *pflag.FlagSet) error {
 
 	flagSet.BoolP("foreground", "", false, "Stay in the foreground after mounting.")
 
-	flagSet.IntP("fuse-max-request-size-kb", "", StorageClassRapid.DefaultFuseMaxRequestSizeKb(), "Sets the target maximum request size in KiB that FUSE can process in a single request (currently used to control read requests only). This is translated to the kernel max_pages limit based on host page size. As max_pages_limit is a global, machine-level configuration across all mounts, the host's limit is only updated if the calculated pages value is greater than the current system limit. Note that the FUSE kernel max_pages limit can be set to at most 65535 (fuse_max_max_pages), so the value of this parameter must be > 0 and translate to at most 65535 pages.  Additionally, on GKE, the system-wide setting is capped to 16 MiB (16384 KiB) by default by the CSI driver. If needed to be set beyond that on GKE, the user has to manually increase the value on the node before GCSFuse mounting begins. Requires enable-kernel-reader to be set to true, otherwise the value will be ignored. Not supported for rapid buckets for now. Setting this flag on rapid buckets will result in mount failure.")
+	flagSet.IntP("fuse-max-request-size-kb", "", BucketTypeZonal.DefaultFuseMaxRequestSizeKb(), "Sets the target maximum request size in KiB that FUSE can process in a single request (currently used to control read requests only). This is translated to the kernel max_pages limit based on host page size. As max_pages_limit is a global, machine-level configuration across all mounts, the host's limit is only updated if the calculated pages value is greater than the current system limit. Note that the FUSE kernel max_pages limit can be set to at most 65535 (fuse_max_max_pages), so the value of this parameter must be > 0 and translate to at most 65535 pages.  Additionally, on GKE, the system-wide setting is capped to 16 MiB (16384 KiB) by default by the CSI driver. If needed to be set beyond that on GKE, the user has to manually increase the value on the node before GCSFuse mounting begins. Requires enable-kernel-reader to be set to true, otherwise the value will be ignored. Not supported for rapid buckets for now. Setting this flag on rapid buckets will result in mount failure.")
 
 	if err := flagSet.MarkHidden("fuse-max-request-size-kb"); err != nil {
 		return err

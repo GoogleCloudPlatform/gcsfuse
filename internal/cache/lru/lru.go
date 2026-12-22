@@ -77,24 +77,35 @@ type ValueType interface {
 type ChangeKind uint8
 
 const (
-	// Insert notifies that a new entry entered the cache (delta > 0).
-	Insert ChangeKind = iota
-	// Grow notifies that an existing entry grew in place via UpdateSize (delta > 0).
+	// Unknown is the default zero value for ChangeKind and is never emitted.
+	Unknown ChangeKind = iota
+	// Insert notifies that a new key entered the cache (delta = +size, >= 0).
+	Insert
+	// Grow notifies that an existing entry grew in place via UpdateSize (delta = +sizeDelta, >= 0).
 	Grow
-	// Evict notifies that an entry was evicted to stay within maxSize (delta < 0).
+	// Evict notifies that an entry was evicted to stay within maxSize (delta = -size, <= 0).
 	Evict
-	// Erase notifies that an entry was explicitly invalidated or expired (delta < 0).
+	// Erase notifies that an entry was removed via Erase or EraseEntriesWithGivenPrefix,
+	// e.g., caller-initiated invalidation or TTL expiry (delta = -size, <= 0).
 	Erase
-	// Replace notifies that an existing key's previous value was overwritten by Insert (delta < 0).
+	// Replace notifies that Insert overwrote an existing key. It is emitted twice:
+	// first for the displaced value (delta = -oldSize, <= 0) and then for the new
+	// value (delta = +newSize, >= 0), so the net delta is newSize - oldSize (which
+	// may be positive, negative, or zero).
 	Replace
-	// Swap notifies an in-place value replacement of equal size via UpdateWithoutChangingOrder.
+	// Swap notifies an in-place value replacement of equal size via
+	// UpdateWithoutChangingOrder. It is emitted twice: first for the old value
+	// (delta = -size, <= 0) and then for the new value (delta = +size, >= 0).
 	Swap
 )
 
 // SizeObserver is notified of every change to the contents of a Cache: with
-// delta > 0 when a value enters or grows in the cache, and with delta < 0 when
+// delta >= 0 when a value enters or grows in the cache, and with delta <= 0 when
 // it leaves it, whether erased, evicted, replaced by an Insert of the same key,
 // or swapped via UpdateWithoutChangingOrder.
+// Overwrites (Replace) and equal-size swaps (Swap) emit two notifications:
+// first the old value with -oldSize, then the new value with +newSize, so
+// observers can account size per value (e.g., across status transitions).
 // size is the one the cache accounts for the value, captured when the value
 // was inserted (and updated by UpdateSize), so the deltas always add up to the
 // cache's current size.
@@ -150,8 +161,8 @@ func NewCacheWithOptions(maxSize uint64, lockOpts locker.Options, opts ...Option
 	return c
 }
 
-// notifySizeChange tells the size observer, if any, that value entered
-// (delta > 0) or left (delta < 0) the cache.
+// notifySizeChange tells the size observer, if any, that value entered or grew
+// (delta >= 0) or left (delta <= 0) the cache.
 //
 // LOCKS_REQUIRED(c.mu)
 func (c *Cache) notifySizeChange(value ValueType, delta int64, kind ChangeKind) {
@@ -238,9 +249,11 @@ func (c *Cache) Insert(
 		return nil, ErrInvalidEntrySize
 	}
 
+	kind := Insert
 	e, ok := c.index[key]
 	if ok {
 		// Update an entry if already exist.
+		kind = Replace
 		replaced := e.Value.(entry)
 		c.currentSize -= replaced.size
 		c.currentSize += valueSize
@@ -253,7 +266,7 @@ func (c *Cache) Insert(
 		c.index[key] = e
 		c.currentSize += valueSize
 	}
-	c.notifySizeChange(value, int64(valueSize), Insert)
+	c.notifySizeChange(value, int64(valueSize), kind)
 
 	var evictedValues []ValueType
 	// Evict until we're at or below maxSize.

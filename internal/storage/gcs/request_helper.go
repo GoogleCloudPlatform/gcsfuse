@@ -49,7 +49,6 @@ func NewCreateObjectRequest(srcObject *Object, objectName string, mtime *time.Ti
 			ContentEncoding:            srcObject.ContentEncoding,
 			ContentType:                srcObject.ContentType,
 			CustomTime:                 srcObject.CustomTime,
-			EventBasedHold:             srcObject.EventBasedHold,
 			StorageClass:               srcObject.StorageClass,
 			ChunkRetryDeadlineSecs:     chunkRetryDeadlineSecs,
 			ChunkTransferTimeoutSecs:   chunkTransferTimeoutSecs,
