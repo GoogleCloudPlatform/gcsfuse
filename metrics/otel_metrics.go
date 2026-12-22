@@ -3482,7 +3482,7 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 		metric.WithExplicitBucketBoundaries(50, 100, 200, 400, 800, 1500, 3000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000, 2000000, 5000000, 10000000, 20000000, 50000000, 100000000, 200000000, 500000000))
 
 	_, err2 := meter.Int64ObservableCounter("file_cache/evict_bytes_count",
-		metric.WithDescription("The cumulative number of bytes removed from the file cache, by evict_reason: capacity (evicted by the LRU to make room for new entries) or invalidation (removed because the object changed or was deleted, or its cache entry was invalidated). Overwriting an existing entry is not counted."),
+		metric.WithDescription("The cumulative number of bytes removed from the file cache, by evict_reason: capacity (evicted to make room for new entries) or invalidation (removed due to object modification, deletion, or failed/invalidated downloads)."),
 		metric.WithUnit("By"),
 		metric.WithInt64Callback(func(_ context.Context, obsrv metric.Int64Observer) error {
 			conditionallyObserve(obsrv, &fileCacheEvictBytesCountEvictReasonCapacityAtomic, fileCacheEvictBytesCountEvictReasonCapacityAttrSet)
@@ -3491,7 +3491,7 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 		}))
 
 	_, err3 := meter.Int64ObservableCounter("file_cache/ingest_bytes_count",
-		metric.WithDescription("The cumulative number of bytes admitted into the file cache, as accounted against file-cache max-size-mb. In full-file mode, a file is admitted at its full size on open before download completes (matching how space is reserved against max-size-mb); in sparse mode, bytes are counted incrementally as chunks are downloaded."),
+		metric.WithDescription("The cumulative number of bytes added to the file cache, using the same size accounting as file_cache/size. By default, a file's accounted size is counted when caching starts on a read miss (before the download finishes); when chunk caching is enabled, bytes are counted as chunks are downloaded."),
 		metric.WithUnit("By"),
 		metric.WithInt64Callback(func(_ context.Context, obsrv metric.Int64Observer) error {
 			conditionallyObserve(obsrv, &fileCacheIngestBytesCountAtomic)
@@ -3530,7 +3530,7 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 		metric.WithExplicitBucketBoundaries(50, 100, 200, 400, 800, 1500, 3000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000, 2000000, 5000000, 10000000, 20000000, 50000000, 100000000, 200000000, 500000000))
 
 	_, err7 := meter.Int64ObservableUpDownCounter("file_cache/size",
-		metric.WithDescription("The current number of bytes in the file cache, as accounted against file-cache max-size-mb. It includes the space reserved for files whose download is still in progress."),
+		metric.WithDescription("The current size (in bytes) of entries in the file cache, including space reserved for downloads in progress."),
 		metric.WithUnit("By"),
 		metric.WithInt64Callback(func(_ context.Context, obsrv metric.Int64Observer) error {
 			observeUpDownCounter(obsrv, &fileCacheSizeAtomic)
@@ -3538,7 +3538,7 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 		}))
 
 	fsOpsClientLatencies, err8 := meter.Int64Histogram("fs/ops_client_latencies",
-		metric.WithDescription("The cumulative distribution of the time file system operations spent in GCSFuse itself: the operation latency (as in fs/ops_latency) minus the wall-clock time the operation was blocked on GCS requests. Overlapping GCS requests made by the same operation are counted once. Operations served without GCS have a client latency equal to their full latency."),
+		metric.WithDescription("The cumulative distribution of file system operation latencies spent in GCSFuse itself: total operation latency minus the wall-clock time spent waiting on GCS requests. Operations served without GCS have a client latency equal to their full latency."),
 		metric.WithUnit("us"),
 		metric.WithExplicitBucketBoundaries(50, 100, 200, 400, 800, 1500, 3000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000, 2000000, 5000000, 10000000, 20000000, 50000000, 100000000, 200000000, 500000000))
 
@@ -4022,7 +4022,7 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 		}))
 
 	_, err14 := meter.Int64ObservableCounter("fs/write_bytes_count",
-		metric.WithDescription("The cumulative number of bytes GCSFuse accepted from file write requests, regardless of the write path used (streaming upload or the local staging file). Because streaming writes are buffered before upload and staged writes are uploaded on flush or close, this counter tracks application write volume rather than real-time GCS upload throughput (see gcs/upload_bytes_count). Bytes are counted when a write request succeeds, even if a later upload fails; failed write requests are not counted. The kernel writeback cache (used for non-streaming writes) may coalesce write() calls into fewer, larger requests without changing the byte total."),
+		metric.WithDescription("The cumulative number of bytes GCSFuse accepted from successful file write requests, regardless of write path (streaming or staged). Its rate gives the write throughput received by GCSFuse rather than GCS upload throughput. Bytes are counted when the FUSE write succeeds, even if a subsequent upload fails."),
 		metric.WithUnit("By"),
 		metric.WithInt64Callback(func(_ context.Context, obsrv metric.Int64Observer) error {
 			conditionallyObserve(obsrv, &fsWriteBytesCountAtomic)
@@ -4110,7 +4110,7 @@ func NewOTelMetrics(ctx context.Context, workers int, bufferSize int) (*otelMetr
 		}))
 
 	_, err22 := meter.Int64ObservableCounter("gcs/upload_bytes_count",
-		metric.WithDescription("The cumulative number of bytes GCSFuse handed to the GCS Go SDK for object uploads (staged, streaming and zonal appendable writes). Bytes handed over before a failed upload are counted, as in gcs/download_bytes_count. Its rate gives the upload throughput to GCS. Changing part of an existing object re-uploads the whole object, so this can be higher than fs/write_bytes_count."),
+		metric.WithDescription("The cumulative number of bytes GCSFuse passed to the GCS client for object uploads across staged, streaming, and appendable writes. Bytes passed before a failed upload are still counted. Its rate gives the upload throughput to GCS and can exceed fs/write_bytes_count (for example, when modifying a non-appendable object requires re-uploading the full object, or on retries/failed uploads)."),
 		metric.WithUnit("By"),
 		metric.WithInt64Callback(func(_ context.Context, obsrv metric.Int64Observer) error {
 			conditionallyObserve(obsrv, &gcsUploadBytesCountAtomic)
