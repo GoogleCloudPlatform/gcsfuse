@@ -74,6 +74,7 @@ func (p *PromTest) TestReadMetrics() {
 	_, err := os.ReadFile(path.Join(testEnv.testDirPath, "hello.txt"))
 
 	require.NoError(p.T(), err)
+	assertNonZeroCountMetric(p.T(), "file_cache_ingest_bytes_count", "", "", prometheusPort)
 	assertNonZeroCountMetric(p.T(), "file_cache_read_bytes_count", "read_type", "Sequential", prometheusPort)
 	assertNonZeroCountMetric(p.T(), "file_cache_read_count", "cache_hit", "false", prometheusPort)
 	assertNonZeroCountMetric(p.T(), "file_cache_read_count", "read_type", "Sequential", prometheusPort)
