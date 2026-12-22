@@ -128,6 +128,7 @@ type Config struct {
 	Mounting              []TestConfig `yaml:"mounting"`
 	NegativeStatCache     []TestConfig `yaml:"negative_stat_cache"`
 	OtelExporter          []TestConfig `yaml:"otel_exporter"`
+	ParallelUploads       []TestConfig `yaml:"parallel_uploads"`
 }
 
 // ReadConfigFile returns a Config struct from the YAML file.

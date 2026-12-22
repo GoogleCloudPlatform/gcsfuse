@@ -26,18 +26,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Change e.g --log_severity=trace to log_severity=trace
+// makePersistentMountingArgs turns gcsfuse flags into mount.gcsfuse options,
+// e.g. --log-severity=trace into log_severity=trace. Only the flag name
+// changes, because mount.gcsfuse passes option values to gcsfuse as they are.
 func makePersistentMountingArgs(flags []string) (args []string) {
-	var s string
-	for i := range flags {
+	for _, flag := range flags {
 		// We are already passing flags with -o flag.
-		s = strings.Replace(flags[i], "--o=", "", -1)
-		// e.g. Convert --log-severity=trace to __log_severity=trace
-		s = strings.Replace(s, "-", "_", -1)
-		// e.g. Convert __log_severity=trace to log_severity=trace
-		s = strings.Replace(s, "__", "", -1)
-		// e.g. Revert _1 to -1
-		s = strings.Replace(s, "_1", "-1", -1)
+		s := strings.ReplaceAll(flag, "--o=", "")
+		name, value, hasValue := strings.Cut(strings.TrimPrefix(s, "--"), "=")
+		s = strings.ReplaceAll(name, "-", "_")
+		if hasValue {
+			s += "=" + value
+		}
 		args = append(args, s)
 	}
 	return
@@ -52,7 +52,7 @@ func mountGcsfuseWithPersistentMountingWithConfigFile(config *test_suite.TestCon
 		"log_file=" + config.LogFile,
 	}
 
-	persistentMountingArgs := makePersistentMountingArgs(flags)
+	persistentMountingArgs := makePersistentMountingArgs(setup.WithCustomEndpoint(flags))
 
 	for i := range persistentMountingArgs {
 		// e.g. -o flag1, -o flag2, ...
