@@ -121,8 +121,7 @@ func (testSuite *ErrorMapping) TestCredentialFetchErrorHttpPathIsEIO() {
 	// Exhausted transient credential failures stay EIO, so that callers' EIO
 	// retry layers still apply.
 	credErr := &storageutil.CredentialFetchError{
-		Attempts: 5,
-		Err:      fmt.Errorf("credentials: executable command failed with exit code 1: exit status 1"),
+		Err: fmt.Errorf("credentials: executable command failed with exit code 1: exit status 1"),
 	}
 	httpErr := &url.Error{Op: "Get", URL: "https://storage.googleapis.com/storage/v1/b/bucket/o/obj", Err: credErr}
 
@@ -134,7 +133,7 @@ func (testSuite *ErrorMapping) TestCredentialFetchErrorHttpPathIsEIO() {
 func (testSuite *ErrorMapping) TestCredentialFetchErrorGrpcPathIsEIO() {
 	// Per-RPC creds failures surface as gRPC Unauthenticated, which would
 	// otherwise map to EACCES.
-	credErr := &storageutil.CredentialFetchError{Attempts: 8, Err: fmt.Errorf("credentials: status code 503: unavailable")}
+	credErr := &storageutil.CredentialFetchError{Err: fmt.Errorf("credentials: status code 503: unavailable")}
 	grpcErr := status.Errorf(codes.Unauthenticated, "transport: per-RPC creds failed due to error: %v", credErr)
 
 	gotErrno := errno(fmt.Errorf("StatObject: %w", grpcErr))
@@ -143,7 +142,7 @@ func (testSuite *ErrorMapping) TestCredentialFetchErrorGrpcPathIsEIO() {
 }
 
 func (testSuite *ErrorMapping) TestCredentialFetchError403IsEIO() {
-	credErr := &storageutil.CredentialFetchError{Attempts: 1, Err: &auth.Error{Response: &http.Response{StatusCode: http.StatusForbidden}}}
+	credErr := &storageutil.CredentialFetchError{Err: &auth.Error{Response: &http.Response{StatusCode: http.StatusForbidden}}}
 
 	gotErrno := errno(fmt.Errorf("StatObject: %v", credErr))
 

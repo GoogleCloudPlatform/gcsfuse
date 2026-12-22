@@ -71,12 +71,11 @@ const CredentialFetchErrPrefix = "gcsfuse: credential fetch failed"
 // CredentialFetchError is returned when fetching an access token failed after
 // retries (as opposed to an error returned by GCS).
 type CredentialFetchError struct {
-	Attempts int
-	Err      error
+	Err error
 }
 
 func (e *CredentialFetchError) Error() string {
-	return fmt.Sprintf("%s after %d attempt(s): %v", CredentialFetchErrPrefix, e.Attempts, e.Err)
+	return fmt.Sprintf("%s: %v", CredentialFetchErrPrefix, e.Err)
 }
 
 func (e *CredentialFetchError) Unwrap() error {
@@ -197,15 +196,9 @@ func (p *retryingTokenProvider) fetchWithRetry(ctx context.Context) (*auth.Token
 		ctx, cancel = context.WithTimeout(ctx, policy.budget)
 		defer cancel()
 	}
-	attempts := 0
-	tok, err := ExecuteWithCustomShouldRetry(ctx, policy.retryConfig, "TokenProvider.Token", "credentials", uuid.NewString(),
-		func(attemptCtx context.Context) (*auth.Token, error) {
-			attempts++
-			return p.base.Token(attemptCtx)
-		},
-		isRetryableCredentialError)
+	tok, err := ExecuteWithCustomShouldRetry(ctx, policy.retryConfig, "TokenProvider.Token", "credentials", uuid.NewString(), p.base.Token, isRetryableCredentialError)
 	if err != nil {
-		return nil, &CredentialFetchError{Attempts: attempts, Err: err}
+		return nil, &CredentialFetchError{Err: err}
 	}
 	return tok, nil
 }

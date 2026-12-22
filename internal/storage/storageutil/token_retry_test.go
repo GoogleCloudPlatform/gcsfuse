@@ -132,7 +132,6 @@ func TestRetryingTokenProvider_NonRetryableErrorFailsFast(t *testing.T) {
 
 	var cfe *CredentialFetchError
 	require.ErrorAs(t, err, &cfe)
-	assert.Equal(t, 1, cfe.Attempts)
 	assert.ErrorIs(t, err, denied)
 	assert.EqualValues(t, 1, base.calls.Load())
 }
@@ -146,7 +145,7 @@ func TestRetryingTokenProvider_MaxAttemptsExhausted(t *testing.T) {
 
 	var cfe *CredentialFetchError
 	require.ErrorAs(t, err, &cfe)
-	assert.Equal(t, 3, cfe.Attempts)
+	assert.EqualValues(t, 3, base.calls.Load())
 	assert.True(t, IsCredentialFetchError(err))
 }
 
@@ -240,11 +239,11 @@ func TestRetryingTokenProvider_SetPolicy(t *testing.T) {
 
 	var cfe *CredentialFetchError
 	require.ErrorAs(t, err, &cfe)
-	assert.Equal(t, 2, cfe.Attempts)
+	assert.EqualValues(t, 2, base.calls.Load())
 }
 
 func TestIsCredentialFetchError(t *testing.T) {
-	tagged := &CredentialFetchError{Attempts: 5, Err: stsStatusError(503)}
+	tagged := &CredentialFetchError{Err: stsStatusError(503)}
 	testCases := []struct {
 		name string
 		err  error
@@ -271,7 +270,7 @@ func TestIsCredentialFetchError(t *testing.T) {
 }
 
 func TestDetermineRetryAction_CredentialFetchErrors(t *testing.T) {
-	tagged := &CredentialFetchError{Attempts: 5, Err: authErrorWithStatus(http.StatusServiceUnavailable)}
+	tagged := &CredentialFetchError{Err: authErrorWithStatus(http.StatusServiceUnavailable)}
 	testCases := []struct {
 		name string
 		err  error
