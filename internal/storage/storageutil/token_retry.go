@@ -81,7 +81,7 @@ var servingCredentialRetryPolicy = credentialRetryPolicy{
 }
 
 // mountCredentialRetryPolicy is used until the mount sequence completes
-// (StorageHandle.MarkMountComplete), regardless of --enable-mount-retries.
+// (StorageHandle.MarkMountComplete).
 // Like GetStorageLayout's retries of gRPC Unauthenticated (which is how token
 // failures surfaced at mount before), it follows the user's GCS retry
 // settings (--max-retry-attempts, 0 = unlimited) and its total retry budget

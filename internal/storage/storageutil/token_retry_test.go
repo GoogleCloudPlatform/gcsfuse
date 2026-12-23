@@ -48,8 +48,6 @@ import (
 	"google.golang.org/grpc/test/bufconn"
 )
 
-// testPolicy returns a credential retry policy with tiny backoffs.
-
 // NewRetryConfigForTesting creates a RetryConfig with custom parameters for
 // tests. The total retry budget is effectively unlimited (an hour); tests
 // that need a budget set TotalRetryBudget.
