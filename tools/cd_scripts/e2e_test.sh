@@ -242,12 +242,37 @@ HOMEDIR="/home/${USERNAME}"
 create_user "$USERNAME" "$HOMEDIR" "$DETAILS_FILE"
 grant_sudo  "$USERNAME" "$HOMEDIR"
 
+VM_PROJECT_ID=$(get_metadata project/project-id)
+VM_ZONE=$(basename "$(get_metadata instance/zone)")
+VM_REGION="${VM_ZONE%-*}"
+if [[ -z "$VM_PROJECT_ID" || -z "$VM_ZONE" || "$VM_ZONE" != *-* || -z "$VM_REGION" ]]; then
+  echo "Error: Failed to determine VM project/zone from GCE metadata (project=${VM_PROJECT_ID}, zone=${VM_ZONE})." >&2
+  exit 1
+fi
 
 # Run the following as starterscriptuser
-sudo -u starterscriptuser bash -c '
+sudo -u starterscriptuser env VM_PROJECT_ID="$VM_PROJECT_ID" VM_REGION="$VM_REGION" bash -c '
 # Exit immediately if a command exits with a non-zero status.
 set -e
 # Print commands and their arguments as they are executed.
+
+function cleanup_created_buckets() {
+    if [[ -z "${CREATED_BUCKETS_FILE:-}" || ! -f "$CREATED_BUCKETS_FILE" ]]; then
+      return 0
+    fi
+    local -a uris=()
+    local b
+    while IFS= read -r b; do
+      if [[ -n "$b" ]]; then
+        uris+=("gs://${b}")
+      fi
+    done < <(sort -u "$CREATED_BUCKETS_FILE")
+    if [[ "${#uris[@]}" -gt 0 ]]; then
+      echo "Cleaning up ${#uris[@]} remaining temporary test bucket(s)..."
+      gcloud storage rm -r "${uris[@]}" --no-user-output-enabled --verbosity=error || true
+    fi
+    rm -f "$CREATED_BUCKETS_FILE"
+}
 
 function cleanup() {
     # Capture the exit code and the command that triggered the exit before any other command overwrites them.
@@ -260,6 +285,9 @@ function cleanup() {
       echo "e2e_test.sh exited with code ${script_exit_code} while running: ${last_command}" &>> "$LOG_FILE"
       echo "See the startup-script output in the VM serial console for details." &>> "$LOG_FILE"
     fi
+    # Delete temporary test buckets before uploading logs/success markers, since Louhi
+    # deletes passing VMs as soon as those markers appear.
+    cleanup_created_buckets
     # exit_status is only filled in by the test runs at the end of this script, after log_based_on_exit_status is
     # defined. If no test ran (e.g. a setup step failed), only upload LOG_FILE. upload_missing_logs in the root part
     # of this script then uploads a failure log for every other expected log file.
@@ -305,6 +333,13 @@ VM_INSTANCE_NAME=$(sed -n 3p ~/details.txt)
 # Upload results on exit, including when a setup step below fails. Registered after VERSION and VM_INSTANCE_NAME
 # are set; earlier failures are reported by upload_missing_logs in the root part of this script.
 trap cleanup EXIT
+
+# Derive a short GCS-valid per-run bucket prefix (24 chars so adding "-zonal-parallel"
+# stays well within the GCS 63-char limit and never contains "hns"/"zonal" substrings
+# used by gather_test_logs()).
+CREATED_BUCKETS_FILE=$(mktemp)
+RUN_UID=$(tr -d "-" < /proc/sys/kernel/random/uuid | cut -c1-12)
+BUCKET_PREFIX="gcsfuse-e2e-${RUN_UID}"
 
 VERSION_CLEAN=$(echo "$VERSION" | sed 's/^v//')
 GO_TEST_SHORT_FLAG=""
@@ -558,6 +593,39 @@ TEST_DIR_NON_PARALLEL_ZONAL=(
 # Create a temporary file to store the log file name.
 TEST_LOGS_FILE=$(mktemp)
 
+function create_test_bucket() {
+  local bkt=$1
+  local testcase=$2
+  local -a cmd=(gcloud storage buckets create "gs://${bkt}" --project="${VM_PROJECT_ID}" --uniform-bucket-level-access --labels="managed-by=gcsfuse-e2e,vm=${VM_INSTANCE_NAME}")
+
+  if [[ "$testcase" == "flat" ]]; then
+    cmd+=(--location="${VM_REGION}")
+  elif [[ "$testcase" == "hns" ]]; then
+    cmd+=(--location="${VM_REGION}" --enable-hierarchical-namespace)
+  elif [[ "$testcase" == "zonal" ]]; then
+    # RAPID zonal buckets are supported in us-central1 and us-west4 (zone a).
+    if [[ "$VM_REGION" != "us-central1" && "$VM_REGION" != "us-west4" ]]; then
+      echo "Error: Unsupported region ${VM_REGION} for RAPID zonal buckets. Supported regions are: us-central1, us-west4." >&2
+      return 1
+    fi
+    cmd+=(--location="${VM_REGION}" --placement="${VM_REGION}-a" --default-storage-class=RAPID --enable-hierarchical-namespace)
+  else
+    echo "Unsupported testcase type for bucket creation: ${testcase}" >&2
+    return 1
+  fi
+
+  local err_log="/tmp/bucket_setup_${bkt}.log"
+  if "${cmd[@]}" >"$err_log" 2>&1; then
+    echo "$bkt" >> "$CREATED_BUCKETS_FILE"
+    rm -f "$err_log"
+    return 0
+  fi
+  cat "$err_log" >&2
+  echo "Failed to create temporary ${testcase} bucket gs://${bkt}." >> "$err_log"
+  echo "$err_log" >> "$TEST_LOGS_FILE"
+  return 1
+}
+
 INTEGRATION_TEST_TIMEOUT=240m
 
 # This method runs test packages in sequence.Necessary when the tests involves
@@ -683,29 +751,48 @@ function run_e2e_tests() {
     return 0
   fi
 
-  prefix=${VM_INSTANCE_NAME}
+  local prefix="$BUCKET_PREFIX"
   if [[ "$testcase" != "flat" ]]; then
-    prefix=${VM_INSTANCE_NAME}-$testcase
+    prefix="${BUCKET_PREFIX}-${testcase}"
   fi
 
-  local bkt_non_parallel=$prefix
-  echo "Bucket name to run non-parallel tests sequentially: $bkt_non_parallel"
+  local bkt_non_parallel="$prefix"
+  local bkt_parallel="${prefix}-parallel"
+  local parallel_tests_pid=""
+  local non_parallel_tests_pid=""
 
-  local bkt_parallel=$prefix-parallel
-  echo "Bucket name to run parallel tests: $bkt_parallel"
+  if [[ ${#test_dir_parallel[@]} -gt 0 ]]; then
+    echo "Bucket name to run parallel tests: $bkt_parallel"
+    create_test_bucket "$bkt_parallel" "$testcase" || return 1
+  fi
 
-  echo "Running parallel tests..."
-  run_parallel_tests  "$bkt_parallel" "$is_zonal" test_dir_parallel & # Pass the name of the array
-  parallel_tests_pid=$!
+  if [[ ${#test_dir_non_parallel[@]} -gt 0 ]]; then
+    echo "Bucket name to run non-parallel tests sequentially: $bkt_non_parallel"
+    create_test_bucket "$bkt_non_parallel" "$testcase" || return 1
+  fi
 
-  echo "Running non parallel tests ..."
-  run_non_parallel_tests  "$bkt_non_parallel" "$is_zonal" test_dir_non_parallel & # Pass the name of the array
-  non_parallel_tests_pid=$!
+  if [[ ${#test_dir_parallel[@]} -gt 0 ]]; then
+    echo "Running parallel tests..."
+    run_parallel_tests "$bkt_parallel" "$is_zonal" test_dir_parallel & # Pass the name of the array
+    parallel_tests_pid=$!
+  fi
 
-  wait "$parallel_tests_pid"
-  local parallel_tests_exit_code=$?
-  wait "$non_parallel_tests_pid"
-  local non_parallel_tests_exit_code=$?
+  if [[ ${#test_dir_non_parallel[@]} -gt 0 ]]; then
+    echo "Running non parallel tests ..."
+    run_non_parallel_tests "$bkt_non_parallel" "$is_zonal" test_dir_non_parallel & # Pass the name of the array
+    non_parallel_tests_pid=$!
+  fi
+
+  local parallel_tests_exit_code=0
+  local non_parallel_tests_exit_code=0
+  if [[ -n "$parallel_tests_pid" ]]; then
+    wait "$parallel_tests_pid"
+    parallel_tests_exit_code=$?
+  fi
+  if [[ -n "$non_parallel_tests_pid" ]]; then
+    wait "$non_parallel_tests_pid"
+    non_parallel_tests_exit_code=$?
+  fi
 
   if [[ "$non_parallel_tests_exit_code" -ne 0 ]]; then
     overall_exit_code=$non_parallel_tests_exit_code
