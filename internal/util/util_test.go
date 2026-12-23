@@ -264,3 +264,32 @@ func (ts *UtilTest) TestBytesToHigherMiBs() {
 		assert.Equal(ts.T(), tc.mib, BytesToHigherMiBs(tc.bytes))
 	}
 }
+
+func TestRedactURL(t *testing.T) {
+	testCases := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{name: "Empty", in: "", want: ""},
+		{name: "NoUserinfoOrQuery", in: "https://storage.example.invalid:443/storage/v1/", want: "https://storage.example.invalid:443/storage/v1/"},
+		{name: "HostPortOnly", in: "localhost:9000", want: "localhost:9000"},
+		{name: "UserinfoWithPassword", in: "https://u:p@example.invalid/a", want: "https://example.invalid/a"},
+		{name: "UserinfoUsernameOnly", in: "http://u@example.invalid:8080/a", want: "http://example.invalid:8080/a"},
+		{name: "QueryValues", in: "http://example.invalid/token?key=v&b=c&b=d", want: "http://example.invalid/token?b=REDACTED&b=REDACTED&key=REDACTED"},
+		{name: "UnixSocketFragmentQuery", in: "unix:///run/broker.sock#/token?key=v", want: "unix:///run/broker.sock#/token?key=REDACTED"},
+		{name: "SchemelessUserinfo", in: "alice:secret@proxy.example:3128", want: "proxy.example:3128"},
+		{name: "SchemelessUserinfoWithPathAndQuery", in: "svc:pw@storage.example:443/storage/v1?x=1", want: "storage.example:443/storage/v1?x=REDACTED"},
+		{name: "Unparseable", in: "http://u:p@[bad/x?k=v", want: RedactedValue},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, RedactURL(tc.in))
+		})
+	}
+}
+
+func TestRedactURLsInString(t *testing.T) {
+	assert.Equal(t, "dir?x=1", RedactURLsInString("dir?x=1"))
+	assert.Equal(t, "https://example.invalid/?k=REDACTED", RedactURLsInString("https://example.invalid/?k=v"))
+}

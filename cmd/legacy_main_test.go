@@ -15,9 +15,12 @@
 package cmd
 
 import (
+	"bytes"
 	"encoding/base64"
 	"fmt"
+	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -27,6 +30,7 @@ import (
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/logger"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/util"
 	"github.com/googlecloudplatform/gcsfuse/v4/metrics"
+	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
@@ -547,4 +551,123 @@ func (t *MainTest) TestGetMountConfigsHeaderIsEmptyForNilConfig() {
 	header := getMountConfigsHeader(nil)
 
 	assert.Empty(t.T(), header)
+}
+
+func TestLogGCSFuseMountInformation_OmitsURLUserinfoAndQueryValues(t *testing.T) {
+	var buf bytes.Buffer
+	logger.SetOutput(&buf)
+	defer logger.SetOutput(os.Stdout)
+	const userinfoValue = "MARKER_USERINFO_7f3a"
+	const queryValue = "MARKER_QUERY_91bd"
+	endpoint := "https://svc:" + userinfoValue + "@storage.example.invalid/storage/v1/"
+	tokenURL := "https://token.example.invalid/token?key=" + queryValue
+	mi := &mountInfo{
+		cliFlags:        map[string]string{"custom-endpoint": endpoint, "token-url": tokenURL},
+		configFileFlags: map[string]any{"gcs-auth": map[string]any{"token-url": tokenURL}},
+		config: &cfg.Config{
+			GcsConnection: cfg.GcsConnectionConfig{CustomEndpoint: endpoint},
+			GcsAuth:       cfg.GcsAuthConfig{TokenUrl: tokenURL},
+		},
+	}
+
+	logGCSFuseMountInformation(mi)
+
+	out := buf.String()
+	require.Contains(t, out, "GCSFuse Config")
+	assert.NotContains(t, out, userinfoValue)
+	assert.NotContains(t, out, queryValue)
+	assert.Contains(t, out, "storage.example.invalid")
+	assert.Contains(t, out, "token.example.invalid")
+	// The caller's values are left unchanged.
+	assert.Equal(t, endpoint, mi.cliFlags["custom-endpoint"])
+	assert.Equal(t, tokenURL, mi.config.GcsAuth.TokenUrl)
+	assert.Equal(t, tokenURL, mi.configFileFlags["gcs-auth"].(map[string]any)["token-url"])
+}
+
+func captureStdout(t *testing.T, fn func()) string {
+	t.Helper()
+	origStdout := os.Stdout
+	r, w, err := os.Pipe()
+	require.NoError(t, err)
+	os.Stdout = w
+	defer func() {
+		os.Stdout = origStdout
+	}()
+
+	fn()
+
+	require.NoError(t, w.Close())
+	out, err := io.ReadAll(r)
+	require.NoError(t, err)
+	require.NoError(t, r.Close())
+	return string(out)
+}
+
+func TestForwardedEnvVars_RedactsURLSecretsInStdout(t *testing.T) {
+	testCases := []struct {
+		name         string
+		envKey       string
+		envVal       string
+		secret       string
+		wantInStdout string
+	}{
+		{
+			name:         "https_proxy with scheme",
+			envKey:       "https_proxy",
+			envVal:       "http://alice:SECRETVAL1@proxy.example.invalid:3128",
+			secret:       "SECRETVAL1",
+			wantInStdout: "http://proxy.example.invalid:3128",
+		},
+		{
+			name:         "https_proxy schemeless",
+			envKey:       "https_proxy",
+			envVal:       "alice:SECRETVAL2@proxy.example.invalid:3128",
+			secret:       "SECRETVAL2",
+			wantInStdout: "proxy.example.invalid:3128",
+		},
+		{
+			name:         "STORAGE_EMULATOR_HOST with userinfo",
+			envKey:       "STORAGE_EMULATOR_HOST",
+			envVal:       "http://svc:SECRETVAL3@emulator.example.invalid:9000",
+			secret:       "SECRETVAL3",
+			wantInStdout: "http://emulator.example.invalid:9000",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(tc.envKey, tc.envVal)
+			var env []string
+			out := captureStdout(t, func() {
+				env = forwardedEnvVars()
+			})
+
+			assert.NotContains(t, out, tc.secret)
+			assert.Contains(t, out, tc.wantInStdout)
+			assert.Contains(t, env, tc.envKey+"="+tc.envVal)
+		})
+	}
+}
+
+func TestRedactURLsInValue_ConfigFileFlags(t *testing.T) {
+	const secret = "CANARYSECRET"
+	cfgFile := filepath.Join(t.TempDir(), "config.yaml")
+	content := "gcs-auth:\n" +
+		"  token-url: https://u:" + secret + "@token.example.invalid/t?key=" + secret + "\n" +
+		"file-system:\n" +
+		"  fuse-options:\n" +
+		"    - https://example.invalid/?k=" + secret + "\n" +
+		"    - allow_other\n"
+	require.NoError(t, os.WriteFile(cfgFile, []byte(content), 0600))
+	v := viper.New()
+	v.SetConfigFile(cfgFile)
+	require.NoError(t, v.ReadInConfig())
+	flags := getConfigFileFlags(v)
+
+	out := fmt.Sprintf("%v", redactURLsInValue(flags))
+
+	assert.NotContains(t, out, secret)
+	assert.Contains(t, out, "token.example.invalid")
+	assert.Contains(t, out, "allow_other")
+	assert.Contains(t, fmt.Sprintf("%v", flags), secret, "input must not be modified")
 }

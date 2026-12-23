@@ -36,6 +36,7 @@ import (
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/logger"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/gcs"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/storageutil"
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/util"
 	"go.opentelemetry.io/otel"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"golang.org/x/oauth2"
@@ -109,6 +110,13 @@ type storageClient struct {
 	storageControlClient StorageControlClient
 }
 
+// hasHTTPSScheme reports whether endpoint starts with an https:// scheme
+// (case-insensitive).
+func hasHTTPSScheme(endpoint string) bool {
+	const prefix = "https://"
+	return len(endpoint) >= len(prefix) && strings.EqualFold(endpoint[:len(prefix)], prefix)
+}
+
 // Return clientOpts for both gRPC client and control client.
 func createClientOptionForGRPCClient(ctx context.Context, clientConfig *storageutil.StorageClientConfig, enableBidiConfig bool) (clientOpts []option.ClientOption, err error) {
 	// Add custom endpoint if provided.
@@ -116,7 +124,9 @@ func createClientOptionForGRPCClient(ctx context.Context, clientConfig *storageu
 		clientOpts = append(clientOpts, option.WithEndpoint(storageutil.StripScheme(clientConfig.CustomEndpoint)))
 
 		// TODO(b/390799251): Check if this line can be merged with below anonymousAccess check.
-		if clientConfig.AnonymousAccess {
+		// Anonymous access only disables authentication. An endpoint with an
+		// explicit https:// scheme keeps the default TLS transport credentials.
+		if clientConfig.AnonymousAccess && !hasHTTPSScheme(clientConfig.CustomEndpoint) {
 			clientOpts = append(clientOpts, option.WithGRPCDialOption(grpc.WithTransportCredentials(insecure.NewCredentials())))
 		}
 	}
@@ -523,7 +533,7 @@ func NewStorageHandle(ctx context.Context, clientConfig storageutil.StorageClien
 			WithBillingProject(billingProject),
 		)
 	} else if clientConfig.EnableHNS {
-		logger.Infof("Skipping storage control client creation for custom-endpoint %q.", clientConfig.CustomEndpoint)
+		logger.Infof("Skipping storage control client creation for custom-endpoint %q.", util.RedactURL(clientConfig.CustomEndpoint))
 	}
 
 	sh = &storageClient{
