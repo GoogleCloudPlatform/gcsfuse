@@ -126,9 +126,66 @@ func TestIsRetryableCredentialError(t *testing.T) {
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, isRetryableCredentialError(tc.err))
+			// Serving phase (no 400 retries).
+			assert.Equal(t, tc.want, isRetryableCredentialError(tc.err, false))
 		})
 	}
+}
+
+// During mount, HTTP 400 from any credential backend is retried (GKE workload
+// identity can return 400 transiently while a pod starts); after mount it
+// isn't (except from the metadata server). Other errors are classified the
+// same in both phases.
+func TestIsRetryableCredentialError_BadRequestDuringMount(t *testing.T) {
+	tokenURL := func(code int) error {
+		return oauth2adapt.AuthErrorFromRetrieveError(&oauth2.RetrieveError{Response: &http.Response{StatusCode: code}})
+	}
+	testCases := []struct {
+		name        string
+		err         error
+		wantMount   bool
+		wantServing bool
+	}{
+		{name: "STS 400", err: stsStatusError(400), wantMount: true, wantServing: false},
+		{name: "auth.Error 400", err: authErrorWithStatus(400), wantMount: true, wantServing: false},
+		{name: "token-url 400", err: tokenURL(400), wantMount: true, wantServing: false},
+		{name: "MDS 400", err: &metadata.Error{Code: 400}, wantMount: true, wantServing: true},
+		{name: "IAM 403", err: stsStatusError(403), wantMount: false, wantServing: false},
+		{name: "STS 401", err: stsStatusError(401), wantMount: false, wantServing: false},
+		{name: "STS 503", err: stsStatusError(503), wantMount: true, wantServing: true},
+		{name: "executables not allowed", err: errors.New("credentials: executables need to be explicitly allowed"), wantMount: false, wantServing: false},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.wantMount, isRetryableCredentialError(tc.err, true), "mount")
+			assert.Equal(t, tc.wantServing, isRetryableCredentialError(tc.err, false), "serving")
+		})
+	}
+}
+
+func TestRetryingTokenProvider_BadRequestRetriedOnlyDuringMount(t *testing.T) {
+	mountPolicy := testPolicy(5, time.Second)
+	mountPolicy.retryBadRequest = true
+
+	t.Run("mount", func(t *testing.T) {
+		base := &scriptedTokenProvider{errs: []error{stsStatusError(400)}}
+		p := newRetryingTokenProvider(base, mountPolicy)
+
+		tok, err := p.Token(context.Background())
+
+		require.NoError(t, err)
+		assert.Equal(t, "token-1", tok.Value)
+		assert.EqualValues(t, 2, base.calls.Load())
+	})
+	t.Run("serving", func(t *testing.T) {
+		base := &scriptedTokenProvider{errs: []error{stsStatusError(400)}}
+		p := newRetryingTokenProvider(base, testPolicy(5, time.Second))
+
+		_, err := p.Token(context.Background())
+
+		assert.True(t, IsCredentialFetchError(err))
+		assert.EqualValues(t, 1, base.calls.Load())
+	})
 }
 
 func TestIsRetryableCredentialError_HelperLaunchErrors(t *testing.T) {
@@ -159,7 +216,8 @@ func TestIsRetryableCredentialError_HelperLaunchErrors(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			require.Error(t, tc.err)
-			assert.Equal(t, tc.want, isRetryableCredentialError(tc.err), "err: %v", tc.err)
+			assert.Equal(t, tc.want, isRetryableCredentialError(tc.err, false), "serving, err: %v", tc.err)
+			assert.Equal(t, tc.want, isRetryableCredentialError(tc.err, true), "mount, err: %v", tc.err)
 		})
 	}
 }

@@ -93,21 +93,13 @@ func (a *ClientAuth) MarkMountComplete() {
 	a.tokenProvider.setPolicy(servingCredentialRetryPolicy)
 }
 
-// initialCredentialRetryPolicy returns the credential retry policy to use
-// until the mount completes.
-func initialCredentialRetryPolicy(config *StorageClientConfig) credentialRetryPolicy {
-	if config.EnableMountRetries {
-		return mountCredentialRetryPolicy(config)
-	}
-	return servingCredentialRetryPolicy
-}
-
 // NewClientAuth returns the shared client auth, using either a token URL or
 // falling back to key file / ADC. In both cases the token provider is wrapped in
 // a retryingTokenProvider (bounded, coalesced credential-fetch retries,
 // independent of --max-retry-attempts).
 func NewClientAuth(ctx context.Context, config *StorageClientConfig) (*ClientAuth, error) {
-	policy := initialCredentialRetryPolicy(config)
+	// Mount policy until StorageHandle.MarkMountComplete, then the serving policy.
+	policy := mountCredentialRetryPolicy(config)
 
 	// If Token URL is provided, attempt to fetch token source directly.
 	if config.TokenUrl != "" {

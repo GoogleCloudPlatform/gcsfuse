@@ -120,6 +120,9 @@ type storageClient struct {
 }
 
 // getClientAuth returns clientAuth if non-nil, otherwise creates a new one.
+// A client auth created here isn't owned by a storage handle's mount sequence
+// (nothing would call MarkMountComplete), so it uses the serving retry policy
+// right away instead of the (possibly unlimited) mount policy.
 func getClientAuth(ctx context.Context, clientConfig *storageutil.StorageClientConfig, clientAuth *storageutil.ClientAuth) (*storageutil.ClientAuth, error) {
 	if clientAuth != nil {
 		return clientAuth, nil
@@ -128,6 +131,7 @@ func getClientAuth(ctx context.Context, clientConfig *storageutil.StorageClientC
 	if err != nil {
 		return nil, fmt.Errorf("failed to get client auth options and token: %w", err)
 	}
+	clientAuth.MarkMountComplete()
 	return clientAuth, nil
 }
 
@@ -540,9 +544,10 @@ func NewStorageHandle(ctx context.Context, clientConfig storageutil.StorageClien
 	// clients created afterwards.
 	var clientAuth *storageutil.ClientAuth
 	if clientConfig.EnableGoogleLibAuth && !clientConfig.AnonymousAccess {
-		clientAuth, err = getClientAuth(ctx, &clientConfig, nil)
+		// Mount retry policy until StorageHandle.MarkMountComplete.
+		clientAuth, err = storageutil.NewClientAuth(ctx, &clientConfig)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("failed to get client auth options and token: %w", err)
 		}
 	}
 

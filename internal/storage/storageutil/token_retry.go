@@ -46,6 +46,17 @@ import (
 type credentialRetryPolicy struct {
 	retryConfig *RetryConfig
 	budget      time.Duration
+	// retryBadRequest also retries HTTP 400 from credential backends (STS,
+	// IAMCredentials, token endpoints). It is set only for the mount phase:
+	//   - While a GKE pod is starting, workload identity (identity pool /
+	//     provider, token exchange) can transiently reject a valid request with
+	//     HTTP 400 until it is ready. Failing the mount on it would require a
+	//     manual pod restart. Before credential errors were classified, such 400s
+	//     were retried at mount anyway: on the gRPC control client they surfaced
+	//     as codes.Unauthenticated, which GetStorageLayout retries.
+	//   - After mount, a 400 from a credential backend indicates a real
+	//     misconfiguration, so it fails fast (EIO) instead of blocking FUSE ops.
+	retryBadRequest bool
 }
 
 // servingCredentialRetryPolicy is used while serving file system operations.
@@ -64,11 +75,18 @@ var servingCredentialRetryPolicy = credentialRetryPolicy{
 	budget: 30 * time.Second,
 }
 
-// mountCredentialRetryPolicy is used during mount when --enable-mount-retries
-// is set. Like the mount-time token retries before, it follows the user's GCS
-// retry settings (--max-retry-attempts, 0 = unlimited) with no time budget.
+// mountCredentialRetryPolicy is used until the mount sequence completes
+// (StorageHandle.MarkMountComplete), regardless of --enable-mount-retries.
+// Like GetStorageLayout's retries of gRPC Unauthenticated (which is how token
+// failures surfaced at mount before), it follows the user's GCS retry
+// settings (--max-retry-attempts, 0 = unlimited) with no time budget, and it
+// also retries HTTP 400. Permanent errors (other 4xx, missing credential
+// helper, configuration errors) still fail fast.
 func mountCredentialRetryPolicy(config *StorageClientConfig) credentialRetryPolicy {
-	return credentialRetryPolicy{retryConfig: NewRetryConfig(config)}
+	return credentialRetryPolicy{
+		retryConfig:     NewRetryConfig(config),
+		retryBadRequest: true,
+	}
 }
 
 // CredentialFetchInterruptedError is returned by retryingTokenProvider.Token
@@ -190,18 +208,23 @@ func isCredentialHelperLaunchError(err error) bool {
 }
 
 // isRetryableCredentialError reports whether a credential-fetch error should
-// be retried: HTTP 408/429/5xx (and metadata server 400) are retried, other
-// HTTP errors and configuration errors are not, and everything else
-// (credential helper failures, network errors, timeouts) is retried.
-func isRetryableCredentialError(err error) bool {
+// be retried: HTTP 408/429/5xx, metadata server 400 and, if retryBadRequest is
+// set, any HTTP 400 are retried; other HTTP errors and configuration errors
+// are not; everything else (credential helper failures, network errors,
+// timeouts) is retried.
+func isRetryableCredentialError(err error, retryBadRequest bool) bool {
 	// The GKE metadata server can return 400 transiently during start-up. This
 	// exception is limited to *metadata.Error: e.g. --token-url errors are
-	// *auth.Error wrapping *oauth2.RetrieveError, and a 400 there is permanent.
+	// *auth.Error wrapping *oauth2.RetrieveError, and a 400 there is permanent
+	// (outside the mount phase).
 	var metaErr *metadata.Error
 	if errors.As(err, &metaErr) && metaErr.Code == http.StatusBadRequest {
 		return true
 	}
 	if code, ok := credentialHTTPStatus(err); ok {
+		if code == http.StatusBadRequest && retryBadRequest {
+			return true
+		}
 		return code == http.StatusRequestTimeout || code == http.StatusTooManyRequests || code >= http.StatusInternalServerError
 	}
 	if isCredentialHelperLaunchError(err) {
@@ -286,7 +309,8 @@ func (p *retryingTokenProvider) fetchWithRetry(ctx context.Context) (*auth.Token
 		ctx, cancel = context.WithTimeout(ctx, policy.budget)
 		defer cancel()
 	}
-	tok, err := ExecuteWithCustomShouldRetry(ctx, policy.retryConfig, "TokenProvider.Token", "credentials", uuid.NewString(), p.base.Token, isRetryableCredentialError)
+	shouldRetry := func(err error) bool { return isRetryableCredentialError(err, policy.retryBadRequest) }
+	tok, err := ExecuteWithCustomShouldRetry(ctx, policy.retryConfig, "TokenProvider.Token", "credentials", uuid.NewString(), p.base.Token, shouldRetry)
 	if err != nil {
 		return nil, &CredentialFetchError{Err: err}
 	}

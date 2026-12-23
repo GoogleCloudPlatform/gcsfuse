@@ -123,6 +123,7 @@ func Test_NewClientAuth_TokenUrlHonorsCallerContext(t *testing.T) {
 	t.Cleanup(func() { close(release) })
 	clientAuth, err := NewClientAuth(context.TODO(), &StorageClientConfig{TokenUrl: server.URL})
 	require.NoError(t, err)
+	clientAuth.MarkMountComplete() // bounded serving policy for the background loop
 	ctx, cancel := context.WithCancel(context.Background())
 	time.AfterFunc(50*time.Millisecond, cancel)
 	start := time.Now()
@@ -150,16 +151,16 @@ func Test_NewClientAuth_InitialPolicy(t *testing.T) {
 			clientAuth, err := NewClientAuth(context.TODO(), config)
 
 			require.NoError(t, err)
-			if enableMountRetries {
-				// Follows the user's retry config (unlimited attempts), no budget.
-				assert.Equal(t, mountCredentialRetryPolicy(config), *clientAuth.tokenProvider.policy.Load())
-				assert.Equal(t, NewRetryConfig(config), clientAuth.tokenProvider.policy.Load().retryConfig)
-				assert.Zero(t, clientAuth.tokenProvider.policy.Load().budget)
-			} else {
-				assert.Equal(t, servingCredentialRetryPolicy, *clientAuth.tokenProvider.policy.Load())
-			}
+			// Mount policy regardless of --enable-mount-retries: follows the user's
+			// retry config (unlimited attempts), no budget, retries HTTP 400.
+			mountPolicy := *clientAuth.tokenProvider.policy.Load()
+			assert.Equal(t, mountCredentialRetryPolicy(config), mountPolicy)
+			assert.Equal(t, NewRetryConfig(config), mountPolicy.retryConfig)
+			assert.Zero(t, mountPolicy.budget)
+			assert.True(t, mountPolicy.retryBadRequest)
 			clientAuth.MarkMountComplete()
 			assert.Equal(t, servingCredentialRetryPolicy, *clientAuth.tokenProvider.policy.Load())
+			assert.False(t, servingCredentialRetryPolicy.retryBadRequest)
 		})
 	}
 }

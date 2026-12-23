@@ -134,6 +134,7 @@ func TestHTTPClient_CancelledRequestStopsWaitingForToken(t *testing.T) {
 	gcsServer, authHeaders := newFakeGCSJSONServer(t)
 	sh, err := NewStorageHandle(context.Background(), tokenURLClientConfig(tokenServer.URL, gcsServer.URL), "")
 	require.NoError(t, err)
+	sh.MarkMountComplete() // a FUSE op after mount: bounded serving policy
 	httpClient, err := sh.(*storageClient).getClient(context.Background(), false, TestBucketName, "")
 	require.NoError(t, err)
 	ctx, cancel := context.WithCancel(context.Background())
