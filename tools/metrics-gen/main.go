@@ -25,7 +25,7 @@ import (
 	"strings"
 	"text/template" // NOLINT
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 // Data structures to parse metrics.yaml

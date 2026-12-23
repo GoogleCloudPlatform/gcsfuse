@@ -19,8 +19,9 @@ import (
 	"log"
 	"os"
 	"strings"
+	"unicode"
 
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 // BucketType represents the 'compatible' field.
@@ -74,13 +75,13 @@ func (c *ConfigItem) UnmarshalYAML(value *yaml.Node) error {
 		return err
 	}
 	for _, flagString := range item.Flags {
-		if strings.Contains(flagString, " ") {
-			return fmt.Errorf("invalid flag string %q in test_config.yaml: flags must not contain spaces. Separate flags using commas without spaces", flagString)
+		if strings.IndexFunc(flagString, unicode.IsSpace) != -1 {
+			return fmt.Errorf("invalid flag string %q in test_config.yaml: flags must not contain whitespace. Separate flags using commas without whitespace", flagString)
 		}
 	}
 	for _, flagString := range item.SecondaryFlags {
-		if strings.Contains(flagString, " ") {
-			return fmt.Errorf("invalid secondary flag string %q in test_config.yaml: flags must not contain spaces. Separate flags using commas without spaces", flagString)
+		if strings.IndexFunc(flagString, unicode.IsSpace) != -1 {
+			return fmt.Errorf("invalid secondary flag string %q in test_config.yaml: flags must not contain whitespace. Separate flags using commas without whitespace", flagString)
 		}
 	}
 	*c = ConfigItem(item)
