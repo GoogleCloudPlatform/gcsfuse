@@ -213,17 +213,13 @@ func isCredentialHelperLaunchError(err error) bool {
 // are not; everything else (credential helper failures, network errors,
 // timeouts) is retried.
 func isRetryableCredentialError(err error, retryBadRequest bool) bool {
-	// The GKE metadata server can return 400 transiently during start-up. This
-	// exception is limited to *metadata.Error: e.g. --token-url errors are
-	// *auth.Error wrapping *oauth2.RetrieveError, and a 400 there is permanent
-	// (outside the mount phase).
-	var metaErr *metadata.Error
-	if errors.As(err, &metaErr) && metaErr.Code == http.StatusBadRequest {
-		return true
-	}
 	if code, ok := credentialHTTPStatus(err); ok {
-		if code == http.StatusBadRequest && retryBadRequest {
-			return true
+		if code == http.StatusBadRequest {
+			// The GKE metadata server can return 400 transiently during start-up,
+			// so it is always retried. Other 400s (STS, IAMCredentials, token
+			// endpoints, --token-url) are retried only during mount.
+			var metaErr *metadata.Error
+			return retryBadRequest || errors.As(err, &metaErr)
 		}
 		return code == http.StatusRequestTimeout || code == http.StatusTooManyRequests || code >= http.StatusInternalServerError
 	}
