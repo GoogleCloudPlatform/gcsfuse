@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -29,6 +30,7 @@ import (
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/logger"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/util"
 	"github.com/googlecloudplatform/gcsfuse/v4/metrics"
+	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
@@ -645,4 +647,27 @@ func TestForwardedEnvVars_RedactsURLSecretsInStdout(t *testing.T) {
 			assert.Contains(t, env, tc.envKey+"="+tc.envVal)
 		})
 	}
+}
+
+func TestRedactURLsInValue_ConfigFileFlags(t *testing.T) {
+	const secret = "CANARYSECRET"
+	cfgFile := filepath.Join(t.TempDir(), "config.yaml")
+	content := "gcs-auth:\n" +
+		"  token-url: https://u:" + secret + "@token.example.invalid/t?key=" + secret + "\n" +
+		"file-system:\n" +
+		"  fuse-options:\n" +
+		"    - https://example.invalid/?k=" + secret + "\n" +
+		"    - allow_other\n"
+	require.NoError(t, os.WriteFile(cfgFile, []byte(content), 0600))
+	v := viper.New()
+	v.SetConfigFile(cfgFile)
+	require.NoError(t, v.ReadInConfig())
+	flags := getConfigFileFlags(v)
+
+	out := fmt.Sprintf("%v", redactURLsInValue(flags))
+
+	assert.NotContains(t, out, secret)
+	assert.Contains(t, out, "token.example.invalid")
+	assert.Contains(t, out, "allow_other")
+	assert.Contains(t, fmt.Sprintf("%v", flags), secret, "input must not be modified")
 }

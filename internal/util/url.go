@@ -64,7 +64,10 @@ func RedactURL(rawURL string) string {
 }
 
 // RedactURLsInString applies RedactURL to s if it looks like an absolute URL
-// (contains "://"), and returns it unchanged otherwise.
+// (contains "://"), and returns it unchanged otherwise. It is meant for single
+// values such as flags or arguments, not free text: if s also contains '@' or
+// '?' but cannot be parsed, the whole value is replaced with RedactedValue so
+// that nothing sensitive is printed.
 func RedactURLsInString(s string) string {
 	if !strings.Contains(s, "://") {
 		return s
