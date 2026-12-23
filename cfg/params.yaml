@@ -35,7 +35,7 @@
 
 # Add retired proto-tag numbers here when deleted from active params list.
 # Preserves tag reservation for Protobuf schema generation.
-retired-params: [47, 154]
+retired-params: [47, 154, 163]
 # Example of retired parameters entry:
 #   retired-params: [28, 42]
 
@@ -1569,14 +1569,6 @@ params:
     type: "bool"
     usage: "Enables streaming uploads during write file operation."
     default: true
-
-  - config-path: "write.experimental-enable-parallel-upload"
-    proto-tag: 163
-    flag-name: "experimental-enable-parallel-upload"
-    type: "bool"
-    usage: "Enables experimental parallel uploads to write to the RAPID storage class on RCU buckets."
-    default: false
-    hide-flag: true
 
   - config-path: "write.finalize-file-for-rapid"
     proto-tag: 156
