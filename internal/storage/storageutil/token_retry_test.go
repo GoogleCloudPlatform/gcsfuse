@@ -144,9 +144,9 @@ func TestIsRetryableCredentialError(t *testing.T) {
 	}
 }
 
-// During mount with --enable-mount-retries (retryBadRequest), HTTP 400 from any
-// credential backend is retried (GKE workload identity / metadata server can
-// return 400 transiently while a pod starts); otherwise it fails fast. Other
+// During mount on GKE (retryBadRequest), HTTP 400 from any credential backend
+// is retried (GKE workload identity / metadata server can return 400
+// transiently while a pod starts); otherwise it fails fast. Other
 // errors are classified the same either way.
 func TestIsRetryableCredentialError_BadRequestDuringMount(t *testing.T) {
 	tokenURL := func(code int) error {

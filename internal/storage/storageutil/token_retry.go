@@ -48,13 +48,11 @@ type credentialRetryPolicy struct {
 	budget      time.Duration
 	// retryBadRequest also retries HTTP 400 from credential backends (metadata
 	// server, STS, IAMCredentials, token endpoints, --token-url). A 400 is
-	// normally a permanent error, but while a GKE pod is starting, the metadata
-	// server and workload identity (identity pool / provider, token exchange)
-	// can transiently reject a valid request with 400 until they are ready;
-	// failing the mount on it would require a manual pod restart. Like the other
-	// normally-permanent errors retried at mount (403/404 bucket checks), it is
-	// retried only during mount and only with --enable-mount-retries (set by the
-	// GKE CSI driver). Everywhere else a 400 fails fast (EIO).
+	// normally a permanent error, but on GKE the metadata server and workload
+	// identity can transiently reject a valid request with 400 while a pod
+	// starts (e.g. until its IAM bindings have propagated); failing the mount on
+	// it would require a manual pod restart. It is therefore retried only during
+	// mount and only on GKE. Everywhere else a 400 fails fast (EIO).
 	retryBadRequest bool
 }
 
@@ -86,14 +84,14 @@ var servingCredentialRetryPolicy = credentialRetryPolicy{
 // (StorageHandle.MarkMountComplete), regardless of --enable-mount-retries.
 // Like GetStorageLayout's retries of gRPC Unauthenticated (which is how token
 // failures surfaced at mount before), it follows the user's GCS retry
-// settings (--max-retry-attempts, 0 = unlimited) with no time budget. With
-// --enable-mount-retries it also retries HTTP 400 (see retryBadRequest).
+// settings (--max-retry-attempts, 0 = unlimited) with no time budget. On GKE
+// it also retries HTTP 400 (see retryBadRequest).
 // Permanent errors (other 4xx, missing credential helper, configuration
 // errors) still fail fast.
 func mountCredentialRetryPolicy(config *StorageClientConfig) credentialRetryPolicy {
 	return credentialRetryPolicy{
 		retryConfig:     NewRetryConfig(config),
-		retryBadRequest: config.EnableMountRetries,
+		retryBadRequest: config.IsGKE,
 	}
 }
 

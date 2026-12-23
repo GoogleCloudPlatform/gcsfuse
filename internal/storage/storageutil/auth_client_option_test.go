@@ -180,27 +180,26 @@ func Test_NewClientAuth_TokenUrlHonorsCallerContext(t *testing.T) {
 
 func Test_NewClientAuth_InitialPolicy(t *testing.T) {
 	server := newTokenServer(t, nil)
-	for _, enableMountRetries := range []bool{true, false} {
-		t.Run(fmt.Sprintf("EnableMountRetries=%t", enableMountRetries), func(t *testing.T) {
+	for _, isGKE := range []bool{true, false} {
+		t.Run(fmt.Sprintf("IsGKE=%t", isGKE), func(t *testing.T) {
 			config := &StorageClientConfig{
-				TokenUrl:           server.URL,
-				EnableMountRetries: enableMountRetries,
-				MaxRetryAttempts:   0,
-				MaxRetrySleep:      30 * time.Second,
-				RetryMultiplier:    2,
+				TokenUrl:         server.URL,
+				IsGKE:            isGKE,
+				MaxRetryAttempts: 0,
+				MaxRetrySleep:    30 * time.Second,
+				RetryMultiplier:  2,
 			}
 
 			clientAuth, err := NewClientAuth(context.TODO(), config)
 
 			require.NoError(t, err)
-			// Mount policy regardless of --enable-mount-retries: follows the user's
-			// retry config (unlimited attempts), no budget; retries HTTP 400 only
-			// with --enable-mount-retries.
+			// Mount policy: follows the user's retry config (unlimited attempts),
+			// no budget; retries HTTP 400 only on GKE.
 			mountPolicy := *clientAuth.tokenProvider.policy.Load()
 			assert.Equal(t, mountCredentialRetryPolicy(config), mountPolicy)
 			assert.Equal(t, NewRetryConfig(config), mountPolicy.retryConfig)
 			assert.Zero(t, mountPolicy.budget)
-			assert.Equal(t, enableMountRetries, mountPolicy.retryBadRequest)
+			assert.Equal(t, isGKE, mountPolicy.retryBadRequest)
 			clientAuth.MarkMountComplete()
 			assert.Equal(t, servingCredentialRetryPolicy, *clientAuth.tokenProvider.policy.Load())
 			assert.False(t, servingCredentialRetryPolicy.retryBadRequest)
