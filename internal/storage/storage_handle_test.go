@@ -59,6 +59,7 @@ import (
 
 const invalidBucketName string = "will-not-be-present-in-fake-server"
 const projectID string = "valid-project-id"
+const quotaProjectID string = "quota-project-id"
 
 var keyFile = "storageutil/testdata/key.json"
 
@@ -305,6 +306,42 @@ func (testSuite *StorageHandleTest) TestBucketHandle_ControlClientIsWrappedWithB
 	controlClient := bucketHandle.controlClient
 	require.NotNil(testSuite.T(), controlClient)
 	billingProjectWrapper, ok := controlClient.(*storageControlClientWithBillingProject)
+	require.True(testSuite.T(), ok, "Expected a billing project wrapper")
+	assert.Equal(testSuite.T(), projectID, billingProjectWrapper.billingProject)
+}
+
+func (testSuite *StorageHandleTest) TestBucketHandle_QuotaProjectIsUserProjectWithoutBillingProject() {
+	storageHandle := testSuite.fakeStorage.CreateStorageHandle()
+	sh := storageHandle.(*storageClient)
+	sh.quotaProject = quotaProjectID
+	sh.rawStorageControlClient = &control.StorageControlClient{CallOptions: testSuite.controlClientCallOptionsWithoutRetry()}
+	testSuite.mockStorageLayout(gcs.BucketType{})
+
+	bucketHandle, err := sh.BucketHandle(testSuite.ctx, TestBucketName, "")
+
+	require.NoError(testSuite.T(), err)
+	require.NotNil(testSuite.T(), bucketHandle)
+	// The storage client names the quota project as the user project.
+	assert.Equal(testSuite.T(), bucketHandle.bucket, bucketHandle.bucket.UserProject(quotaProjectID))
+	// So does the control client.
+	billingProjectWrapper, ok := bucketHandle.controlClient.(*storageControlClientWithBillingProject)
+	require.True(testSuite.T(), ok, "Expected a billing project wrapper")
+	assert.Equal(testSuite.T(), quotaProjectID, billingProjectWrapper.billingProject)
+}
+
+func (testSuite *StorageHandleTest) TestBucketHandle_BillingProjectTakesPrecedenceOverQuotaProject() {
+	storageHandle := testSuite.fakeStorage.CreateStorageHandle()
+	sh := storageHandle.(*storageClient)
+	sh.quotaProject = quotaProjectID
+	sh.rawStorageControlClient = &control.StorageControlClient{CallOptions: testSuite.controlClientCallOptionsWithoutRetry()}
+	testSuite.mockStorageLayout(gcs.BucketType{})
+
+	bucketHandle, err := sh.BucketHandle(testSuite.ctx, TestBucketName, projectID)
+
+	require.NoError(testSuite.T(), err)
+	require.NotNil(testSuite.T(), bucketHandle)
+	assert.Equal(testSuite.T(), bucketHandle.bucket, bucketHandle.bucket.UserProject(projectID))
+	billingProjectWrapper, ok := bucketHandle.controlClient.(*storageControlClientWithBillingProject)
 	require.True(testSuite.T(), ok, "Expected a billing project wrapper")
 	assert.Equal(testSuite.T(), projectID, billingProjectWrapper.billingProject)
 }
@@ -582,6 +619,7 @@ func (testSuite *StorageHandleTest) TestNewStorageHandleWhenJsonReadEnabled() {
 
 func (testSuite *StorageHandleTest) TestNewStorageHandleWithoutBillingProject() {
 	// Arrange.
+	testSuite.T().Setenv(storageutil.QuotaProjectEnvVar, "")
 	sc := storageutil.GetDefaultStorageClientConfig(keyFile)
 	sc.EnableHNS = true
 
@@ -630,6 +668,50 @@ func (testSuite *StorageHandleTest) TestNewStorageHandleWithBillingProject() {
 	require.True(testSuite.T(), ok, "raw should be of type *storageControlClientWithRetry")
 	require.NotNil(testSuite.T(), retrierControlClient, "retrierControlClient should not be nil")
 	assert.NotNil(testSuite.T(), retrierControlClient.raw, "raw client inside storageControlClientWithRetry should not be nil")
+}
+
+func (testSuite *StorageHandleTest) TestNewStorageHandleWithQuotaProject() {
+	// Arrange.
+	testSuite.T().Setenv(storageutil.QuotaProjectEnvVar, quotaProjectID)
+	sc := storageutil.GetDefaultStorageClientConfig(keyFile)
+	sc.EnableHNS = true
+
+	// Act.
+	handleCreated, err := NewStorageHandle(testSuite.ctx, sc, "")
+
+	// Assert.
+	require.NoError(testSuite.T(), err)
+	storageClient, ok := handleCreated.(*storageClient)
+	require.True(testSuite.T(), ok)
+	assert.Equal(testSuite.T(), quotaProjectID, storageClient.quotaProject)
+	// The control client names the quota project of the credentials as the user project.
+	billingProjectControlClient, ok := storageClient.storageControlClient.(*storageControlClientWithBillingProject)
+	require.True(testSuite.T(), ok, "storageControlClient should be of type *storageControlClientWithBillingProject")
+	assert.Equal(testSuite.T(), quotaProjectID, billingProjectControlClient.billingProject)
+	// The variable is gone, so that the auth library does not add the quota project as well.
+	_, isSet := os.LookupEnv(storageutil.QuotaProjectEnvVar)
+	assert.False(testSuite.T(), isSet, "%s should be removed from the environment", storageutil.QuotaProjectEnvVar)
+}
+
+func (testSuite *StorageHandleTest) TestNewStorageHandleWithBillingProjectAndQuotaProject() {
+	// Arrange.
+	testSuite.T().Setenv(storageutil.QuotaProjectEnvVar, quotaProjectID)
+	sc := storageutil.GetDefaultStorageClientConfig(keyFile)
+	sc.EnableHNS = true
+
+	// Act.
+	handleCreated, err := NewStorageHandle(testSuite.ctx, sc, projectID)
+
+	// Assert.
+	require.NoError(testSuite.T(), err)
+	storageClient, ok := handleCreated.(*storageClient)
+	require.True(testSuite.T(), ok)
+	// The billing project takes precedence over the quota project of the credentials.
+	billingProjectControlClient, ok := storageClient.storageControlClient.(*storageControlClientWithBillingProject)
+	require.True(testSuite.T(), ok, "storageControlClient should be of type *storageControlClientWithBillingProject")
+	assert.Equal(testSuite.T(), projectID, billingProjectControlClient.billingProject)
+	_, isSet := os.LookupEnv(storageutil.QuotaProjectEnvVar)
+	assert.False(testSuite.T(), isSet, "%s should be removed from the environment", storageutil.QuotaProjectEnvVar)
 }
 
 func (testSuite *StorageHandleTest) TestNewStorageHandleWithInvalidClientProtocol() {
@@ -2137,4 +2219,24 @@ func (testSuite *StorageHandleTest) TestCreateGRPCAndControlClient_WithTracingEm
 	assert.True(t, spanNames["cloud.google.com/go/storage.grpcStorageClient.ObjectsListCall"])
 	assert.True(t, spanNames["google.storage.v2.Storage/ListObjects"])
 	assert.True(t, spanNames["google.storage.control.v2.StorageControl/CreateFolder"])
+}
+
+func TestResolveUserProject(t *testing.T) {
+	tests := []struct {
+		name           string
+		billingProject string
+		quotaProject   string
+		expected       string
+	}{
+		{name: "Neither", expected: ""},
+		{name: "QuotaProjectOnly", quotaProject: quotaProjectID, expected: quotaProjectID},
+		{name: "BillingProjectOnly", billingProject: projectID, expected: projectID},
+		{name: "BillingProjectTakesPrecedence", billingProject: projectID, quotaProject: quotaProjectID, expected: projectID},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, resolveUserProject(tc.billingProject, tc.quotaProject))
+		})
+	}
 }

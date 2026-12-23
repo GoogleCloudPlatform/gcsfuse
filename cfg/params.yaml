@@ -735,7 +735,8 @@ params:
     type: "string"
     usage: >-
       Project to use for billing when accessing a bucket enabled with "Requester
-      Pays".
+      Pays". If it is not set, the quota project of the credentials is used, if
+      they have one.
     default: ""
 
   - config-path: "gcs-connection.client-protocol"
