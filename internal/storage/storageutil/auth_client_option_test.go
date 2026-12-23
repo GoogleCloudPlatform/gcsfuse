@@ -141,10 +141,9 @@ func Test_NewClientAuth_TokenUrlHangingEndpointHitsRetryDeadlines(t *testing.T) 
 	clientAuth, err := NewClientAuth(context.TODO(), &StorageClientConfig{TokenUrl: server.URL})
 	require.NoError(t, err)
 	// Short per-attempt deadline (200ms) and budget, so the test is quick.
-	clientAuth.tokenProvider.setPolicy(credentialRetryPolicy{
-		retryConfig: NewRetryConfigForTesting(200*time.Millisecond, time.Millisecond, 2*time.Millisecond, 2, 3),
-		budget:      2 * time.Second,
-	})
+	retryConfig := NewRetryConfigForTesting(200*time.Millisecond, time.Millisecond, 2*time.Millisecond, 2, 3)
+	retryConfig.TotalRetryBudget = 2 * time.Second
+	clientAuth.tokenProvider.setPolicy(credentialRetryPolicy{retryConfig: retryConfig})
 	start := time.Now()
 
 	_, err = clientAuth.TokenProvider().Token(context.Background())
@@ -194,12 +193,10 @@ func Test_NewClientAuth_InitialPolicy(t *testing.T) {
 
 			require.NoError(t, err)
 			// Mount policy: follows the user's retry config (unlimited attempts,
-			// default total retry budget), no extra budget; retries HTTP 400 only
-			// on GKE.
+			// default total retry budget); retries HTTP 400 only on GKE.
 			mountPolicy := *clientAuth.tokenProvider.policy.Load()
 			assert.Equal(t, mountCredentialRetryPolicy(config), mountPolicy)
 			assert.Equal(t, NewRetryConfig(config, DefaultRetryDeadline, DefaultTotalRetryBudget, DefaultInitialBackoff), mountPolicy.retryConfig)
-			assert.Zero(t, mountPolicy.budget)
 			assert.Equal(t, isGKE, mountPolicy.retryBadRequest)
 			clientAuth.MarkMountComplete()
 			assert.Equal(t, servingCredentialRetryPolicy, *clientAuth.tokenProvider.policy.Load())

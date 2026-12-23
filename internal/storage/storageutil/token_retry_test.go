@@ -51,8 +51,8 @@ import (
 // testPolicy returns a credential retry policy with tiny backoffs.
 
 // NewRetryConfigForTesting creates a RetryConfig with custom parameters for
-// tests. The total retry budget is effectively unlimited, so only the
-// attempts, per-attempt deadline and the policy's own budget bound a loop.
+// tests. The total retry budget is effectively unlimited (an hour); tests
+// that need a budget set TotalRetryBudget.
 func NewRetryConfigForTesting(retryDeadline, initialBackoff, maxRetrySleep time.Duration, retryMultiplier float64, maxAttempts int) *RetryConfig {
 	return &RetryConfig{
 		RetryDeadline:    retryDeadline,
@@ -66,11 +66,13 @@ func NewRetryConfigForTesting(retryDeadline, initialBackoff, maxRetrySleep time.
 	}
 }
 
+// testPolicy returns a fast test policy; budget 0 means no budget.
 func testPolicy(maxAttempts int, budget time.Duration) credentialRetryPolicy {
-	return credentialRetryPolicy{
-		retryConfig: NewRetryConfigForTesting(time.Second, time.Millisecond, 2*time.Millisecond, 2, maxAttempts),
-		budget:      budget,
+	retryConfig := NewRetryConfigForTesting(time.Second, time.Millisecond, 2*time.Millisecond, 2, maxAttempts)
+	if budget > 0 {
+		retryConfig.TotalRetryBudget = budget
 	}
+	return credentialRetryPolicy{retryConfig: retryConfig}
 }
 
 // scriptedTokenProvider returns the scripted errors in order, then tokens.
@@ -652,10 +654,9 @@ func (s *stallFirstTokenProvider) Token(ctx context.Context) (*auth.Token, error
 
 func TestRetryingTokenProvider_StalledAttemptIsRetriedWithinBudget(t *testing.T) {
 	base := &stallFirstTokenProvider{}
-	policy := credentialRetryPolicy{
-		retryConfig: NewRetryConfigForTesting(50*time.Millisecond, time.Millisecond, 2*time.Millisecond, 2, 8),
-		budget:      time.Second,
-	}
+	retryConfig := NewRetryConfigForTesting(50*time.Millisecond, time.Millisecond, 2*time.Millisecond, 2, 8)
+	retryConfig.TotalRetryBudget = time.Second
+	policy := credentialRetryPolicy{retryConfig: retryConfig}
 	p := newRetryingTokenProvider(base, policy)
 
 	tok, err := p.Token(context.Background())
@@ -669,13 +670,13 @@ func TestServingCredentialRetryPolicy_PerAttemptDeadlineLeavesRoomToRetry(t *tes
 	p := servingCredentialRetryPolicy
 
 	// At least two full attempts must fit in the budget.
-	assert.LessOrEqual(t, 2*p.retryConfig.RetryDeadline, p.budget)
+	assert.LessOrEqual(t, 2*p.retryConfig.RetryDeadline, p.retryConfig.TotalRetryBudget)
 }
 
 func TestServingCredentialRetryPolicy_BudgetBelowGCSAttemptDeadline(t *testing.T) {
 	// The shared loop must end (with a non-retryable CredentialFetchError)
 	// before the per-attempt deadline of GCSFuse's GCS retry loops fires.
-	assert.Less(t, servingCredentialRetryPolicy.budget, DefaultRetryDeadline)
+	assert.Less(t, servingCredentialRetryPolicy.retryConfig.TotalRetryBudget, DefaultRetryDeadline)
 }
 
 func TestRetryingTokenProvider_AlreadyCancelledContextStartsNoLoop(t *testing.T) {

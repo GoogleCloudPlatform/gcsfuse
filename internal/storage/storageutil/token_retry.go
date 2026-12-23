@@ -41,11 +41,10 @@ import (
 // loops. Once retries are exhausted, the failure is returned as a
 // *CredentialFetchError, which the GCS retry loops don't retry again.
 
-// credentialRetryPolicy is a RetryConfig plus an optional wall-clock budget
-// for the whole retry loop (0 = no budget).
+// credentialRetryPolicy is the RetryConfig of the shared retry loop (its
+// TotalRetryBudget bounds the whole loop) plus the HTTP 400 handling.
 type credentialRetryPolicy struct {
 	retryConfig *RetryConfig
-	budget      time.Duration
 	// retryBadRequest also retries HTTP 400 from credential backends (metadata
 	// server, STS, IAMCredentials, token endpoints, --token-url). A 400 is
 	// normally a permanent error, but on GKE the metadata server and workload
@@ -57,9 +56,10 @@ type credentialRetryPolicy struct {
 }
 
 // servingCredentialRetryPolicy is used while serving file system operations.
-// The budget bounds one shared retry loop, not a FUSE op: a GCS request waits
-// for the token at most until its own request deadline or the end of the
-// loop, and go storage may retry the request (and wait again) after that.
+// The budget (TotalRetryBudget) bounds one shared retry loop, not a FUSE op:
+// a GCS request waits for the token at most until its own request deadline or
+// the end of the loop, and go storage may retry the request (and wait again)
+// after that.
 //
 // The budget (20s) is kept below DefaultRetryDeadline (30s), the per-attempt
 // deadline of GCSFuse's GCS retry loops (e.g. the storage control client's
@@ -78,7 +78,6 @@ var servingCredentialRetryPolicy = credentialRetryPolicy{
 		MaxAttempts:      8,
 		BackoffConfig:    exponentialBackoffConfig{initial: 500 * time.Millisecond, max: 8 * time.Second, multiplier: 2},
 	},
-	budget: 20 * time.Second,
 }
 
 // mountCredentialRetryPolicy is used until the mount sequence completes
@@ -376,11 +375,6 @@ func (p *retryingTokenProvider) fetchWithRetry(ctx context.Context) (*auth.Token
 // retryLoop runs one retry loop under policy. It is stopped early when changed
 // is closed (the policy was replaced).
 func (p *retryingTokenProvider) retryLoop(ctx context.Context, policy *credentialRetryPolicy, changed <-chan struct{}) (*auth.Token, error) {
-	if policy.budget > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, policy.budget)
-		defer cancel()
-	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	go func() {
