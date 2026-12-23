@@ -48,8 +48,11 @@ type credentialRetryPolicy struct {
 	budget      time.Duration
 }
 
-// servingCredentialRetryPolicy is used while serving file system operations:
-// a FUSE op waits at most ~30s for a token. Each attempt is limited to 10s,
+// servingCredentialRetryPolicy is used while serving file system operations.
+// The 30s budget bounds one shared retry loop, not a FUSE op: a GCS request
+// waits for the token at most until its own request deadline or the end of
+// the loop, and go storage may retry the request (and wait again) after that.
+// Each attempt is limited to 10s,
 // well below the 30s budget, so a single stalled attempt (hung connection or
 // credential helper) still leaves time to retry.
 var servingCredentialRetryPolicy = credentialRetryPolicy{
