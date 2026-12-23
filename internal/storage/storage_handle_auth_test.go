@@ -148,7 +148,7 @@ func TestHTTPClient_CancelledRequestStopsWaitingForToken(t *testing.T) {
 	// request context is done, so only the context error is asserted here.
 	assert.ErrorIs(t, err, context.Canceled)
 	// Without the request context reaching the token provider, this would
-	// block until the token fetch gives up (~30s).
+	// block until the token fetch gives up (~20s).
 	assert.Less(t, time.Since(start), 5*time.Second)
 	assert.Empty(t, authHeaders(), "no request should reach GCS without a token")
 }

@@ -128,6 +128,7 @@ func TestIsRetryableCredentialError(t *testing.T) {
 		// Credential helper output errors (go/auth executable_provider.go).
 		{name: "helper invalid JSON", err: fmt.Errorf("credentials: unable to parse %q: %v", "executable", "not json"), want: false},
 		{name: "helper missing field", err: fmt.Errorf("credentials: %q missing %q field", "executable", "id_token"), want: false},
+		{name: "helper failure mentioning missing stays retryable", err: fmt.Errorf("credentials: response contains unsuccessful response: (%v) %v", "401", `token "abc" missing "scope"`), want: true},
 		{name: "helper malformed failure", err: errors.New("credentials: response must include `error` and `message` fields when unsuccessful"), want: false},
 		{name: "helper reported failure", err: errors.New("credentials: response contains unsuccessful response: (401) Caller not authorized."), want: true},
 		{name: "helper returned expired token", err: errors.New("credentials: the token returned by the executable is expired"), want: true},

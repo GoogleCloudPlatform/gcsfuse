@@ -140,7 +140,7 @@ func Test_NewClientAuth_TokenUrlHangingEndpointHitsRetryDeadlines(t *testing.T) 
 	t.Cleanup(func() { close(release) })
 	clientAuth, err := NewClientAuth(context.TODO(), &StorageClientConfig{TokenUrl: server.URL})
 	require.NoError(t, err)
-	// Short per-attempt deadline (1s) and budget, so the test is quick.
+	// Short per-attempt deadline (200ms) and budget, so the test is quick.
 	clientAuth.tokenProvider.setPolicy(credentialRetryPolicy{
 		retryConfig: NewRetryConfigForTesting(200*time.Millisecond, time.Millisecond, 2*time.Millisecond, 2, 3),
 		budget:      2 * time.Second,

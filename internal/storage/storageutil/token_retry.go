@@ -173,7 +173,7 @@ var goAuthStatusCodeRe = regexp.MustCompile(`credentials: status code (\d{3})`)
 //     "credentials: unable to parse %q: %v". The quote distinguishes it from
 //     IAMCredentials' "unable to parse response" / "unable to parse expiry".
 //   - missingFieldError (helper output lacks a required field):
-//     "credentials: %q missing %q field"
+//     "credentials: %q missing %q field"; matched by missingFieldErrorRe
 //   - malformedFailureError (helper's failure response is malformed):
 //     "credentials: response must include `error` and `message` fields when
 //     unsuccessful"
@@ -186,9 +186,14 @@ var permanentCredentialErrors = []string{
 	"contains unsupported version",
 	"contains unsupported token type",
 	`credentials: unable to parse "`,
-	`" missing "`,
 	"response must include `error` and `message` fields",
 }
+
+// missingFieldErrorRe matches go/auth's missingFieldError,
+// "credentials: %q missing %q field", and nothing looser, so that e.g. a
+// retryable credential helper failure message containing "missing" isn't
+// treated as permanent.
+var missingFieldErrorRe = regexp.MustCompile(`credentials: "[^"]*" missing "[^"]*" field`)
 
 // credentialHTTPStatus returns the HTTP status code of a credential backend
 // error, if any.
@@ -243,12 +248,13 @@ func isRetryableCredentialError(err error, retryBadRequest bool) bool {
 	if isCredentialHelperLaunchError(err) {
 		return false
 	}
+	msg := err.Error()
 	for _, s := range permanentCredentialErrors {
-		if strings.Contains(err.Error(), s) {
+		if strings.Contains(msg, s) {
 			return false
 		}
 	}
-	return true
+	return !missingFieldErrorRe.MatchString(msg)
 }
 
 // retryingTokenProvider wraps an auth.TokenProvider (go/auth's cached token
