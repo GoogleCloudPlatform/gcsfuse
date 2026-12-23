@@ -244,9 +244,9 @@ func isRetryableCredentialError(err error, retryBadRequest bool) bool {
 // waiting caller. One retryingTokenProvider is shared by all GCS clients of a
 // mount; see ClientAuth.
 //
-// Direct path: go/auth's cached token provider only blocks to fetch a token
+// Fast path: go/auth's cached token provider only blocks to fetch a token
 // when its token has expired. While the last token we saw from it has more
-// than directPathMinRemaining left, go/auth's token (the same or newer) hasn't
+// than fastPathMinRemaining left, go/auth's token (the same or newer) hasn't
 // expired either, so Token calls go/auth directly, like a plain go/auth
 // provider: no singleflight, retry loop, contexts or logging. go/auth returns
 // its cached token and, near expiry, refreshes it in the background. Only when
@@ -257,22 +257,22 @@ type retryingTokenProvider struct {
 	policy atomic.Pointer[credentialRetryPolicy]
 	group  singleflight.Group
 	// lastToken is the last token successfully returned by base. It is only
-	// used to decide between the direct path and the retry loop.
+	// used to decide between the fast path and the retry loop.
 	lastToken atomic.Pointer[auth.Token]
 }
 
-// directPathMinRemaining is how much lifetime the last seen token must have
+// fastPathMinRemaining is how much lifetime the last seen token must have
 // left for Token to call go/auth directly. The margin keeps the token from
 // expiring between this check and go/auth's own.
-const directPathMinRemaining = 30 * time.Second
+const fastPathMinRemaining = 30 * time.Second
 
-// notExpiringSoon reports whether tok has more than directPathMinRemaining
+// notExpiringSoon reports whether tok has more than fastPathMinRemaining
 // left. Tokens without an expiry never expire (as in go/auth).
 func notExpiringSoon(tok *auth.Token) bool {
 	if tok == nil || tok.Value == "" {
 		return false
 	}
-	return tok.Expiry.IsZero() || time.Until(tok.Expiry) > directPathMinRemaining
+	return tok.Expiry.IsZero() || time.Until(tok.Expiry) > fastPathMinRemaining
 }
 
 func newRetryingTokenProvider(base auth.TokenProvider, policy credentialRetryPolicy) *retryingTokenProvider {

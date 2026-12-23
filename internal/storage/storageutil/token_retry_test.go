@@ -63,7 +63,7 @@ type scriptedTokenProvider struct {
 	calls atomic.Int32
 	delay time.Duration
 	// loopCalls counts calls made by the retry loop (which sets a per-attempt
-	// deadline); direct-path calls pass the caller's context unchanged.
+	// deadline); fast-path calls pass the caller's context unchanged.
 	loopCalls atomic.Int32
 }
 
@@ -249,7 +249,7 @@ func (e *expiringTokenProvider) Token(context.Context) (*auth.Token, error) {
 
 // ctxRecordingExpiringProvider returns tokens expiring after ttl and records
 // whether each call's context had a deadline (the retry loop sets a per-attempt
-// deadline; the direct path passes the caller's context unchanged). sameToken
+// deadline; the fast path passes the caller's context unchanged). sameToken
 // makes it return the same pointer every time, like go/auth while it caches a
 // token.
 type ctxRecordingExpiringProvider struct {
@@ -282,7 +282,7 @@ func (e *ctxRecordingExpiringProvider) Token(ctx context.Context) (*auth.Token, 
 	return tok, nil
 }
 
-func TestRetryingTokenProvider_DirectPath(t *testing.T) {
+func TestRetryingTokenProvider_FastPath(t *testing.T) {
 	testCases := []struct {
 		name string
 		ttl  time.Duration
@@ -291,7 +291,7 @@ func TestRetryingTokenProvider_DirectPath(t *testing.T) {
 	}{
 		{name: "valid token: go/auth called directly after the first fetch", ttl: time.Hour, wantLoopCalls: 1},
 		{name: "token without expiry: go/auth called directly", ttl: 0, wantLoopCalls: 1},
-		{name: "token about to expire: every call uses the retry loop", ttl: directPathMinRemaining - 10*time.Second, wantLoopCalls: 5},
+		{name: "token about to expire: every call uses the retry loop", ttl: fastPathMinRemaining - 10*time.Second, wantLoopCalls: 5},
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -311,7 +311,7 @@ func TestRetryingTokenProvider_DirectPath(t *testing.T) {
 	}
 }
 
-func TestRetryingTokenProvider_DirectPathStoresNewToken(t *testing.T) {
+func TestRetryingTokenProvider_FastPathStoresNewToken(t *testing.T) {
 	// A new token from go/auth (e.g. after its background refresh) is stored.
 	base := &ctxRecordingExpiringProvider{ttl: time.Hour}
 	p := newRetryingTokenProvider(base, testPolicy(5, time.Second))
@@ -325,7 +325,7 @@ func TestRetryingTokenProvider_DirectPathStoresNewToken(t *testing.T) {
 	assert.Same(t, second, p.lastToken.Load())
 }
 
-func TestRetryingTokenProvider_DirectPathErrorFallsBackToRetryLoop(t *testing.T) {
+func TestRetryingTokenProvider_FastPathErrorFallsBackToRetryLoop(t *testing.T) {
 	base := &ctxRecordingExpiringProvider{ttl: time.Hour, sameToken: true}
 	p := newRetryingTokenProvider(base, testPolicy(5, time.Second))
 	_, err := p.Token(context.Background()) // first fetch via the loop
