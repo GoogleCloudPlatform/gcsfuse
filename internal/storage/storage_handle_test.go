@@ -2138,3 +2138,49 @@ func (testSuite *StorageHandleTest) TestCreateGRPCAndControlClient_WithTracingEm
 	assert.True(t, spanNames["google.storage.v2.Storage/ListObjects"])
 	assert.True(t, spanNames["google.storage.control.v2.StorageControl/CreateFolder"])
 }
+
+// An explicit https:// custom endpoint must be reached over TLS on the gRPC
+// channel, even when anonymous access disables authentication. The first bytes
+// on the wire must be a TLS handshake record, not a plaintext HTTP/2 preface.
+func TestCreateClientOptionForGRPCClient_HTTPSEndpointWithAnonymousAccessUsesTLS(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = ln.Close() })
+	firstBytes := make(chan []byte, 1)
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer func() { _ = c.Close() }()
+		_ = c.SetDeadline(time.Now().Add(5 * time.Second))
+		buf := make([]byte, 16)
+		n, _ := c.Read(buf)
+		firstBytes <- buf[:n]
+	}()
+	clientConfig := storageutil.GetDefaultStorageClientConfig("")
+	clientConfig.CustomEndpoint = "https://" + ln.Addr().String()
+	clientConfig.AnonymousAccess = true
+	clientConfig.ClientProtocol = cfg.HTTP1
+	clientConfig.EnableHNS = true
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	clientOpts, err := createClientOptionForGRPCClient(ctx, &clientConfig, false)
+	require.NoError(t, err)
+	controlClient, err := storageutil.CreateGRPCControlClient(ctx, clientOpts, true)
+	require.NoError(t, err)
+	defer func() { _ = controlClient.Close() }()
+
+	go func() {
+		_, _ = controlClient.GetStorageLayout(ctx, &controlpb.GetStorageLayoutRequest{Name: "projects/_/buckets/b/storageLayout"})
+	}()
+
+	var got []byte
+	select {
+	case got = <-firstBytes:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no connection received from gRPC control client")
+	}
+	isTLS := len(got) >= 2 && got[0] == 0x16 && got[1] == 0x03
+	require.True(t, isTLS, "gRPC client sent non-TLS bytes %q to https:// custom endpoint", got)
+}
