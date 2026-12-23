@@ -285,17 +285,18 @@ function cleanup() {
       echo "e2e_test.sh exited with code ${script_exit_code} while running: ${last_command}" &>> "$LOG_FILE"
       echo "See the startup-script output in the VM serial console for details." &>> "$LOG_FILE"
     fi
+    # Delete temporary test buckets before uploading logs/success markers, since Louhi
+    # deletes passing VMs as soon as those markers appear.
+    cleanup_created_buckets
     # exit_status is only filled in by the test runs at the end of this script, after log_based_on_exit_status is
     # defined. If no test ran (e.g. a setup step failed), only upload LOG_FILE. upload_missing_logs in the root part
     # of this script then uploads a failure log for every other expected log file.
     if [[ "${#exit_status[@]}" -eq 0 ]]; then
       gcloud storage cp "$LOG_FILE" "gs://${BUCKET_NAME_TO_USE}/v${VERSION}/${VM_INSTANCE_NAME}/"
-      cleanup_created_buckets
       return
     fi
     #Log results based on the collected exit statuses.
     log_based_on_exit_status exit_status
-    cleanup_created_buckets
 }
 set -x
 # GCSFuse test suite uses this environment variable to save failure logs at the specified location.
@@ -603,13 +604,11 @@ function create_test_bucket() {
     cmd+=(--location="${VM_REGION}" --enable-hierarchical-namespace)
   elif [[ "$testcase" == "zonal" ]]; then
     # RAPID zonal buckets are supported in us-central1 and us-west4 (zone a).
-    local zonal_region="us-central1"
-    if [[ "$VM_REGION" == "us-central1" || "$VM_REGION" == "us-west4" ]]; then
-      zonal_region="$VM_REGION"
-    else
-      echo "Warning: Region ${VM_REGION} does not support RAPID zonal buckets; creating gs://${bkt} in ${zonal_region}-a instead." >&2
+    if [[ "$VM_REGION" != "us-central1" && "$VM_REGION" != "us-west4" ]]; then
+      echo "Error: Unsupported region ${VM_REGION} for RAPID zonal buckets. Supported regions are: us-central1, us-west4." >&2
+      return 1
     fi
-    cmd+=(--location="${zonal_region}" --placement="${zonal_region}-a" --default-storage-class=RAPID --enable-hierarchical-namespace)
+    cmd+=(--location="${VM_REGION}" --placement="${VM_REGION}-a" --default-storage-class=RAPID --enable-hierarchical-namespace)
   else
     echo "Unsupported testcase type for bucket creation: ${testcase}" >&2
     return 1
