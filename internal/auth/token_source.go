@@ -17,6 +17,7 @@ package auth
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -24,6 +25,7 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/util"
 	"golang.org/x/oauth2"
 )
 
@@ -36,7 +38,7 @@ func newProxyTokenSource(
 ) (ts oauth2.TokenSource, err error) {
 	u, err := url.Parse(endpoint)
 	if err != nil {
-		err = fmt.Errorf("newProxyTokenSource cannot parse endpoint %s: %w", endpoint, err)
+		err = fmt.Errorf("newProxyTokenSource cannot parse endpoint %s: %w", util.RedactURL(endpoint), redactURLError(err))
 		return nil, err
 	}
 
@@ -51,7 +53,7 @@ func newProxyTokenSource(
 		if escapedFragment := u.EscapedFragment(); escapedFragment != "" {
 			relURL, err := url.Parse(escapedFragment)
 			if err != nil {
-				return nil, fmt.Errorf("parsing fragment %q: %w", escapedFragment, err)
+				return nil, fmt.Errorf("parsing fragment %q: %w", util.RedactURL(escapedFragment), redactURLError(err))
 			}
 			targetURL := url.URL{
 				Scheme:   "http",
@@ -96,7 +98,7 @@ const (
 func (ts proxyTokenSource) Token() (token *oauth2.Token, err error) {
 	req, err := http.NewRequest(http.MethodGet, ts.endpoint, nil)
 	if err != nil {
-		err = fmt.Errorf("proxyTokenSource cannot create request: %w", err)
+		err = fmt.Errorf("proxyTokenSource cannot create request: %w", redactURLError(err))
 		return nil, err
 	}
 	// The token endpoint speaks the GCE metadata server protocol, either the
@@ -109,7 +111,7 @@ func (ts proxyTokenSource) Token() (token *oauth2.Token, err error) {
 
 	resp, err := ts.client.Do(req)
 	if err != nil {
-		err = fmt.Errorf("proxyTokenSource cannot fetch token: %w", err)
+		err = fmt.Errorf("proxyTokenSource cannot fetch token: %w", redactURLError(err))
 		return nil, err
 	}
 	defer func() {
@@ -142,6 +144,17 @@ func (ts proxyTokenSource) Token() (token *oauth2.Token, err error) {
 	}
 
 	return token, nil
+}
+
+// redactURLError removes userinfo and query values from the URL carried by a
+// *url.Error in err, so that the returned error can be logged. The error chain
+// is otherwise preserved.
+func redactURLError(err error) error {
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		urlErr.URL = util.RedactURL(urlErr.URL)
+	}
+	return err
 }
 
 func NewTokenSourceFromURL(ctx context.Context, tokenUrl string, reuseTokenFromUrl bool) (tokenSrc oauth2.TokenSource, err error) {

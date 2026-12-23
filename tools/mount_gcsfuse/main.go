@@ -65,6 +65,7 @@ import (
 
 	"github.com/googlecloudplatform/gcsfuse/v4/cfg"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/mount"
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/util"
 	"github.com/spf13/pflag"
 )
 
@@ -143,6 +144,20 @@ func makeGcsfuseArgs(
 
 	// Set the bucket and mount point.
 	return append(args, device, mountPoint), nil
+}
+
+// argsForDisplay returns a copy of args in which URL userinfo and query values
+// are omitted, for both standalone values and name=value arguments.
+func argsForDisplay(args []string) []string {
+	out := make([]string, len(args))
+	for i, a := range args {
+		if name, value, ok := strings.Cut(a, "="); ok && !strings.Contains(name, "://") {
+			out[i] = name + "=" + util.RedactURLsInString(value)
+		} else {
+			out[i] = util.RedactURLsInString(a)
+		}
+	}
+	return out
 }
 
 // Parse the supplied command-line arguments from a mount(8) invocation on OS X
@@ -263,7 +278,7 @@ func run(args []string) (err error) {
 	fmt.Fprintf(
 		os.Stderr,
 		"Calling gcsfuse with arguments: %s\n",
-		strings.Join(gcsfuseArgs, " "))
+		strings.Join(argsForDisplay(gcsfuseArgs), " "))
 
 	// Run gcsfuse.
 	cmd := exec.Command(gcsfusePath, gcsfuseArgs...)

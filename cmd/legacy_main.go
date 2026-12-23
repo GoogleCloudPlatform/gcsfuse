@@ -341,13 +341,13 @@ func forwardedEnvVars() []string {
 		fmt.Fprintf(
 			os.Stdout,
 			"Added environment https_proxy: %s\n",
-			p)
+			util.RedactURL(p))
 	} else if p, ok := os.LookupEnv("http_proxy"); ok {
 		env = append(env, fmt.Sprintf("http_proxy=%s", p))
 		fmt.Fprintf(
 			os.Stdout,
 			"Added environment http_proxy: %s\n",
-			p)
+			util.RedactURL(p))
 	}
 
 	// Forward GOOGLE_APPLICATION_CREDENTIALS, since we document in
@@ -366,7 +366,7 @@ func forwardedEnvVars() []string {
 			fmt.Fprintf(
 				os.Stdout,
 				"Added environment %s: %s\n",
-				envvar, envval)
+				envvar, util.RedactURL(envval))
 		}
 	}
 
@@ -397,15 +397,58 @@ func forwardedEnvVars() []string {
 }
 
 // logGCSFuseMountInformation logs the CLI flags, config file flags and the resolved config.
+// URL userinfo and query values are omitted from the logged values.
 func logGCSFuseMountInformation(mountInfo *mountInfo) {
-	logger.Info("GCSFuse Config", "CLI Flags", mountInfo.cliFlags)
+	cliFlags := make(map[string]string, len(mountInfo.cliFlags))
+	for k, v := range mountInfo.cliFlags {
+		cliFlags[k] = util.RedactURLsInString(v)
+	}
+	logger.Info("GCSFuse Config", "CLI Flags", cliFlags)
 	if mountInfo.configFileFlags != nil {
-		logger.Info("GCSFuse Config", "ConfigFile Flags", mountInfo.configFileFlags)
+		logger.Info("GCSFuse Config", "ConfigFile Flags", redactURLsInValue(mountInfo.configFileFlags))
 	}
 	if len(mountInfo.optimizedFlags) > 0 {
-		logger.Info("GCSFuse Config", "Optimized Flags", mountInfo.optimizedFlags)
+		logger.Info("GCSFuse Config", "Optimized Flags", redactURLsInValue(mountInfo.optimizedFlags))
 	}
-	logger.Info("GCSFuse Config", "Full Config", mountInfo.config)
+	logger.Info("GCSFuse Config", "Full Config", redactedConfigForLogging(mountInfo.config))
+}
+
+// redactURLsInValue returns a copy of v in which every string that looks like
+// an absolute URL has its userinfo and query values omitted. Nested maps and
+// slices are copied; other values are returned as is.
+func redactURLsInValue(v any) any {
+	switch t := v.(type) {
+	case string:
+		return util.RedactURLsInString(t)
+	case map[string]any:
+		out := make(map[string]any, len(t))
+		for k, e := range t {
+			out[k] = redactURLsInValue(e)
+		}
+		return out
+	case []any:
+		out := make([]any, len(t))
+		for i, e := range t {
+			out[i] = redactURLsInValue(e)
+		}
+		return out
+	default:
+		return v
+	}
+}
+
+// redactedConfigForLogging returns a shallow copy of c with URL userinfo and
+// query values omitted from its endpoint fields.
+func redactedConfigForLogging(c *cfg.Config) *cfg.Config {
+	if c == nil {
+		return nil
+	}
+	redacted := *c
+	redacted.GcsAuth.TokenUrl = util.RedactURL(c.GcsAuth.TokenUrl)
+	redacted.GcsConnection.CustomEndpoint = util.RedactURL(c.GcsConnection.CustomEndpoint)
+	redacted.Logging.ExperimentalOtelLoggingEndpoint = util.RedactURL(c.Logging.ExperimentalOtelLoggingEndpoint)
+	redacted.Metrics.ExperimentalOtelMetricsEndpoint = util.RedactURL(c.Metrics.ExperimentalOtelMetricsEndpoint)
+	return &redacted
 }
 
 // daemonArgs prepares the CLI arguments for the daemonized child process by

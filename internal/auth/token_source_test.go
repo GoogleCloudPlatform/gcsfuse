@@ -17,10 +17,12 @@ package auth
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"sync/atomic"
 	"testing"
@@ -347,4 +349,24 @@ func Test_NewTokenSourceFromURL_UnixSocket_SendsMetadataFlavorHeader(t *testing.
 	require.NoError(t, err)
 	assert.Equal(t, "uds-token", token.AccessToken)
 	assert.Equal(t, "Google", gotFlavor)
+}
+
+func TestProxyTokenSource_ErrorOmitsURLUserinfoAndQueryValues(t *testing.T) {
+	// Reserve a local port and close it so that the dial fails deterministically.
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	addr := ln.Addr().String()
+	require.NoError(t, ln.Close())
+	const value = "SENSITIVEVALUE123"
+	tokenURL := "http://user" + value + ":pw" + value + "@" + addr + "/token?api_key=" + value
+
+	ts, err := newProxyTokenSource(context.Background(), tokenURL, false)
+	require.NoError(t, err)
+	_, err = ts.Token()
+
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), value)
+	assert.Contains(t, err.Error(), addr)
+	var urlErr *url.Error
+	assert.True(t, errors.As(err, &urlErr))
 }

@@ -36,6 +36,7 @@ import (
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/logger"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/gcs"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/storageutil"
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/util"
 	"go.opentelemetry.io/otel"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"golang.org/x/oauth2"
@@ -532,7 +533,7 @@ func NewStorageHandle(ctx context.Context, clientConfig storageutil.StorageClien
 			WithBillingProject(billingProject),
 		)
 	} else if clientConfig.EnableHNS {
-		logger.Infof("Skipping storage control client creation for custom-endpoint %q.", clientConfig.CustomEndpoint)
+		logger.Infof("Skipping storage control client creation for custom-endpoint %q.", util.RedactURL(clientConfig.CustomEndpoint))
 	}
 
 	sh = &storageClient{
