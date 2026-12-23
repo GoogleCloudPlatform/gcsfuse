@@ -119,25 +119,13 @@ type storageClient struct {
 	clientAuth *storageutil.ClientAuth
 }
 
-// getClientAuth returns clientAuth if non-nil, otherwise creates a new one.
-// A client auth created here isn't owned by a storage handle's mount sequence
-// (nothing would call MarkMountComplete), so it uses the serving retry policy
-// right away instead of the (possibly unlimited) mount policy.
-func getClientAuth(ctx context.Context, clientConfig *storageutil.StorageClientConfig, clientAuth *storageutil.ClientAuth) (*storageutil.ClientAuth, error) {
-	if clientAuth != nil {
-		return clientAuth, nil
-	}
-	clientAuth, err := storageutil.NewClientAuth(ctx, clientConfig)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get client auth options and token: %w", err)
-	}
-	clientAuth.MarkMountComplete()
-	return clientAuth, nil
-}
+// errNoClientAuth is returned when google-lib-auth is enabled but no shared
+// client auth was provided (it is created once per storage handle).
+var errNoClientAuth = errors.New("client auth is required when google-lib-auth is enabled")
 
 // Return clientOpts for both gRPC client and control client.
-// clientAuth is the shared client auth; if nil (and google-lib-auth is enabled)
-// a new one is created.
+// clientAuth is the storage handle's shared client auth; it must be non-nil
+// when google-lib-auth is enabled (and access isn't anonymous).
 func createClientOptionForGRPCClient(ctx context.Context, clientConfig *storageutil.StorageClientConfig, enableBidiConfig bool, clientAuth *storageutil.ClientAuth) (clientOpts []option.ClientOption, err error) {
 	// Add custom endpoint if provided.
 	if clientConfig.CustomEndpoint != "" {
@@ -177,9 +165,8 @@ func createClientOptionForGRPCClient(ctx context.Context, clientConfig *storageu
 	if clientConfig.AnonymousAccess {
 		clientOpts = append(clientOpts, option.WithoutAuthentication())
 	} else if clientConfig.EnableGoogleLibAuth {
-		clientAuth, err = getClientAuth(ctx, clientConfig, clientAuth)
-		if err != nil {
-			return nil, err
+		if clientAuth == nil {
+			return nil, errNoClientAuth
 		}
 		clientOpts = append(clientOpts, clientAuth.ClientOptions()...)
 	} else {
@@ -374,8 +361,8 @@ func unSetDirectPathEnvVariable() {
 }
 
 // createHTTPClientHandle creates an HTTP storage client. clientAuth is the
-// shared client auth; if nil (and google-lib-auth is enabled) a new one is
-// created.
+// storage handle's shared client auth; it must be non-nil when
+// google-lib-auth is enabled (and access isn't anonymous).
 func createHTTPClientHandle(ctx context.Context, clientConfig *storageutil.StorageClientConfig, clientProtocol cfg.Protocol, clientAuth *storageutil.ClientAuth) (sc *storage.Client, err error) {
 	var clientOpts []option.ClientOption
 	var tokenSrc oauth2.TokenSource = nil
@@ -383,9 +370,8 @@ func createHTTPClientHandle(ctx context.Context, clientConfig *storageutil.Stora
 	if clientConfig.AnonymousAccess {
 		clientOpts = append(clientOpts, option.WithoutAuthentication())
 	} else if clientConfig.EnableGoogleLibAuth {
-		clientAuth, err = getClientAuth(ctx, clientConfig, clientAuth)
-		if err != nil {
-			return nil, err
+		if clientAuth == nil {
+			return nil, errNoClientAuth
 		}
 		clientOpts = append(clientOpts, clientAuth.ClientOptions()...)
 	} else {
