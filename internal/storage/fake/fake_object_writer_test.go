@@ -69,3 +69,46 @@ func TestFakeObjectWriter_OperationsAfterAbortFail(t *testing.T) {
 		})
 	}
 }
+
+func TestFakeObjectWriter_FlushThenWriteAndFinalize(t *testing.T) {
+	ctx := context.Background()
+	bucket := NewFakeBucket(timeutil.RealClock(), "some_bucket", gcs.BucketType{Zonal: true})
+	var genZero int64
+	w, err := bucket.CreateObjectChunkWriter(ctx, &gcs.CreateObjectRequest{
+		Name:                   "foo",
+		GenerationPrecondition: &genZero,
+	}, nil)
+	require.NoError(t, err)
+
+	// FlushPendingWrites creates the 0-byte object stub.
+	flushedObj, err := bucket.FlushPendingWrites(ctx, w)
+	require.NoError(t, err)
+	assert.Zero(t, flushedObj.Size)
+
+	// Subsequent Write and FinalizeUpload on the same open writer succeed.
+	_, err = w.Write([]byte("hello world"))
+	require.NoError(t, err)
+	finalObj, err := bucket.FinalizeUpload(ctx, w)
+	require.NoError(t, err)
+	assert.Equal(t, uint64(len("hello world")), finalObj.Size)
+}
+
+func TestFakeObjectWriter_FlushThenExternalDeleteFailsFinalize(t *testing.T) {
+	ctx := context.Background()
+	bucket := NewFakeBucket(timeutil.RealClock(), "some_bucket", gcs.BucketType{Zonal: true})
+	var genZero int64
+	w, err := bucket.CreateObjectChunkWriter(ctx, &gcs.CreateObjectRequest{
+		Name:                   "foo",
+		GenerationPrecondition: &genZero,
+	}, nil)
+	require.NoError(t, err)
+
+	_, err = bucket.FlushPendingWrites(ctx, w)
+	require.NoError(t, err)
+
+	// Delete the object externally; subsequent writes must fail with PreconditionError.
+	require.NoError(t, bucket.DeleteObject(ctx, &gcs.DeleteObjectRequest{Name: "foo"}))
+	_, err = w.Write([]byte("hello"))
+	var precondErr *gcs.PreconditionError
+	assert.ErrorAs(t, err, &precondErr)
+}
