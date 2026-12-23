@@ -244,31 +244,35 @@ func isRetryableCredentialError(err error, retryBadRequest bool) bool {
 // waiting caller. One retryingTokenProvider is shared by all GCS clients of a
 // mount; see ClientAuth.
 //
-// Fast path: the last token returned by the loop is kept, and served directly
-// while it has more than fastPathMinRemaining left. Most calls (the token is
-// valid for most of its lifetime) then skip singleflight and the retry loop.
+// Direct path: go/auth's cached token provider only blocks to fetch a token
+// when its token has expired. While the last token we saw from it has more
+// than directPathMinRemaining left, go/auth's token (the same or newer) hasn't
+// expired either, so Token calls go/auth directly, like a plain go/auth
+// provider: no singleflight, retry loop, contexts or logging. go/auth returns
+// its cached token and, near expiry, refreshes it in the background. Only when
+// there is no token yet or it is about to expire (go/auth may block to fetch)
+// does Token use the shared retry loop.
 type retryingTokenProvider struct {
 	base   auth.TokenProvider
 	policy atomic.Pointer[credentialRetryPolicy]
 	group  singleflight.Group
-	// lastToken is the last token successfully returned by base.
+	// lastToken is the last token successfully returned by base. It is only
+	// used to decide between the direct path and the retry loop.
 	lastToken atomic.Pointer[auth.Token]
 }
 
-// fastPathMinRemaining is how much lifetime a stored token must have left to
-// be served on the fast path. It is larger than go/auth's early-refresh window
-// (3m45s), so calls near expiry still reach go/auth's cached token provider,
-// which refreshes the token in the background while it is stale, and calls
-// after expiry go through the shared retry loop.
-const fastPathMinRemaining = 5 * time.Minute
+// directPathMinRemaining is how much lifetime the last seen token must have
+// left for Token to call go/auth directly. The margin keeps the token from
+// expiring between this check and go/auth's own.
+const directPathMinRemaining = 30 * time.Second
 
-// isFreshForFastPath reports whether tok can be served on the fast path.
-// Tokens without an expiry are always fresh (as in go/auth).
-func isFreshForFastPath(tok *auth.Token) bool {
+// notExpiringSoon reports whether tok has more than directPathMinRemaining
+// left. Tokens without an expiry never expire (as in go/auth).
+func notExpiringSoon(tok *auth.Token) bool {
 	if tok == nil || tok.Value == "" {
 		return false
 	}
-	return tok.Expiry.IsZero() || time.Until(tok.Expiry) > fastPathMinRemaining
+	return tok.Expiry.IsZero() || time.Until(tok.Expiry) > directPathMinRemaining
 }
 
 func newRetryingTokenProvider(base auth.TokenProvider, policy credentialRetryPolicy) *retryingTokenProvider {
@@ -283,8 +287,16 @@ func (p *retryingTokenProvider) setPolicy(policy credentialRetryPolicy) {
 }
 
 func (p *retryingTokenProvider) Token(ctx context.Context) (*auth.Token, error) {
-	if tok := p.lastToken.Load(); isFreshForFastPath(tok) {
-		return tok, nil
+	if last := p.lastToken.Load(); notExpiringSoon(last) {
+		if tok, err := p.base.Token(ctx); err == nil {
+			// go/auth returns the same pointer while it caches a token, so this
+			// stores only when it hands out a new one (about once per refresh).
+			if tok != last {
+				p.lastToken.Store(tok)
+			}
+			return tok, nil
+		}
+		// Not expected while the token is valid; fall back to the retry loop.
 	}
 	ch := p.group.DoChan("token", func() (any, error) {
 		// The loop is shared by all waiting callers, so it must not be

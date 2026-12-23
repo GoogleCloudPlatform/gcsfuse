@@ -62,10 +62,16 @@ type scriptedTokenProvider struct {
 	errs  []error
 	calls atomic.Int32
 	delay time.Duration
+	// loopCalls counts calls made by the retry loop (which sets a per-attempt
+	// deadline); direct-path calls pass the caller's context unchanged.
+	loopCalls atomic.Int32
 }
 
-func (s *scriptedTokenProvider) Token(context.Context) (*auth.Token, error) {
+func (s *scriptedTokenProvider) Token(ctx context.Context) (*auth.Token, error) {
 	idx := int(s.calls.Add(1)) - 1
+	if _, ok := ctx.Deadline(); ok {
+		s.loopCalls.Add(1)
+	}
 	if s.delay > 0 {
 		time.Sleep(s.delay)
 	}
@@ -241,19 +247,55 @@ func (e *expiringTokenProvider) Token(context.Context) (*auth.Token, error) {
 	return tok, nil
 }
 
-func TestRetryingTokenProvider_FastPath(t *testing.T) {
+// ctxRecordingExpiringProvider returns tokens expiring after ttl and records
+// whether each call's context had a deadline (the retry loop sets a per-attempt
+// deadline; the direct path passes the caller's context unchanged). sameToken
+// makes it return the same pointer every time, like go/auth while it caches a
+// token.
+type ctxRecordingExpiringProvider struct {
+	ttl          time.Duration
+	sameToken    bool
+	failFirstN   int32
+	calls        atomic.Int32
+	withDeadline atomic.Int32
+	cached       atomic.Pointer[auth.Token]
+}
+
+func (e *ctxRecordingExpiringProvider) Token(ctx context.Context) (*auth.Token, error) {
+	n := e.calls.Add(1)
+	if _, ok := ctx.Deadline(); ok {
+		e.withDeadline.Add(1)
+	}
+	if n <= e.failFirstN {
+		return nil, stsStatusError(503)
+	}
+	if e.sameToken {
+		if tok := e.cached.Load(); tok != nil {
+			return tok, nil
+		}
+	}
+	tok := &auth.Token{Value: fmt.Sprintf("token-%d", n)}
+	if e.ttl != 0 {
+		tok.Expiry = time.Now().Add(e.ttl)
+	}
+	e.cached.Store(tok)
+	return tok, nil
+}
+
+func TestRetryingTokenProvider_DirectPath(t *testing.T) {
 	testCases := []struct {
-		name          string
-		ttl           time.Duration
-		wantBaseCalls int32
+		name string
+		ttl  time.Duration
+		// Calls (out of 5) that went through the retry loop.
+		wantLoopCalls int32
 	}{
-		{name: "fresh token is served without calling base", ttl: time.Hour, wantBaseCalls: 1},
-		{name: "token without expiry is served without calling base", ttl: 0, wantBaseCalls: 1},
-		{name: "token within the margin goes to base every time", ttl: fastPathMinRemaining - time.Minute, wantBaseCalls: 5},
+		{name: "valid token: go/auth called directly after the first fetch", ttl: time.Hour, wantLoopCalls: 1},
+		{name: "token without expiry: go/auth called directly", ttl: 0, wantLoopCalls: 1},
+		{name: "token about to expire: every call uses the retry loop", ttl: directPathMinRemaining - 10*time.Second, wantLoopCalls: 5},
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			base := &expiringTokenProvider{ttl: tc.ttl}
+			base := &ctxRecordingExpiringProvider{ttl: tc.ttl, sameToken: true}
 			p := newRetryingTokenProvider(base, testPolicy(5, time.Second))
 
 			for range 5 {
@@ -262,12 +304,44 @@ func TestRetryingTokenProvider_FastPath(t *testing.T) {
 				require.NotEmpty(t, tok.Value)
 			}
 
-			assert.Equal(t, tc.wantBaseCalls, base.calls.Load())
+			assert.EqualValues(t, 5, base.calls.Load(), "every call reaches go/auth")
+			assert.Equal(t, tc.wantLoopCalls, base.withDeadline.Load(), "calls through the retry loop")
+			assert.Same(t, base.cached.Load(), p.lastToken.Load())
 		})
 	}
 }
 
-func TestRetryingTokenProvider_FailureIsNotStoredForFastPath(t *testing.T) {
+func TestRetryingTokenProvider_DirectPathStoresNewToken(t *testing.T) {
+	// A new token from go/auth (e.g. after its background refresh) is stored.
+	base := &ctxRecordingExpiringProvider{ttl: time.Hour}
+	p := newRetryingTokenProvider(base, testPolicy(5, time.Second))
+
+	first, err := p.Token(context.Background())
+	require.NoError(t, err)
+	second, err := p.Token(context.Background())
+	require.NoError(t, err)
+
+	assert.NotSame(t, first, second)
+	assert.Same(t, second, p.lastToken.Load())
+}
+
+func TestRetryingTokenProvider_DirectPathErrorFallsBackToRetryLoop(t *testing.T) {
+	base := &ctxRecordingExpiringProvider{ttl: time.Hour, sameToken: true}
+	p := newRetryingTokenProvider(base, testPolicy(5, time.Second))
+	_, err := p.Token(context.Background()) // first fetch via the loop
+	require.NoError(t, err)
+	// The next direct call fails once; the loop retries it.
+	base.cached.Store(nil)
+	base.failFirstN = base.calls.Load() + 1
+
+	tok, err := p.Token(context.Background())
+
+	require.NoError(t, err)
+	assert.NotEmpty(t, tok.Value)
+	assert.EqualValues(t, 2, base.withDeadline.Load(), "the fallback went through the retry loop")
+}
+
+func TestRetryingTokenProvider_FailureIsNotStored(t *testing.T) {
 	base := &expiringTokenProvider{err: stsStatusError(403)}
 	p := newRetryingTokenProvider(base, testPolicy(5, time.Second))
 
@@ -277,7 +351,7 @@ func TestRetryingTokenProvider_FailureIsNotStoredForFastPath(t *testing.T) {
 	assert.True(t, IsCredentialFetchError(err1))
 	assert.True(t, IsCredentialFetchError(err2))
 	assert.Nil(t, p.lastToken.Load())
-	assert.EqualValues(t, 2, base.calls.Load(), "each call must go to base, not a fast path")
+	assert.EqualValues(t, 2, base.calls.Load(), "each call must go to base through the retry loop")
 }
 
 func TestRetryingTokenProvider_RecoversFromTransientErrors(t *testing.T) {
@@ -375,7 +449,7 @@ func TestRetryingTokenProvider_CoalescesConcurrentCallers(t *testing.T) {
 	// scheduled after a loop finished starts a new one (1 more call), so the
 	// exact count depends on scheduling; without coalescing every caller would
 	// run its own loop (>= callers calls).
-	calls := base.calls.Load()
+	calls := base.loopCalls.Load()
 	assert.GreaterOrEqual(t, calls, int32(3))
 	assert.Less(t, calls, int32(callers/2), "token fetches were not coalesced")
 }
