@@ -82,6 +82,17 @@ func (w *FakeObjectWriter) Flush() (int64, error) {
 	if err != nil {
 		return 0, err
 	}
+	// After Flush creates/updates the object in the fake bucket, update the
+	// writer's precondition to the flushed generation so subsequent writes and
+	// Close on this open stream succeed (while still failing if the object is
+	// deleted or overwritten externally).
+	if w.Object != nil {
+		reqCopy := *w.req
+		gen := w.Object.Generation
+		reqCopy.GenerationPrecondition = &gen
+		reqCopy.MetaGenerationPrecondition = nil
+		w.req = &reqCopy
+	}
 	return int64(w.buf.Len()), nil
 }
 

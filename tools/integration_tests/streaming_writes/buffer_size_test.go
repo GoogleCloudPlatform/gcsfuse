@@ -87,11 +87,7 @@ func TestWritesWithDifferentConfig(t *testing.T) {
 			// Create a local file.
 			fh := operations.CreateFile(path.Join(testEnv.testDirPath, FileName1), FilePerms, t)
 			testDirName := GetDirName(testEnv.testDirPath)
-			if setup.IsZonalBucketRun() {
-				ValidateObjectContentsFromGCS(testEnv.ctx, testEnv.storageClient, testDirName, FileName1, "", t)
-			} else {
-				ValidateObjectNotFoundErrOnGCS(testEnv.ctx, testEnv.storageClient, testDirName, FileName1, t)
-			}
+			ValidateObjectNotFoundErrOnGCS(testEnv.ctx, testEnv.storageClient, testDirName, FileName1, t)
 			data, err := operations.GenerateRandomData(tc.fileSize)
 			if err != nil {
 				t.Fatalf("Error in generating data: %v", err)

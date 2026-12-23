@@ -15,6 +15,7 @@
 package block
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -318,4 +319,122 @@ func (testSuite *MemoryBlockTest) TestMemoryBlockDoubleDeallocate() {
 	err = mb.Deallocate()
 
 	assert.ErrorContains(testSuite.T(), err, "invalid buffer")
+}
+
+type recordingWriter struct {
+	buf        bytes.Buffer
+	writeCalls int
+	shortCount int
+	err        error
+}
+
+func (rw *recordingWriter) Write(p []byte) (int, error) {
+	rw.writeCalls++
+	if rw.shortCount > 0 && rw.shortCount < len(p) {
+		n, _ := rw.buf.Write(p[:rw.shortCount])
+		return n, rw.err
+	}
+	if rw.err != nil {
+		return 0, rw.err
+	}
+	return rw.buf.Write(p)
+}
+
+func (testSuite *MemoryBlockTest) TestMemoryBlockWriteToSingleCallViaIOCopy() {
+	// Use a payload larger than io.Copy's 32 KiB bounce buffer to verify
+	// io.Copy dispatches to memoryBlock.WriteTo in a single Write call.
+	const payloadSize = 128 * 1024
+	mb, err := createBlock(payloadSize)
+	require.NoError(testSuite.T(), err)
+	defer func() { _ = mb.Deallocate() }()
+	payload := bytes.Repeat([]byte("abcd"), payloadSize/4)
+	n, err := mb.Write(payload)
+	require.NoError(testSuite.T(), err)
+	require.Equal(testSuite.T(), payloadSize, n)
+
+	rw := &recordingWriter{}
+	written, err := io.Copy(rw, mb)
+
+	require.NoError(testSuite.T(), err)
+	assert.Equal(testSuite.T(), int64(payloadSize), written)
+	assert.Equal(testSuite.T(), 1, rw.writeCalls)
+	assert.Equal(testSuite.T(), payload, rw.buf.Bytes())
+	assert.Equal(testSuite.T(), int64(payloadSize), mb.(*memoryBlock).readSeek)
+}
+
+func (testSuite *MemoryBlockTest) TestMemoryBlockWriteToAfterSeek() {
+	mb, err := createBlock(16)
+	require.NoError(testSuite.T(), err)
+	defer func() { _ = mb.Deallocate() }()
+	_, err = mb.Write([]byte("hello world"))
+	require.NoError(testSuite.T(), err)
+	_, err = mb.Seek(6, io.SeekStart)
+	require.NoError(testSuite.T(), err)
+
+	rw := &recordingWriter{}
+	written, err := io.Copy(rw, mb)
+
+	require.NoError(testSuite.T(), err)
+	assert.Equal(testSuite.T(), int64(5), written)
+	assert.Equal(testSuite.T(), 1, rw.writeCalls)
+	assert.Equal(testSuite.T(), "world", rw.buf.String())
+}
+
+func (testSuite *MemoryBlockTest) TestMemoryBlockWriteToEmptyAndEOF() {
+	mb, err := createBlock(16)
+	require.NoError(testSuite.T(), err)
+	defer func() { _ = mb.Deallocate() }()
+
+	rw := &recordingWriter{}
+	written, err := mb.(*memoryBlock).WriteTo(rw)
+
+	require.NoError(testSuite.T(), err)
+	assert.Equal(testSuite.T(), int64(0), written)
+	assert.Equal(testSuite.T(), 0, rw.writeCalls)
+}
+
+func (testSuite *MemoryBlockTest) TestMemoryBlockWriteToErrors() {
+	testSuite.T().Run("NegativeReadSeek", func(t *testing.T) {
+		mb, err := createBlock(16)
+		require.NoError(t, err)
+		defer func() { _ = mb.Deallocate() }()
+		mb.(*memoryBlock).readSeek = -1
+
+		rw := &recordingWriter{}
+		written, err := mb.(*memoryBlock).WriteTo(rw)
+
+		assert.EqualError(t, err, "readSeek -1 is less than start offset 0")
+		assert.Equal(t, int64(0), written)
+		assert.Equal(t, 0, rw.writeCalls)
+	})
+
+	testSuite.T().Run("ShortWrite", func(t *testing.T) {
+		mb, err := createBlock(16)
+		require.NoError(t, err)
+		defer func() { _ = mb.Deallocate() }()
+		_, err = mb.Write([]byte("hello world"))
+		require.NoError(t, err)
+
+		rw := &recordingWriter{shortCount: 5}
+		written, err := mb.(*memoryBlock).WriteTo(rw)
+
+		assert.ErrorIs(t, err, io.ErrShortWrite)
+		assert.Equal(t, int64(5), written)
+		assert.Equal(t, int64(5), mb.(*memoryBlock).readSeek)
+	})
+
+	testSuite.T().Run("WriterError", func(t *testing.T) {
+		mb, err := createBlock(16)
+		require.NoError(t, err)
+		defer func() { _ = mb.Deallocate() }()
+		_, err = mb.Write([]byte("hello"))
+		require.NoError(t, err)
+
+		writeErr := errors.New("boom")
+		rw := &recordingWriter{err: writeErr}
+		written, err := mb.(*memoryBlock).WriteTo(rw)
+
+		assert.ErrorIs(t, err, writeErr)
+		assert.Equal(t, int64(0), written)
+	})
 }
