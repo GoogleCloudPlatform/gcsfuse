@@ -217,10 +217,32 @@ func isRetryableCredentialError(err error) bool {
 // one retry loop (singleflight), so a failing fetch isn't repeated by every
 // waiting caller. One retryingTokenProvider is shared by all GCS clients of a
 // mount; see ClientAuth.
+//
+// Fast path: the last token returned by the loop is kept, and served directly
+// while it has more than fastPathMinRemaining left. Most calls (the token is
+// valid for most of its lifetime) then skip singleflight and the retry loop.
 type retryingTokenProvider struct {
 	base   auth.TokenProvider
 	policy atomic.Pointer[credentialRetryPolicy]
 	group  singleflight.Group
+	// lastToken is the last token successfully returned by base.
+	lastToken atomic.Pointer[auth.Token]
+}
+
+// fastPathMinRemaining is how much lifetime a stored token must have left to
+// be served on the fast path. It is larger than go/auth's early-refresh window
+// (3m45s), so calls near expiry still reach go/auth's cached token provider,
+// which refreshes the token in the background while it is stale, and calls
+// after expiry go through the shared retry loop.
+const fastPathMinRemaining = 5 * time.Minute
+
+// isFreshForFastPath reports whether tok can be served on the fast path.
+// Tokens without an expiry are always fresh (as in go/auth).
+func isFreshForFastPath(tok *auth.Token) bool {
+	if tok == nil || tok.Value == "" {
+		return false
+	}
+	return tok.Expiry.IsZero() || time.Until(tok.Expiry) > fastPathMinRemaining
 }
 
 func newRetryingTokenProvider(base auth.TokenProvider, policy credentialRetryPolicy) *retryingTokenProvider {
@@ -235,6 +257,9 @@ func (p *retryingTokenProvider) setPolicy(policy credentialRetryPolicy) {
 }
 
 func (p *retryingTokenProvider) Token(ctx context.Context) (*auth.Token, error) {
+	if tok := p.lastToken.Load(); isFreshForFastPath(tok) {
+		return tok, nil
+	}
 	ch := p.group.DoChan("token", func() (any, error) {
 		// The loop is shared by all waiting callers, so it must not be
 		// cancelled by any single caller.
@@ -262,5 +287,6 @@ func (p *retryingTokenProvider) fetchWithRetry(ctx context.Context) (*auth.Token
 	if err != nil {
 		return nil, &CredentialFetchError{Err: err}
 	}
+	p.lastToken.Store(tok)
 	return tok, nil
 }

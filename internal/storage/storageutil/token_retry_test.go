@@ -164,6 +164,64 @@ func TestIsRetryableCredentialError_HelperLaunchErrors(t *testing.T) {
 	}
 }
 
+// expiringTokenProvider returns tokens expiring after ttl, counting calls.
+type expiringTokenProvider struct {
+	ttl   time.Duration
+	err   error
+	calls atomic.Int32
+}
+
+func (e *expiringTokenProvider) Token(context.Context) (*auth.Token, error) {
+	n := e.calls.Add(1)
+	if e.err != nil {
+		return nil, e.err
+	}
+	tok := &auth.Token{Value: fmt.Sprintf("token-%d", n)}
+	if e.ttl != 0 {
+		tok.Expiry = time.Now().Add(e.ttl)
+	}
+	return tok, nil
+}
+
+func TestRetryingTokenProvider_FastPath(t *testing.T) {
+	testCases := []struct {
+		name          string
+		ttl           time.Duration
+		wantBaseCalls int32
+	}{
+		{name: "fresh token is served without calling base", ttl: time.Hour, wantBaseCalls: 1},
+		{name: "token without expiry is served without calling base", ttl: 0, wantBaseCalls: 1},
+		{name: "token within the margin goes to base every time", ttl: fastPathMinRemaining - time.Minute, wantBaseCalls: 5},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			base := &expiringTokenProvider{ttl: tc.ttl}
+			p := newRetryingTokenProvider(base, testPolicy(5, time.Second))
+
+			for range 5 {
+				tok, err := p.Token(context.Background())
+				require.NoError(t, err)
+				require.NotEmpty(t, tok.Value)
+			}
+
+			assert.Equal(t, tc.wantBaseCalls, base.calls.Load())
+		})
+	}
+}
+
+func TestRetryingTokenProvider_FailureIsNotStoredForFastPath(t *testing.T) {
+	base := &expiringTokenProvider{err: stsStatusError(403)}
+	p := newRetryingTokenProvider(base, testPolicy(5, time.Second))
+
+	_, err1 := p.Token(context.Background())
+	_, err2 := p.Token(context.Background())
+
+	assert.True(t, IsCredentialFetchError(err1))
+	assert.True(t, IsCredentialFetchError(err2))
+	assert.Nil(t, p.lastToken.Load())
+	assert.EqualValues(t, 2, base.calls.Load(), "each call must go to base, not a fast path")
+}
+
 func TestRetryingTokenProvider_RecoversFromTransientErrors(t *testing.T) {
 	base := &scriptedTokenProvider{errs: []error{helperExitError(t), stsStatusError(429), stsStatusError(503)}}
 	p := newRetryingTokenProvider(base, testPolicy(5, time.Second))
