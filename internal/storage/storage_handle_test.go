@@ -62,6 +62,22 @@ const projectID string = "valid-project-id"
 
 var keyFile = "storageutil/testdata/key.json"
 
+// testClientAuth returns the shared client auth a storage handle would create
+// for config (nil when not needed: legacy auth or anonymous access), on the
+// serving retry policy. It returns nil if the client auth can't be created,
+// so that client creation then fails as it would for a storage handle.
+func testClientAuth(config *storageutil.StorageClientConfig) *storageutil.ClientAuth {
+	if !config.EnableGoogleLibAuth || config.AnonymousAccess {
+		return nil
+	}
+	clientAuth, err := storageutil.NewClientAuth(context.Background(), config)
+	if err != nil {
+		return nil
+	}
+	clientAuth.MarkMountComplete()
+	return clientAuth
+}
+
 // A fake implementation of control.StorageControlServer for testing.
 type fakeStorageControlServer struct {
 	controlpb.UnimplementedStorageControlServer
@@ -261,6 +277,28 @@ func (testSuite *StorageHandleTest) TestBucketHandleWhenBucketExistsWithNonEmpty
 	// verify the billing account set.
 	testHandle := bucketHandle
 	assert.Equal(testSuite.T(), bucketHandle.bucket, testHandle.bucket.UserProject(projectID))
+}
+
+// On dynamic mounts BucketHandle runs during a FUSE op (LookUpChild ->
+// SetUpBucket -> BucketHandle), so its error reaches errno(): it must keep
+// the error chain for credential-fetch and interrupt errors.
+func (testSuite *StorageHandleTest) TestBucketHandleKeepsErrorChain() {
+	for name, layoutErr := range map[string]error{
+		"credential fetch error": &storageutil.CredentialFetchError{Err: fmt.Errorf("credentials: status code 503: unavailable")},
+		"interrupted":            &storageutil.CredentialFetchInterruptedError{Err: context.Canceled},
+	} {
+		testSuite.Run(name, func() {
+			mockClient := new(MockStorageControlClient)
+			fakeStorage := NewFakeStorageWithMockClient(mockClient, cfg.HTTP2)
+			defer fakeStorage.ShutDown()
+			mockClient.On("GetStorageLayout", mock.Anything, mock.Anything, mock.Anything).Return(nil, layoutErr)
+
+			_, err := fakeStorage.CreateStorageHandle().BucketHandle(testSuite.ctx, TestBucketName, "")
+
+			require.Error(testSuite.T(), err)
+			assert.ErrorIs(testSuite.T(), err, layoutErr)
+		})
+	}
 }
 
 func (testSuite *StorageHandleTest) TestBucketHandleWhenBucketDoesNotExistWithNonEmptyBillingProject() {
@@ -660,7 +698,7 @@ func (testSuite *StorageHandleTest) TestUnSetDirectPathEnvVariable() {
 func (testSuite *StorageHandleTest) TestCreateHTTPClientHandle() {
 	sc := storageutil.GetDefaultStorageClientConfig(keyFile)
 
-	storageClient, err := createHTTPClientHandle(testSuite.ctx, &sc, sc.ClientProtocol)
+	storageClient, err := createHTTPClientHandle(testSuite.ctx, &sc, sc.ClientProtocol, testClientAuth(&sc))
 
 	assert.Nil(testSuite.T(), err)
 	assert.NotNil(testSuite.T(), storageClient)
@@ -670,7 +708,7 @@ func (testSuite *StorageHandleTest) TestCreateHTTPClientHandleWithAnonymousAcces
 	sc := storageutil.GetDefaultStorageClientConfig("incorrect_path")
 	sc.AnonymousAccess = true
 
-	storageClient, err := createHTTPClientHandle(testSuite.ctx, &sc, sc.ClientProtocol)
+	storageClient, err := createHTTPClientHandle(testSuite.ctx, &sc, sc.ClientProtocol, testClientAuth(&sc))
 
 	assert.Nil(testSuite.T(), err)
 	assert.NotNil(testSuite.T(), storageClient)
@@ -681,7 +719,7 @@ func (testSuite *StorageHandleTest) TestCreateHTTPClientHandleWithHTTPMtls_LibAu
 	sc.ClientProtocol = cfg.HTTPMtls
 	sc.EnableGoogleLibAuth = true
 
-	storageClient, err := createHTTPClientHandle(testSuite.ctx, &sc, sc.ClientProtocol)
+	storageClient, err := createHTTPClientHandle(testSuite.ctx, &sc, sc.ClientProtocol, testClientAuth(&sc))
 
 	assert.Nil(testSuite.T(), err)
 	assert.NotNil(testSuite.T(), storageClient)
@@ -692,7 +730,7 @@ func (testSuite *StorageHandleTest) TestCreateHTTPClientHandleWithHTTPMtls_LibAu
 	sc.ClientProtocol = cfg.HTTPMtls
 	sc.EnableGoogleLibAuth = false
 
-	storageClient, err := createHTTPClientHandle(testSuite.ctx, &sc, sc.ClientProtocol)
+	storageClient, err := createHTTPClientHandle(testSuite.ctx, &sc, sc.ClientProtocol, testClientAuth(&sc))
 
 	assert.Nil(testSuite.T(), err)
 	assert.NotNil(testSuite.T(), storageClient)
@@ -703,7 +741,7 @@ func (testSuite *StorageHandleTest) TestCreateHTTPClientHandleWithHTTPMtls_LibAu
 	sc.ClientProtocol = cfg.HTTPMtls
 	sc.EnableGoogleLibAuth = false
 
-	storageClient, err := createHTTPClientHandle(testSuite.ctx, &sc, sc.ClientProtocol)
+	storageClient, err := createHTTPClientHandle(testSuite.ctx, &sc, sc.ClientProtocol, testClientAuth(&sc))
 
 	assert.NotNil(testSuite.T(), err)
 	assert.Contains(testSuite.T(), err.Error(), "while fetching tokenSource")
@@ -762,7 +800,7 @@ func (testSuite *StorageHandleTest) TestCreateGRPCClientWithSocketAddress() {
 			clientConfig.LocalSocketAddress = tc.localSocketAddress
 			clientConfig.AnonymousAccess = true
 			ctx := context.Background()
-			clientOpts, err := createClientOptionForGRPCClient(ctx, &clientConfig, false)
+			clientOpts, err := createClientOptionForGRPCClient(ctx, &clientConfig, false, testClientAuth(&clientConfig))
 			require.NoError(testSuite.T(), err)
 			controlClient, err := storageutil.CreateGRPCControlClient(ctx, clientOpts, false)
 			require.NoError(testSuite.T(), err)
@@ -801,7 +839,7 @@ func (testSuite *StorageHandleTest) TestCreateGRPCClientWithSocketAddressDoesNot
 			clientConfig.AnonymousAccess = true
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
-			clientOpts, err := createClientOptionForGRPCClient(ctx, &clientConfig, false)
+			clientOpts, err := createClientOptionForGRPCClient(ctx, &clientConfig, false, testClientAuth(&clientConfig))
 			require.NoError(testSuite.T(), err)
 			// Disable retries, so that the RPC fails as soon as the dial fails.
 			controlClient, err := storageutil.CreateGRPCControlClient(ctx, clientOpts, true)
@@ -825,7 +863,7 @@ func (testSuite *StorageHandleTest) TestCreateGRPCClientWithInvalidSocketAddress
 	ctx := context.Background()
 
 	// Attempt to create client options, which should fail.
-	clientOpts, err := createClientOptionForGRPCClient(ctx, testSuite.clientConfig, false)
+	clientOpts, err := createClientOptionForGRPCClient(ctx, testSuite.clientConfig, false, testClientAuth(testSuite.clientConfig))
 
 	assert.Error(testSuite.T(), err)
 	assert.Nil(testSuite.T(), clientOpts)
@@ -861,7 +899,7 @@ func (testSuite *StorageHandleTest) TestCreateHTTPClientHandle_WithReadStallRetr
 			sc := storageutil.GetDefaultStorageClientConfig(keyFile)
 			sc.ReadStallRetryConfig.Enable = tc.enableReadStallRetry
 
-			storageClient, err := createHTTPClientHandle(testSuite.ctx, &sc, sc.ClientProtocol)
+			storageClient, err := createHTTPClientHandle(testSuite.ctx, &sc, sc.ClientProtocol, testClientAuth(&sc))
 
 			assert.Nil(testSuite.T(), err)
 			assert.NotNil(testSuite.T(), storageClient)
@@ -890,7 +928,7 @@ func (testSuite *StorageHandleTest) TestCreateHTTPClientHandle_ReadStallInitialR
 			sc.ReadStallRetryConfig.Enable = true
 			sc.ReadStallRetryConfig.InitialReqTimeout = tc.initialReqTimeout
 
-			storageClient, err := createHTTPClientHandle(testSuite.ctx, &sc, sc.ClientProtocol)
+			storageClient, err := createHTTPClientHandle(testSuite.ctx, &sc, sc.ClientProtocol, testClientAuth(&sc))
 
 			assert.Nil(testSuite.T(), err)
 			assert.NotNil(testSuite.T(), storageClient)
@@ -919,7 +957,7 @@ func (testSuite *StorageHandleTest) TestCreateHTTPClientHandle_ReadStallMinReqTi
 			sc.ReadStallRetryConfig.Enable = true
 			sc.ReadStallRetryConfig.MinReqTimeout = tc.minReqTimeout
 
-			storageClient, err := createHTTPClientHandle(testSuite.ctx, &sc, sc.ClientProtocol)
+			storageClient, err := createHTTPClientHandle(testSuite.ctx, &sc, sc.ClientProtocol, testClientAuth(&sc))
 
 			assert.Nil(testSuite.T(), err)
 			assert.NotNil(testSuite.T(), storageClient)
@@ -956,7 +994,7 @@ func (testSuite *StorageHandleTest) TestCreateHTTPClientHandle_ReadStallReqIncre
 			sc.ReadStallRetryConfig.Enable = true
 			sc.ReadStallRetryConfig.ReqIncreaseRate = tc.reqIncreaseRate
 
-			storageClient, err := createHTTPClientHandle(testSuite.ctx, &sc, sc.ClientProtocol)
+			storageClient, err := createHTTPClientHandle(testSuite.ctx, &sc, sc.ClientProtocol, testClientAuth(&sc))
 
 			if tc.expectErr {
 				assert.NotNil(testSuite.T(), err)
@@ -1007,7 +1045,7 @@ func (testSuite *StorageHandleTest) TestCreateHTTPClientHandle_ReadStallReqTarge
 			sc.ReadStallRetryConfig.Enable = true
 			sc.ReadStallRetryConfig.ReqTargetPercentile = tc.reqTargetPercentile
 
-			storageClient, err := createHTTPClientHandle(testSuite.ctx, &sc, sc.ClientProtocol)
+			storageClient, err := createHTTPClientHandle(testSuite.ctx, &sc, sc.ClientProtocol, testClientAuth(&sc))
 
 			if tc.expectErr {
 				assert.NotNil(testSuite.T(), err)
@@ -1106,7 +1144,7 @@ func (testSuite *StorageHandleTest) TestNewStorageHandleWithEnableMountRetries()
 func (testSuite *StorageHandleTest) TestCreateClientOptionForGRPCClient() {
 	sc := storageutil.GetDefaultStorageClientConfig(keyFile)
 
-	clientOption, err := createClientOptionForGRPCClient(context.TODO(), &sc, false)
+	clientOption, err := createClientOptionForGRPCClient(context.TODO(), &sc, false, testClientAuth(&sc))
 
 	assert.Nil(testSuite.T(), err)
 	assert.NotNil(testSuite.T(), clientOption)
@@ -1116,7 +1154,7 @@ func (testSuite *StorageHandleTest) Test_CreateClientOptionForGRPCClient_Without
 	sc := storageutil.GetDefaultStorageClientConfig(keyFile)
 	sc.EnableGoogleLibAuth = false
 
-	clientOption, err := createClientOptionForGRPCClient(context.TODO(), &sc, false)
+	clientOption, err := createClientOptionForGRPCClient(context.TODO(), &sc, false, testClientAuth(&sc))
 
 	assert.Nil(testSuite.T(), err)
 	assert.NotNil(testSuite.T(), clientOption)
@@ -1126,7 +1164,7 @@ func (testSuite *StorageHandleTest) Test_CreateHTTPClientHandle_WithoutGoogleLib
 	sc := storageutil.GetDefaultStorageClientConfig(keyFile)
 	sc.EnableGoogleLibAuth = false
 
-	httpClient, err := createHTTPClientHandle(context.TODO(), &sc, sc.ClientProtocol)
+	httpClient, err := createHTTPClientHandle(context.TODO(), &sc, sc.ClientProtocol, testClientAuth(&sc))
 
 	assert.Nil(testSuite.T(), err)
 	assert.NotNil(testSuite.T(), httpClient)
@@ -1137,7 +1175,7 @@ func (testSuite *StorageHandleTest) Test_CreateHTTPClientHandle_WithS2A() {
 	sc.S2AAddress = "localhost:8080"
 	sc.S2ASpiffeID = "spiffe://example.com/sa/test-sa"
 
-	httpClient, err := createHTTPClientHandle(context.TODO(), &sc, sc.ClientProtocol)
+	httpClient, err := createHTTPClientHandle(context.TODO(), &sc, sc.ClientProtocol, testClientAuth(&sc))
 
 	assert.Nil(testSuite.T(), err)
 	assert.NotNil(testSuite.T(), httpClient)
@@ -1148,7 +1186,7 @@ func (testSuite *StorageHandleTest) Test_CreateHTTPClientHandle_WithoutS2A_Empty
 	sc.S2AAddress = ""
 	sc.S2ASpiffeID = ""
 
-	httpClient, err := createHTTPClientHandle(context.TODO(), &sc, sc.ClientProtocol)
+	httpClient, err := createHTTPClientHandle(context.TODO(), &sc, sc.ClientProtocol, testClientAuth(&sc))
 
 	assert.Nil(testSuite.T(), err)
 	assert.NotNil(testSuite.T(), httpClient)
@@ -1159,7 +1197,7 @@ func (testSuite *StorageHandleTest) Test_CreateClientOptionForGRPCClient_WithS2A
 	sc.S2AAddress = "localhost:8080"
 	sc.S2ASpiffeID = "spiffe://example.com/sa/test-sa"
 
-	clientOption, err := createClientOptionForGRPCClient(context.TODO(), &sc, false)
+	clientOption, err := createClientOptionForGRPCClient(context.TODO(), &sc, false, testClientAuth(&sc))
 
 	assert.Nil(testSuite.T(), err)
 	assert.NotNil(testSuite.T(), clientOption)
@@ -1170,7 +1208,7 @@ func (testSuite *StorageHandleTest) Test_CreateClientOptionForGRPCClient_Without
 	sc.S2AAddress = ""
 	sc.S2ASpiffeID = ""
 
-	clientOption, err := createClientOptionForGRPCClient(context.TODO(), &sc, false)
+	clientOption, err := createClientOptionForGRPCClient(context.TODO(), &sc, false, testClientAuth(&sc))
 
 	assert.Nil(testSuite.T(), err)
 	assert.NotNil(testSuite.T(), clientOption)
@@ -1180,7 +1218,7 @@ func (testSuite *StorageHandleTest) Test_CreateClientOptionForGRPCClient_WithTra
 	sc := storageutil.GetDefaultStorageClientConfig(keyFile)
 	sc.TracingEnabled = true
 
-	clientOption, err := createClientOptionForGRPCClient(context.TODO(), &sc, false)
+	clientOption, err := createClientOptionForGRPCClient(context.TODO(), &sc, false, testClientAuth(&sc))
 
 	assert.Nil(testSuite.T(), err)
 	assert.NotNil(testSuite.T(), clientOption)
@@ -1189,12 +1227,12 @@ func (testSuite *StorageHandleTest) Test_CreateClientOptionForGRPCClient_WithTra
 func (testSuite *StorageHandleTest) Test_CreateClientOptionForGRPCClient_WithTracingDoesNotAddDuplicateStatsHandler() {
 	scWithoutTracing := storageutil.GetDefaultStorageClientConfig(keyFile)
 	scWithoutTracing.TracingEnabled = false
-	optsWithoutTracing, err := createClientOptionForGRPCClient(context.TODO(), &scWithoutTracing, false)
+	optsWithoutTracing, err := createClientOptionForGRPCClient(context.TODO(), &scWithoutTracing, false, testClientAuth(&scWithoutTracing))
 	assert.Nil(testSuite.T(), err)
 	scWithTracing := storageutil.GetDefaultStorageClientConfig(keyFile)
 	scWithTracing.TracingEnabled = true
 
-	optsWithTracing, err := createClientOptionForGRPCClient(context.TODO(), &scWithTracing, false)
+	optsWithTracing, err := createClientOptionForGRPCClient(context.TODO(), &scWithTracing, false, testClientAuth(&scWithTracing))
 
 	assert.Nil(testSuite.T(), err)
 	assert.NotNil(testSuite.T(), optsWithTracing)
@@ -1204,12 +1242,12 @@ func (testSuite *StorageHandleTest) Test_CreateClientOptionForGRPCClient_WithTra
 func (testSuite *StorageHandleTest) Test_CreateClientOptionForGRPCClient_WithReadStallRetryAddsOneOption() {
 	scWithoutReadStall := storageutil.GetDefaultStorageClientConfig(keyFile)
 	scWithoutReadStall.ReadStallRetryConfig.Enable = false
-	optsWithoutReadStall, err := createClientOptionForGRPCClient(context.TODO(), &scWithoutReadStall, false)
+	optsWithoutReadStall, err := createClientOptionForGRPCClient(context.TODO(), &scWithoutReadStall, false, testClientAuth(&scWithoutReadStall))
 	assert.Nil(testSuite.T(), err)
 	scWithReadStall := storageutil.GetDefaultStorageClientConfig(keyFile)
 	scWithReadStall.ReadStallRetryConfig.Enable = true
 
-	optsWithReadStall, err := createClientOptionForGRPCClient(context.TODO(), &scWithReadStall, false)
+	optsWithReadStall, err := createClientOptionForGRPCClient(context.TODO(), &scWithReadStall, false, testClientAuth(&scWithReadStall))
 
 	assert.Nil(testSuite.T(), err)
 	assert.NotNil(testSuite.T(), optsWithReadStall)
@@ -1299,7 +1337,7 @@ func (testSuite *StorageHandleTest) TestCreateGRPCClientHandle_WithReadStallRetr
 			sc.ReadStallRetryConfig.Enable = true
 			tc.modifyCfg(&sc.ReadStallRetryConfig)
 
-			storageClient, err := createGRPCClientHandle(testSuite.ctx, &sc, false, false, TestBucketName, "")
+			storageClient, err := createGRPCClientHandle(testSuite.ctx, &sc, false, false, TestBucketName, "", testClientAuth(&sc))
 			if storageClient != nil {
 				defer func() { _ = storageClient.Close() }()
 			}
@@ -1325,14 +1363,14 @@ func (testSuite *StorageHandleTest) Test_CreateClientOptionForGRPCClient_WithGrp
 	scWithMetrics.ClientProtocol = cfg.GRPC
 	scWithMetrics.EnableGrpcMetrics = true
 
-	optsWithMetrics, err := createClientOptionForGRPCClient(context.TODO(), &scWithMetrics, false)
+	optsWithMetrics, err := createClientOptionForGRPCClient(context.TODO(), &scWithMetrics, false, testClientAuth(&scWithMetrics))
 	assert.Nil(testSuite.T(), err)
 	assert.NotNil(testSuite.T(), optsWithMetrics)
 
 	scWithoutMetrics := storageutil.GetDefaultStorageClientConfig(keyFile)
 	scWithoutMetrics.ClientProtocol = cfg.GRPC
 	scWithoutMetrics.EnableGrpcMetrics = false
-	optsWithoutMetrics, err := createClientOptionForGRPCClient(context.TODO(), &scWithoutMetrics, false)
+	optsWithoutMetrics, err := createClientOptionForGRPCClient(context.TODO(), &scWithoutMetrics, false, testClientAuth(&scWithoutMetrics))
 	require.NoError(testSuite.T(), err)
 	assert.NotNil(testSuite.T(), optsWithoutMetrics)
 }
@@ -1382,7 +1420,7 @@ func (testSuite *StorageHandleTest) Test_CreateClientOptionForGRPCClient_AuthFai
 			sc.ClientProtocol = cfg.GRPC
 			tt.modifyConfig(&sc)
 
-			clientOption, err := createClientOptionForGRPCClient(context.TODO(), &sc, false)
+			clientOption, err := createClientOptionForGRPCClient(context.TODO(), &sc, false, testClientAuth(&sc))
 
 			assert.Error(t, err)
 			assert.Nil(t, clientOption)
@@ -1434,7 +1472,7 @@ func (testSuite *StorageHandleTest) Test_CreateHTTPClientHandle_AuthFailures() {
 			sc := storageutil.GetDefaultStorageClientConfig(keyFile)
 			tt.modifyConfig(&sc)
 
-			httpClient, err := createHTTPClientHandle(context.TODO(), &sc, sc.ClientProtocol)
+			httpClient, err := createHTTPClientHandle(context.TODO(), &sc, sc.ClientProtocol, testClientAuth(&sc))
 
 			assert.Error(t, err)
 			assert.Nil(t, httpClient)
@@ -1992,7 +2030,7 @@ func (testSuite *StorageHandleTest) Test_GrpcKeepaliveMidStreamStall() {
 	sc.RetryMultiplier = 2.0
 	sc.MetricHandle = metrics.NewNoopMetrics()
 
-	clientOpts, err := createClientOptionForGRPCClient(ctx, &sc, false)
+	clientOpts, err := createClientOptionForGRPCClient(ctx, &sc, false, testClientAuth(&sc))
 	require.NoError(t, err)
 	clientOpts = append(clientOpts, option.WithGRPCDialOption(dialer))
 
@@ -2088,7 +2126,7 @@ func (testSuite *StorageHandleTest) TestCreateGRPCAndControlClient_WithTracingEm
 	sc.CustomEndpoint = lis.Addr().String()
 	sc.EnableGrpcMetrics = false
 
-	clientOpts, err := createClientOptionForGRPCClient(ctx, &sc, false)
+	clientOpts, err := createClientOptionForGRPCClient(ctx, &sc, false, testClientAuth(&sc))
 	require.NoError(t, err)
 
 	storageOpts := append([]option.ClientOption{}, clientOpts...)

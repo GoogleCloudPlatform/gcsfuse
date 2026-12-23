@@ -24,6 +24,7 @@ import (
 	"cloud.google.com/go/storage"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/fs/gcsfuse_errors"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/logger"
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/storageutil"
 	"github.com/jacobsa/fuse/fuseops"
 	"github.com/jacobsa/fuse/fuseutil"
 	"google.golang.org/api/googleapi"
@@ -64,6 +65,35 @@ func errno(err error) error {
 
 	if errors.Is(err, storage.ErrObjectNotExist) {
 		return syscall.ENOENT
+	}
+
+	// Credential-fetch failures (credential helper, STS, IAMCredentials, MDS,
+	// token URL) that were already retried by the shared token provider. They
+	// map to EIO (not EACCES), including 401/403 from the credential backends:
+	// after retries we can't reliably tell a definitive denial from an
+	// exhausted transient burst, and EACCES would bypass callers' EIO retry
+	// layers and point triage at IAM. This must run before the gRPC status
+	// check below, which maps every Unauthenticated (including per-RPC creds
+	// failures) to EACCES, and before the "net/http: request canceled" check
+	// below, whose text a credential backend request that timed out (MDS, STS,
+	// IAMCredentials) includes in the CredentialFetchError message. GCS's own
+	// 401/403 errors are not affected.
+	//
+	// TODO: Once cloud.google.com/go/auth returns typed errors (*auth.Error with
+	// the HTTP response) for STS (stsexchange) and IAMCredentials (impersonate)
+	// instead of plain fmt.Errorf("credentials: status code %d: ..."), map
+	// definitive 401/403 credential errors to EACCES here:
+	//   1. In storageutil, when the retry loop gives up, record on
+	//      CredentialFetchError whether the last error is a typed 401/403
+	//      (errors.As *auth.Error), e.g. an AccessDenied field.
+	//   2. Here, errors.As the CredentialFetchError and return syscall.EACCES
+	//      when that field is set.
+	// This works for both HTTP and gRPC: CredentialFetchError implements
+	// GRPCStatus, so grpc-go passes the typed error (with its fields) through
+	// per-RPC credentials unchanged. At that point goAuthStatusCodeRe in
+	// storageutil can also be dropped in favor of the typed status code.
+	if storageutil.IsCredentialFetchError(err) {
+		return DefaultFSError
 	}
 
 	// The HTTP request is canceled

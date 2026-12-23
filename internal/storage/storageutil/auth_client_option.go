@@ -20,50 +20,127 @@ import (
 	"os"
 
 	"cloud.google.com/go/auth"
-	"cloud.google.com/go/auth/oauth2adapt"
 	"github.com/google/uuid"
 	auth2 "github.com/googlecloudplatform/gcsfuse/v4/internal/auth"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/logger"
-	"golang.org/x/oauth2"
 	"google.golang.org/api/option"
 )
 
-// GetClientAuthOptionsAndTokenSource returns client options and a token source using either a token URL or fallback to key file/ADC.
-func GetClientAuthOptionsAndTokenSource(ctx context.Context, config *StorageClientConfig) ([]option.ClientOption, oauth2.TokenSource, error) {
-	retryConfig := NewRetryConfig(config)
+// ClientAuth holds the authentication shared by all GCS clients (storage
+// control, gRPC and HTTP) of a mount.
+//
+// All clients built from the same ClientAuth share one retryingTokenProvider
+// and therefore one token cache. This means:
+//   - the token fetched at mount (e.g. by the control client's
+//     GetStorageLayout call) is reused by the data clients, so the first
+//     workload fan-out doesn't have to mint a token synchronously on every pod
+//     at once;
+//   - mount does only one credential mint instead of one per client;
+//   - credential-fetch retries are coalesced across all clients.
+type ClientAuth struct {
+	tokenProvider *retryingTokenProvider
+	// universeDomain is the universe domain the credentials are valid for.
+	universeDomain string
+}
+
+// TokenProvider returns the shared token provider. It is used to build the
+// authenticated HTTP transport, which fetches the token with each request's
+// context.
+func (a *ClientAuth) TokenProvider() auth.TokenProvider {
+	if a == nil || a.tokenProvider == nil {
+		return nil // untyped nil, so callers' nil checks work
+	}
+	return a.tokenProvider
+}
+
+// ClientOptions returns the auth-related client options to pass to one Go
+// storage or storage control client.
+//
+// Call it once per client: every call returns a new *auth.Credentials (all
+// backed by the same shared token provider). The credentials must not be
+// shared between clients because cloud.google.com/go/auth/httptransport (used
+// e.g. by the HTTP mTLS client) mutates creds.TokenProvider in place, which
+// would race with other clients reading it.
+//
+// option.WithAuthCredentials (rather than option.WithTokenSource) is used for
+// all auth flows, including --token-url: it selects go/auth's transports, which
+// fetch the token with the RPC's / request's context, so an interrupted FUSE op
+// stops waiting for a token. oauth2.TokenSource has no context parameter.
+//
+// Note: go/auth's httptransport (used by the HTTP mTLS client) always wraps
+// creds.TokenProvider in a cached token provider. So with http-mtls,
+// --token-url tokens with an expiry are reused until shortly before they
+// expire even with --reuse-token-from-url=false. A token is only reused while
+// valid, so this is accepted. gRPC and HTTP1/HTTP2 clients don't add a cache.
+func (a *ClientAuth) ClientOptions() []option.ClientOption {
+	return []option.ClientOption{option.WithUniverseDomain(a.universeDomain), option.WithAuthCredentials(a.newCredentials())}
+}
+
+// newCredentials returns a new *auth.Credentials backed by the shared token
+// provider.
+func (a *ClientAuth) newCredentials() *auth.Credentials {
+	domain := a.universeDomain
+	// Temporary Workaround: We've created a small auth object here that omits the 'quota project ID'
+	// to bypass a known issue (b/442805436) in the current authentication library.
+	// TODO: Remove this workaround once issue b/442805436 is resolved in the library.
+	return auth.NewCredentials(&auth.CredentialsOptions{
+		TokenProvider:          a.tokenProvider,
+		UniverseDomainProvider: auth.CredentialsPropertyFunc(func(_ context.Context) (string, error) { return domain, nil }),
+	})
+}
+
+// MarkMountComplete switches the credential retry policy from the mount policy
+// to the serving policy.
+func (a *ClientAuth) MarkMountComplete() {
+	if a == nil || a.tokenProvider == nil {
+		return
+	}
+	a.tokenProvider.setPolicy(servingCredentialRetryPolicy)
+}
+
+// NewClientAuth returns the shared client auth, using either a token URL or
+// falling back to key file / ADC. In both cases the token provider is wrapped in
+// a retryingTokenProvider (bounded, coalesced credential-fetch retries,
+// independent of --max-retry-attempts).
+func NewClientAuth(ctx context.Context, config *StorageClientConfig) (*ClientAuth, error) {
+	// Mount policy until StorageHandle.MarkMountComplete, then the serving policy.
+	policy := mountCredentialRetryPolicy(config)
+
 	// If Token URL is provided, attempt to fetch token source directly.
 	if config.TokenUrl != "" {
-		tokenSrc, err := auth2.NewTokenSourceFromURL(ctx, config.TokenUrl, config.ReuseTokenFromUrl)
+		// Context-aware provider: per-attempt deadlines and caller cancellation
+		// apply to the token URL request (an oauth2.TokenSource has no context).
+		baseTokenProvider, err := auth2.NewTokenProviderFromURL(config.TokenUrl, config.ReuseTokenFromUrl)
 		if err != nil {
-			return nil, nil, fmt.Errorf("while fetching token source: %w", err)
+			return nil, fmt.Errorf("while fetching token source: %w", err)
 		}
 
-		if config.EnableMountRetries {
-			tokenSrc = &retryingTokenSource{
-				base:        tokenSrc,
-				retryConfig: retryConfig,
-			}
+		tokenProvider := newRetryingTokenProvider(baseTokenProvider, policy)
+		// The fast path assumes a caching base (go/auth's cached token provider
+		// returns its cached token without a network call). Without
+		// --reuse-token-from-url every call fetches from the token URL, so all
+		// calls go through the shared retry loop instead: concurrent fetches are
+		// coalesced and callers can stop waiting on cancellation.
+		tokenProvider.noFastPath = !config.ReuseTokenFromUrl
+		// Honor GOOGLE_CLOUD_UNIVERSE_DOMAIN like google-api-go did when
+		// --token-url used option.WithTokenSource without a universe domain.
+		domain := os.Getenv("GOOGLE_CLOUD_UNIVERSE_DOMAIN")
+		if domain == "" {
+			domain = auth2.UniverseDomainDefault
 		}
-
-		clientOpts := []option.ClientOption{option.WithTokenSource(tokenSrc)}
-		return clientOpts, tokenSrc, nil
+		return &ClientAuth{
+			tokenProvider:  tokenProvider,
+			universeDomain: domain,
+		}, nil
 	}
 
 	// Fallback: Use key file credentials.
 	cred, err := auth2.GetCredentials(config.KeyFile)
 	if err != nil {
-		return nil, nil, fmt.Errorf("while fetching credentials: %w", err)
+		return nil, fmt.Errorf("while fetching credentials: %w", err)
 	}
 
-	tokenProvider := cred.TokenProvider
-	if config.EnableMountRetries {
-		tokenProvider = &retryingTokenProvider{
-			base:        cred.TokenProvider,
-			retryConfig: retryConfig,
-		}
-	}
-
-	tokenSrc := oauth2adapt.TokenSourceFromTokenProvider(tokenProvider)
+	tokenProvider := newRetryingTokenProvider(cred.TokenProvider, policy)
 
 	var domain string
 
@@ -74,6 +151,7 @@ func GetClientAuthOptionsAndTokenSource(ctx context.Context, config *StorageClie
 		logger.Infof("Bypassing UniverseDomain metadata server lookup on standard commercial GCP setup")
 		domain = auth2.UniverseDomainDefault
 	} else {
+		retryConfig := NewRetryConfig(config)
 		apiCall := func(attemptCtx context.Context) (string, error) {
 			d, err := cred.UniverseDomain(attemptCtx)
 			return d, err
@@ -93,14 +171,8 @@ func GetClientAuthOptionsAndTokenSource(ctx context.Context, config *StorageClie
 		}
 	}
 
-	// Temporary Workaround: We've created a small auth object here that omits the 'quota project ID'
-	// to bypass a known issue (b/442805436) in the current authentication library.
-	// TODO: Remove this workaround once issue b/442805436 is resolved in the library.
-	newCreds := auth.NewCredentials(&auth.CredentialsOptions{
-		TokenProvider:          tokenProvider,
-		UniverseDomainProvider: auth.CredentialsPropertyFunc(func(_ context.Context) (string, error) { return domain, nil }),
-	})
-	clientOpts := []option.ClientOption{option.WithUniverseDomain(domain), option.WithAuthCredentials(newCreds)}
-
-	return clientOpts, tokenSrc, nil
+	return &ClientAuth{
+		tokenProvider:  tokenProvider,
+		universeDomain: domain,
+	}, nil
 }
