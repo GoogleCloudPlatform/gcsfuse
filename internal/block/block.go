@@ -50,6 +50,8 @@ type memoryBlock struct {
 	readSeek int64
 }
 
+var _ io.WriterTo = (*memoryBlock)(nil)
+
 func (m *memoryBlock) Reuse() {
 	m.readSeek = 0
 	m.buffer = m.buffer[:0]
@@ -83,6 +85,33 @@ func (m *memoryBlock) Read(bytes []byte) (int, error) {
 	}
 
 	return n, nil
+}
+
+// WriteTo writes all remaining unread data from the block directly to w in a
+// single Write call, implementing io.WriterTo so io.Copy bypasses its 32 KiB
+// intermediate bounce buffer.
+func (m *memoryBlock) WriteTo(w io.Writer) (int64, error) {
+	if m.readSeek < 0 {
+		return 0, fmt.Errorf("readSeek %d is less than start offset 0", m.readSeek)
+	}
+
+	if m.readSeek >= int64(len(m.buffer)) {
+		return 0, nil
+	}
+
+	remaining := m.buffer[m.readSeek:]
+	n, err := w.Write(remaining)
+	if n < 0 || n > len(remaining) {
+		return 0, fmt.Errorf("memoryBlock.WriteTo: invalid write count %d (expected 0..%d)", n, len(remaining))
+	}
+	m.readSeek += int64(n)
+	if err != nil {
+		return int64(n), err
+	}
+	if n < len(remaining) {
+		return int64(n), io.ErrShortWrite
+	}
+	return int64(n), nil
 }
 
 // Seek sets the readSeek position in the block.
