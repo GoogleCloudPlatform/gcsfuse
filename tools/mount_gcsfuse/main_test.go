@@ -186,3 +186,24 @@ func TestParseArgs_DeviceIsParsedCorrectly(t *testing.T) {
 		})
 	}
 }
+
+func TestArgsForDisplay(t *testing.T) {
+	args := []string{
+		"--token-url", "https://token.example.invalid/token?key=v1",
+		"--custom-endpoint=https://u:p@storage.example.invalid/storage/v1/",
+		"-o", "opt=https://u@example.invalid/x?a=b",
+		"--implicit-dirs=true",
+		"bucket", "/mnt/point",
+	}
+
+	got := argsForDisplay(args)
+
+	assert.Equal(t, []string{
+		"--token-url", "https://token.example.invalid/token?key=REDACTED",
+		"--custom-endpoint=https://storage.example.invalid/storage/v1/",
+		"-o", "opt=https://example.invalid/x?a=REDACTED",
+		"--implicit-dirs=true",
+		"bucket", "/mnt/point",
+	}, got)
+	assert.Equal(t, "https://token.example.invalid/token?key=v1", args[1], "input must not be modified")
+}
