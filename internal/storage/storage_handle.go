@@ -651,7 +651,7 @@ func (sh *storageClient) BucketHandle(ctx context.Context, bucketName string, bi
 	var client *storage.Client
 	bucketType, err := sh.lookupBucketType(bucketName)
 	if err != nil {
-		return nil, fmt.Errorf("storageLayout call failed: %s", err)
+		return nil, fmt.Errorf("storageLayout call failed: %w", err)
 	}
 
 	client, err = sh.getClient(ctx, bucketType.IsRapid(), bucketName, billingProject)
@@ -666,7 +666,7 @@ func (sh *storageClient) BucketHandle(ctx context.Context, bucketName string, bi
 	if sh.storageControlClient == nil && sh.clientConfig.EnableMountRetries {
 		err = sh.verifyNonHNSBucketAccess(ctx, storageBucketHandle, bucketName)
 		if err != nil {
-			return nil, fmt.Errorf("bucket access check failed for %q: %s", bucketName, err)
+			return nil, fmt.Errorf("bucket access check failed for %q: %w", bucketName, err)
 		}
 	}
 

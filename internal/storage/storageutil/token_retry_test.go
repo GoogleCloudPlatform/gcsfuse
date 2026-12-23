@@ -30,7 +30,6 @@ import (
 	"time"
 
 	"cloud.google.com/go/auth"
-	"cloud.google.com/go/auth/oauth2adapt"
 	"cloud.google.com/go/compute/metadata"
 	"cloud.google.com/go/storage"
 	control "cloud.google.com/go/storage/control/apiv2"
@@ -116,17 +115,24 @@ func TestIsRetryableCredentialError(t *testing.T) {
 		{name: "auth.Error 502", err: authErrorWithStatus(502), want: true},
 		{name: "auth.Error 401", err: authErrorWithStatus(401), want: false},
 		{name: "MDS 503", err: &metadata.Error{Code: 503}, want: true},
-		{name: "MDS 400 (transient during GKE start-up)", err: &metadata.Error{Code: 400}, want: true},
+		{name: "MDS 400 (serving)", err: &metadata.Error{Code: 400}, want: false},
 		{name: "MDS 404", err: &metadata.Error{Code: 404}, want: false},
 		{name: "oauth2 RetrieveError 401", err: &oauth2.RetrieveError{Response: &http.Response{StatusCode: 401}}, want: false},
-		// --token-url: proxyTokenSource returns *oauth2.RetrieveError, which
-		// oauth2adapt wraps in *auth.Error.
-		{name: "token-url 400", err: oauth2adapt.AuthErrorFromRetrieveError(&oauth2.RetrieveError{Response: &http.Response{StatusCode: 400}}), want: false},
-		{name: "token-url 503", err: oauth2adapt.AuthErrorFromRetrieveError(&oauth2.RetrieveError{Response: &http.Response{StatusCode: 503}}), want: true},
-		{name: "token-url 429", err: oauth2adapt.AuthErrorFromRetrieveError(&oauth2.RetrieveError{Response: &http.Response{StatusCode: 429}}), want: true},
-		{name: "wrapped MDS 400", err: fmt.Errorf("credentials: cannot fetch token: %w", &metadata.Error{Code: 400}), want: true},
+		// --token-url: the token URL provider returns *auth.Error with the response.
+		{name: "token-url 400", err: authErrorWithStatus(400), want: false},
+		{name: "token-url 503", err: authErrorWithStatus(503), want: true},
+		{name: "token-url 429", err: authErrorWithStatus(429), want: true},
+		{name: "wrapped MDS 400 (serving)", err: fmt.Errorf("credentials: cannot fetch token: %w", &metadata.Error{Code: 400}), want: false},
 		{name: "helper not found", err: fmt.Errorf("credentials: executable command failed: %w", exec.ErrNotFound), want: false},
 		{name: "executables not allowed", err: errors.New("credentials: executables need to be explicitly allowed"), want: false},
+		// Credential helper output errors (go/auth executable_provider.go).
+		{name: "helper invalid JSON", err: fmt.Errorf("credentials: unable to parse %q: %v", "executable", "not json"), want: false},
+		{name: "helper missing field", err: fmt.Errorf("credentials: %q missing %q field", "executable", "id_token"), want: false},
+		{name: "helper malformed failure", err: errors.New("credentials: response must include `error` and `message` fields when unsuccessful"), want: false},
+		{name: "helper reported failure", err: errors.New("credentials: response contains unsuccessful response: (401) Caller not authorized."), want: true},
+		{name: "helper returned expired token", err: errors.New("credentials: the token returned by the executable is expired"), want: true},
+		// IAMCredentials response parse errors aren't helper output errors.
+		{name: "IAM unable to parse response", err: fmt.Errorf("credentials: unable to parse response: %w", errors.New("unexpected EOF")), want: true},
 		{name: "per-attempt timeout", err: context.DeadlineExceeded, want: true},
 		{name: "unknown", err: errors.New("connection reset by peer"), want: true},
 	}
@@ -138,13 +144,13 @@ func TestIsRetryableCredentialError(t *testing.T) {
 	}
 }
 
-// During mount, HTTP 400 from any credential backend is retried (GKE workload
-// identity can return 400 transiently while a pod starts); after mount it
-// isn't (except from the metadata server). Other errors are classified the
-// same in both phases.
+// During mount with --enable-mount-retries (retryBadRequest), HTTP 400 from any
+// credential backend is retried (GKE workload identity / metadata server can
+// return 400 transiently while a pod starts); otherwise it fails fast. Other
+// errors are classified the same either way.
 func TestIsRetryableCredentialError_BadRequestDuringMount(t *testing.T) {
 	tokenURL := func(code int) error {
-		return oauth2adapt.AuthErrorFromRetrieveError(&oauth2.RetrieveError{Response: &http.Response{StatusCode: code}})
+		return authErrorWithStatus(code)
 	}
 	testCases := []struct {
 		name        string
@@ -155,7 +161,7 @@ func TestIsRetryableCredentialError_BadRequestDuringMount(t *testing.T) {
 		{name: "STS 400", err: stsStatusError(400), wantMount: true, wantServing: false},
 		{name: "auth.Error 400", err: authErrorWithStatus(400), wantMount: true, wantServing: false},
 		{name: "token-url 400", err: tokenURL(400), wantMount: true, wantServing: false},
-		{name: "MDS 400", err: &metadata.Error{Code: 400}, wantMount: true, wantServing: true},
+		{name: "MDS 400", err: &metadata.Error{Code: 400}, wantMount: true, wantServing: false},
 		{name: "IAM 403", err: stsStatusError(403), wantMount: false, wantServing: false},
 		{name: "STS 401", err: stsStatusError(401), wantMount: false, wantServing: false},
 		{name: "STS 503", err: stsStatusError(503), wantMount: true, wantServing: true},
@@ -309,6 +315,21 @@ func TestRetryingTokenProvider_FastPath(t *testing.T) {
 			assert.Same(t, base.cached.Load(), p.lastToken.Load())
 		})
 	}
+}
+
+func TestRetryingTokenProvider_NoFastPathUsesRetryLoop(t *testing.T) {
+	// For a base that doesn't cache tokens, every call goes through the
+	// retry loop, even with a valid token.
+	base := &ctxRecordingExpiringProvider{ttl: time.Hour}
+	p := newRetryingTokenProvider(base, testPolicy(5, time.Second))
+	p.noFastPath = true
+
+	for range 3 {
+		_, err := p.Token(context.Background())
+		require.NoError(t, err)
+	}
+
+	assert.EqualValues(t, 3, base.withDeadline.Load(), "all calls through the retry loop")
 }
 
 func TestRetryingTokenProvider_FastPathStoresNewToken(t *testing.T) {
@@ -631,6 +652,49 @@ func TestServingCredentialRetryPolicy_PerAttemptDeadlineLeavesRoomToRetry(t *tes
 
 	// At least two full attempts must fit in the budget.
 	assert.LessOrEqual(t, 2*p.retryConfig.RetryDeadline, p.budget)
+}
+
+func TestServingCredentialRetryPolicy_BudgetBelowGCSAttemptDeadline(t *testing.T) {
+	// The shared loop must end (with a non-retryable CredentialFetchError)
+	// before the per-attempt deadline of GCSFuse's GCS retry loops fires.
+	assert.Less(t, servingCredentialRetryPolicy.budget, DefaultRetryDeadline)
+}
+
+func TestRetryingTokenProvider_AlreadyCancelledContextStartsNoLoop(t *testing.T) {
+	base := &expiringTokenProvider{ttl: time.Hour}
+	p := newRetryingTokenProvider(base, testPolicy(5, time.Second))
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	_, err := p.Token(ctx)
+
+	var interrupted *CredentialFetchInterruptedError
+	require.ErrorAs(t, err, &interrupted)
+	assert.ErrorIs(t, err, context.Canceled)
+	time.Sleep(20 * time.Millisecond) // a background loop would call base by now
+	assert.EqualValues(t, 0, base.calls.Load(), "no retry loop must be started")
+}
+
+// A loop running under the unbounded mount policy switches to the new policy
+// when it is replaced (MarkMountComplete) instead of retrying forever.
+func TestRetryingTokenProvider_PolicyChangeStopsRunningLoop(t *testing.T) {
+	base := &expiringTokenProvider{err: helperExitError(t)}
+	p := newRetryingTokenProvider(base, testPolicy(0, 0)) // unlimited, no budget
+	errCh := make(chan error, 1)
+	go func() {
+		_, err := p.Token(context.Background())
+		errCh <- err
+	}()
+	require.Eventually(t, func() bool { return base.calls.Load() >= 3 }, 5*time.Second, time.Millisecond)
+
+	p.setPolicy(testPolicy(2, time.Second))
+
+	select {
+	case err := <-errCh:
+		assert.True(t, IsCredentialFetchError(err), "err: %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("the running loop kept retrying after the policy changed")
+	}
 }
 
 func TestRetryingTokenProvider_SetPolicy(t *testing.T) {

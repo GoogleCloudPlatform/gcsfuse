@@ -111,6 +111,48 @@ func Test_NewClientAuth_TokenUrlGoesThroughRetryingTokenProvider(t *testing.T) {
 	assert.EqualValues(t, 1, hits.Load())
 }
 
+func Test_NewClientAuth_TokenUrlFastPathOnlyWithReuse(t *testing.T) {
+	server := newTokenServer(t, nil)
+	for _, reuse := range []bool{true, false} {
+		t.Run(fmt.Sprintf("reuse=%t", reuse), func(t *testing.T) {
+			clientAuth, err := NewClientAuth(context.TODO(), &StorageClientConfig{TokenUrl: server.URL, ReuseTokenFromUrl: reuse})
+			require.NoError(t, err)
+
+			assert.Equal(t, !reuse, clientAuth.tokenProvider.noFastPath)
+		})
+	}
+	// Key file / ADC: go/auth's credentials cache tokens.
+	clientAuth, err := NewClientAuth(context.TODO(), &StorageClientConfig{KeyFile: "testdata/key.json"})
+	require.NoError(t, err)
+	assert.False(t, clientAuth.tokenProvider.noFastPath)
+}
+
+// For --token-url, a hanging token endpoint must not leave the shared retry
+// loop stuck: each attempt is bound by the per-attempt deadline and the loop
+// by its budget, so the loop gives up and later requests start a new one.
+func Test_NewClientAuth_TokenUrlHangingEndpointHitsRetryDeadlines(t *testing.T) {
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-release // token endpoint hangs
+	}))
+	// server.Close waits for in-flight handlers, so release them first.
+	t.Cleanup(server.Close)
+	t.Cleanup(func() { close(release) })
+	clientAuth, err := NewClientAuth(context.TODO(), &StorageClientConfig{TokenUrl: server.URL})
+	require.NoError(t, err)
+	// Short per-attempt deadline (1s) and budget, so the test is quick.
+	clientAuth.tokenProvider.setPolicy(credentialRetryPolicy{
+		retryConfig: NewRetryConfigForTesting(200*time.Millisecond, time.Millisecond, 2*time.Millisecond, 2, 3),
+		budget:      2 * time.Second,
+	})
+	start := time.Now()
+
+	_, err = clientAuth.TokenProvider().Token(context.Background())
+
+	assert.True(t, IsCredentialFetchError(err), "err: %v", err)
+	assert.Less(t, time.Since(start), 5*time.Second, "the retry loop must not hang on the token URL")
+}
+
 // For --token-url, the caller's context must reach the shared token provider
 // (it previously went through an oauth2.TokenSource, which has no context), so
 // an interrupted op stops waiting for a slow token fetch.
@@ -152,12 +194,13 @@ func Test_NewClientAuth_InitialPolicy(t *testing.T) {
 
 			require.NoError(t, err)
 			// Mount policy regardless of --enable-mount-retries: follows the user's
-			// retry config (unlimited attempts), no budget, retries HTTP 400.
+			// retry config (unlimited attempts), no budget; retries HTTP 400 only
+			// with --enable-mount-retries.
 			mountPolicy := *clientAuth.tokenProvider.policy.Load()
 			assert.Equal(t, mountCredentialRetryPolicy(config), mountPolicy)
 			assert.Equal(t, NewRetryConfig(config), mountPolicy.retryConfig)
 			assert.Zero(t, mountPolicy.budget)
-			assert.True(t, mountPolicy.retryBadRequest)
+			assert.Equal(t, enableMountRetries, mountPolicy.retryBadRequest)
 			clientAuth.MarkMountComplete()
 			assert.Equal(t, servingCredentialRetryPolicy, *clientAuth.tokenProvider.policy.Load())
 			assert.False(t, servingCredentialRetryPolicy.retryBadRequest)

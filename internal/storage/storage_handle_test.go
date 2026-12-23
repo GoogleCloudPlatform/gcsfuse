@@ -279,6 +279,28 @@ func (testSuite *StorageHandleTest) TestBucketHandleWhenBucketExistsWithNonEmpty
 	assert.Equal(testSuite.T(), bucketHandle.bucket, testHandle.bucket.UserProject(projectID))
 }
 
+// On dynamic mounts BucketHandle runs during a FUSE op (LookUpChild ->
+// SetUpBucket -> BucketHandle), so its error reaches errno(): it must keep
+// the error chain for credential-fetch and interrupt errors.
+func (testSuite *StorageHandleTest) TestBucketHandleKeepsErrorChain() {
+	for name, layoutErr := range map[string]error{
+		"credential fetch error": &storageutil.CredentialFetchError{Err: fmt.Errorf("credentials: status code 503: unavailable")},
+		"interrupted":            &storageutil.CredentialFetchInterruptedError{Err: context.Canceled},
+	} {
+		testSuite.Run(name, func() {
+			mockClient := new(MockStorageControlClient)
+			fakeStorage := NewFakeStorageWithMockClient(mockClient, cfg.HTTP2)
+			defer fakeStorage.ShutDown()
+			mockClient.On("GetStorageLayout", mock.Anything, mock.Anything, mock.Anything).Return(nil, layoutErr)
+
+			_, err := fakeStorage.CreateStorageHandle().BucketHandle(testSuite.ctx, TestBucketName, "")
+
+			require.Error(testSuite.T(), err)
+			assert.ErrorIs(testSuite.T(), err, layoutErr)
+		})
+	}
+}
+
 func (testSuite *StorageHandleTest) TestBucketHandleWhenBucketDoesNotExistWithNonEmptyBillingProject() {
 	storageHandle := testSuite.fakeStorage.CreateStorageHandle()
 	testSuite.mockClient.On("GetStorageLayout", mock.Anything, mock.Anything, mock.Anything).

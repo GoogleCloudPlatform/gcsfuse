@@ -253,7 +253,9 @@ func mountWithArgs(bucketName string, mountPoint string, newConfig *cfg.Config, 
 		// sequence is done, and the serving policy afterwards. The mount sequence
 		// (e.g. GetStorageLayout) fetches the first token through the token
 		// provider shared by all GCS clients of this mount, so the data clients
-		// start with a cached token.
+		// start with a cached token. mountWithStorageHandle switches to the
+		// serving policy before fuse.Mount; this defer is a safety net for paths
+		// that return earlier (switching twice is harmless).
 		defer storageHandle.MarkMountComplete()
 	}
 

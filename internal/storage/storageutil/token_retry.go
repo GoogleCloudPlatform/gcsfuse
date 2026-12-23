@@ -46,46 +46,54 @@ import (
 type credentialRetryPolicy struct {
 	retryConfig *RetryConfig
 	budget      time.Duration
-	// retryBadRequest also retries HTTP 400 from credential backends (STS,
-	// IAMCredentials, token endpoints). It is set only for the mount phase:
-	//   - While a GKE pod is starting, workload identity (identity pool /
-	//     provider, token exchange) can transiently reject a valid request with
-	//     HTTP 400 until it is ready. Failing the mount on it would require a
-	//     manual pod restart. Before credential errors were classified, such 400s
-	//     were retried at mount anyway: on the gRPC control client they surfaced
-	//     as codes.Unauthenticated, which GetStorageLayout retries.
-	//   - After mount, a 400 from a credential backend indicates a real
-	//     misconfiguration, so it fails fast (EIO) instead of blocking FUSE ops.
+	// retryBadRequest also retries HTTP 400 from credential backends (metadata
+	// server, STS, IAMCredentials, token endpoints, --token-url). A 400 is
+	// normally a permanent error, but while a GKE pod is starting, the metadata
+	// server and workload identity (identity pool / provider, token exchange)
+	// can transiently reject a valid request with 400 until they are ready;
+	// failing the mount on it would require a manual pod restart. Like the other
+	// normally-permanent errors retried at mount (403/404 bucket checks), it is
+	// retried only during mount and only with --enable-mount-retries (set by the
+	// GKE CSI driver). Everywhere else a 400 fails fast (EIO).
 	retryBadRequest bool
 }
 
 // servingCredentialRetryPolicy is used while serving file system operations.
-// The 30s budget bounds one shared retry loop, not a FUSE op: a GCS request
-// waits for the token at most until its own request deadline or the end of
-// the loop, and go storage may retry the request (and wait again) after that.
-// Each attempt is limited to 10s,
-// well below the 30s budget, so a single stalled attempt (hung connection or
-// credential helper) still leaves time to retry.
+// The budget bounds one shared retry loop, not a FUSE op: a GCS request waits
+// for the token at most until its own request deadline or the end of the
+// loop, and go storage may retry the request (and wait again) after that.
+//
+// The budget (20s) is kept below DefaultRetryDeadline (30s), the per-attempt
+// deadline of GCSFuse's GCS retry loops (e.g. the storage control client's
+// GetStorageLayout and folder APIs). That way a request waiting for the token
+// sees the loop's CredentialFetchError (not retried at the GCS level) before
+// its own attempt deadline fires; otherwise it would get a retryable
+// CredentialFetchInterruptedError and its next attempt would start a new
+// loop, indefinitely with --max-retry-attempts=0.
+//
+// Each attempt is limited to 10s, half the budget, so a single stalled
+// attempt (hung connection or credential helper) still leaves time to retry.
 var servingCredentialRetryPolicy = credentialRetryPolicy{
 	retryConfig: &RetryConfig{
 		RetryDeadline: 10 * time.Second,
 		MaxAttempts:   8,
 		BackoffConfig: exponentialBackoffConfig{initial: 500 * time.Millisecond, max: 8 * time.Second, multiplier: 2},
 	},
-	budget: 30 * time.Second,
+	budget: 20 * time.Second,
 }
 
 // mountCredentialRetryPolicy is used until the mount sequence completes
 // (StorageHandle.MarkMountComplete), regardless of --enable-mount-retries.
 // Like GetStorageLayout's retries of gRPC Unauthenticated (which is how token
 // failures surfaced at mount before), it follows the user's GCS retry
-// settings (--max-retry-attempts, 0 = unlimited) with no time budget, and it
-// also retries HTTP 400. Permanent errors (other 4xx, missing credential
-// helper, configuration errors) still fail fast.
+// settings (--max-retry-attempts, 0 = unlimited) with no time budget. With
+// --enable-mount-retries it also retries HTTP 400 (see retryBadRequest).
+// Permanent errors (other 4xx, missing credential helper, configuration
+// errors) still fail fast.
 func mountCredentialRetryPolicy(config *StorageClientConfig) credentialRetryPolicy {
 	return credentialRetryPolicy{
 		retryConfig:     NewRetryConfig(config),
-		retryBadRequest: true,
+		retryBadRequest: config.EnableMountRetries,
 	}
 }
 
@@ -155,17 +163,33 @@ func IsCredentialFetchError(err error) bool {
 var goAuthStatusCodeRe = regexp.MustCompile(`credentials: status code (\d{3})`)
 
 // permanentCredentialErrors are go/auth errors for broken credential
-// configurations, which retrying can't fix. Source (go/auth v0.24.4,
+// configurations or credential helper output, which retrying can't fix.
+// Source (go/auth v0.24.4,
 // credentials/internal/externalaccount/executable_provider.go):
 //   - executableSubjectProvider.subjectToken: "credentials: executables need
 //     to be explicitly allowed (set GOOGLE_EXTERNAL_ACCOUNT_ALLOW_EXECUTABLES
 //     to '1') to run"
 //   - unsupportedVersionError: "credentials: %v contains unsupported version: %v"
 //   - tokenTypeError: "credentials: %v contains unsupported token type"
+//   - jsonParsingError (helper printed invalid JSON):
+//     "credentials: unable to parse %q: %v". The quote distinguishes it from
+//     IAMCredentials' "unable to parse response" / "unable to parse expiry".
+//   - missingFieldError (helper output lacks a required field):
+//     "credentials: %q missing %q field"
+//   - malformedFailureError (helper's failure response is malformed):
+//     "credentials: response must include `error` and `message` fields when
+//     unsuccessful"
+//
+// userDefinedError (the helper reported a failure) and tokenExpiredError (the
+// helper returned an expired token) stay retryable: running the helper again
+// can succeed.
 var permanentCredentialErrors = []string{
 	"executables need to be explicitly allowed",
 	"contains unsupported version",
 	"contains unsupported token type",
+	`credentials: unable to parse "`,
+	`" missing "`,
+	"response must include `error` and `message` fields",
 }
 
 // credentialHTTPStatus returns the HTTP status code of a credential backend
@@ -208,18 +232,13 @@ func isCredentialHelperLaunchError(err error) bool {
 }
 
 // isRetryableCredentialError reports whether a credential-fetch error should
-// be retried: HTTP 408/429/5xx, metadata server 400 and, if retryBadRequest is
-// set, any HTTP 400 are retried; other HTTP errors and configuration errors
-// are not; everything else (credential helper failures, network errors,
-// timeouts) is retried.
+// be retried: HTTP 408/429/5xx, and HTTP 400 if retryBadRequest is set, are
+// retried; other HTTP errors and configuration errors are not; everything else
+// (credential helper failures, network errors, timeouts) is retried.
 func isRetryableCredentialError(err error, retryBadRequest bool) bool {
 	if code, ok := credentialHTTPStatus(err); ok {
 		if code == http.StatusBadRequest {
-			// The GKE metadata server can return 400 transiently during start-up,
-			// so it is always retried. Other 400s (STS, IAMCredentials, token
-			// endpoints, --token-url) are retried only during mount.
-			var metaErr *metadata.Error
-			return retryBadRequest || errors.As(err, &metaErr)
+			return retryBadRequest
 		}
 		return code == http.StatusRequestTimeout || code == http.StatusTooManyRequests || code >= http.StatusInternalServerError
 	}
@@ -255,6 +274,13 @@ type retryingTokenProvider struct {
 	// lastToken is the last token successfully returned by base. It is only
 	// used to decide between the fast path and the retry loop.
 	lastToken atomic.Pointer[auth.Token]
+	// noFastPath disables the fast path, for a base that doesn't cache tokens
+	// (every call would be a network fetch, outside the retry loop).
+	noFastPath bool
+	// policyChanged is closed (and replaced) by setPolicy, so that a retry loop
+	// running under the previous policy (e.g. the unbounded mount policy) stops
+	// and continues under the new one.
+	policyChanged atomic.Pointer[chan struct{}]
 }
 
 // fastPathMinRemaining is how much lifetime the last seen token must have
@@ -277,13 +303,18 @@ func newRetryingTokenProvider(base auth.TokenProvider, policy credentialRetryPol
 	return p
 }
 
-// setPolicy replaces the retry policy used by subsequent retry loops.
+// setPolicy replaces the retry policy. A retry loop already running under the
+// previous policy is stopped and continues under the new one.
 func (p *retryingTokenProvider) setPolicy(policy credentialRetryPolicy) {
 	p.policy.Store(&policy)
+	changed := make(chan struct{})
+	if old := p.policyChanged.Swap(&changed); old != nil {
+		close(*old)
+	}
 }
 
 func (p *retryingTokenProvider) Token(ctx context.Context) (*auth.Token, error) {
-	if last := p.lastToken.Load(); notExpiringSoon(last) {
+	if last := p.lastToken.Load(); !p.noFastPath && notExpiringSoon(last) {
 		if tok, err := p.base.Token(ctx); err == nil {
 			// go/auth returns the same pointer while it caches a token, so this
 			// stores only when it hands out a new one (about once per refresh).
@@ -293,6 +324,10 @@ func (p *retryingTokenProvider) Token(ctx context.Context) (*auth.Token, error) 
 			return tok, nil
 		}
 		// Not expected while the token is valid; fall back to the retry loop.
+	}
+	// Don't start (or join) a retry loop for a caller that has already given up.
+	if err := ctx.Err(); err != nil {
+		return nil, &CredentialFetchInterruptedError{Err: err}
 	}
 	ch := p.group.DoChan("token", func() (any, error) {
 		// The loop is shared by all waiting callers, so it must not be
@@ -311,17 +346,44 @@ func (p *retryingTokenProvider) Token(ctx context.Context) (*auth.Token, error) 
 }
 
 func (p *retryingTokenProvider) fetchWithRetry(ctx context.Context) (*auth.Token, error) {
-	policy := p.policy.Load()
+	for {
+		// Load the change signal before the policy: a concurrent setPolicy then
+		// at worst causes one extra restart, never a missed one.
+		changed := *p.policyChanged.Load()
+		policy := p.policy.Load()
+		tok, err := p.retryLoop(ctx, policy, changed)
+		if err == nil {
+			p.lastToken.Store(tok)
+			return tok, nil
+		}
+		select {
+		case <-changed:
+			// The policy changed while the loop ran (e.g. mount completed while an
+			// unbounded mount loop was retrying): continue under the new policy.
+			continue
+		default:
+		}
+		return nil, &CredentialFetchError{Err: err}
+	}
+}
+
+// retryLoop runs one retry loop under policy. It is stopped early when changed
+// is closed (the policy was replaced).
+func (p *retryingTokenProvider) retryLoop(ctx context.Context, policy *credentialRetryPolicy, changed <-chan struct{}) (*auth.Token, error) {
 	if policy.budget > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, policy.budget)
 		defer cancel()
 	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go func() {
+		select {
+		case <-changed:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
 	shouldRetry := func(err error) bool { return isRetryableCredentialError(err, policy.retryBadRequest) }
-	tok, err := ExecuteWithCustomShouldRetry(ctx, policy.retryConfig, "TokenProvider.Token", "credentials", uuid.NewString(), p.base.Token, shouldRetry)
-	if err != nil {
-		return nil, &CredentialFetchError{Err: err}
-	}
-	p.lastToken.Store(tok)
-	return tok, nil
+	return ExecuteWithCustomShouldRetry(ctx, policy.retryConfig, "TokenProvider.Token", "credentials", uuid.NewString(), p.base.Token, shouldRetry)
 }

@@ -20,7 +20,6 @@ import (
 	"os"
 
 	"cloud.google.com/go/auth"
-	"cloud.google.com/go/auth/oauth2adapt"
 	"github.com/google/uuid"
 	auth2 "github.com/googlecloudplatform/gcsfuse/v4/internal/auth"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/logger"
@@ -67,6 +66,12 @@ func (a *ClientAuth) TokenProvider() auth.TokenProvider {
 // all auth flows, including --token-url: it selects go/auth's transports, which
 // fetch the token with the RPC's / request's context, so an interrupted FUSE op
 // stops waiting for a token. oauth2.TokenSource has no context parameter.
+//
+// Note: go/auth's httptransport (used by the HTTP mTLS client) always wraps
+// creds.TokenProvider in a cached token provider. So with http-mtls,
+// --token-url tokens with an expiry are reused until shortly before they
+// expire even with --reuse-token-from-url=false. A token is only reused while
+// valid, so this is accepted. gRPC and HTTP1/HTTP2 clients don't add a cache.
 func (a *ClientAuth) ClientOptions() []option.ClientOption {
 	return []option.ClientOption{option.WithUniverseDomain(a.universeDomain), option.WithAuthCredentials(a.newCredentials())}
 }
@@ -103,12 +108,20 @@ func NewClientAuth(ctx context.Context, config *StorageClientConfig) (*ClientAut
 
 	// If Token URL is provided, attempt to fetch token source directly.
 	if config.TokenUrl != "" {
-		baseTokenSrc, err := auth2.NewTokenSourceFromURL(ctx, config.TokenUrl, config.ReuseTokenFromUrl)
+		// Context-aware provider: per-attempt deadlines and caller cancellation
+		// apply to the token URL request (an oauth2.TokenSource has no context).
+		baseTokenProvider, err := auth2.NewTokenProviderFromURL(config.TokenUrl, config.ReuseTokenFromUrl)
 		if err != nil {
 			return nil, fmt.Errorf("while fetching token source: %w", err)
 		}
 
-		tokenProvider := newRetryingTokenProvider(oauth2adapt.TokenProviderFromTokenSource(baseTokenSrc), policy)
+		tokenProvider := newRetryingTokenProvider(baseTokenProvider, policy)
+		// The fast path assumes a caching base (go/auth's cached token provider
+		// returns its cached token without a network call). Without
+		// --reuse-token-from-url every call fetches from the token URL, so all
+		// calls go through the shared retry loop instead: concurrent fetches are
+		// coalesced and callers can stop waiting on cancellation.
+		tokenProvider.noFastPath = !config.ReuseTokenFromUrl
 		// Honor GOOGLE_CLOUD_UNIVERSE_DOMAIN like google-api-go did when
 		// --token-url used option.WithTokenSource without a universe domain.
 		domain := os.Getenv("GOOGLE_CLOUD_UNIVERSE_DOMAIN")
