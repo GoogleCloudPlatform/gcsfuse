@@ -159,22 +159,25 @@ func TestManagedFolders_FolderViewPermission(t *testing.T) {
 	// Run tests for GCE environment otherwise.
 	flagsSet := setup.BuildFlagSets(*testEnv.cfg, testEnv.bucketType, t.Name())
 	for _, ts.flags = range flagsSet {
-		testEnv.bucket, testEnv.testDir = setup.GetBucketAndObjectBasedOnTypeOfMount(TestDirForManagedFolderTest)
-		// Create directory structure for testing.
-		createDirectoryStructureForNonEmptyManagedFolders(testEnv.ctx, testEnv.storageClient, testEnv.controlClient, t)
-		defer cleanup(testEnv.ctx, testEnv.storageClient, testEnv.controlClient, testEnv.bucket, testEnv.testDir, testEnv.serviceAccount, IAMRoleForViewPermission, t)
+		// Scope defer cleanup to each flagset iteration so folders and permissions are reset before the next iteration.
+		func() {
+			testEnv.bucket, testEnv.testDir = setup.GetBucketAndObjectBasedOnTypeOfMount(TestDirForManagedFolderTest)
+			// Create directory structure for testing.
+			createDirectoryStructureForNonEmptyManagedFolders(testEnv.ctx, testEnv.storageClient, testEnv.controlClient, t)
+			defer cleanup(testEnv.ctx, testEnv.storageClient, testEnv.controlClient, testEnv.bucket, testEnv.testDir, testEnv.serviceAccount, IAMRoleForViewPermission, t)
 
-		// Run tests.
-		log.Printf("Running tests with flags and managed folder have nil permissions: %s", ts.flags)
-		suite.Run(t, ts)
+			// Run tests.
+			log.Printf("Running tests with flags and managed folder have nil permissions: %s", ts.flags)
+			suite.Run(t, ts)
 
-		// Provide storage.objectViewer role to managed folders.
-		providePermissionToManagedFolder(testEnv.bucket, path.Join(testEnv.testDir, ManagedFolder1), testEnv.serviceAccount, IAMRoleForViewPermission, t)
-		providePermissionToManagedFolder(testEnv.bucket, path.Join(testEnv.testDir, ManagedFolder2), testEnv.serviceAccount, IAMRoleForViewPermission, t)
-		// Waiting for 60 seconds for policy changes to propagate. This values we kept based on our experiments.
-		time.Sleep(60 * time.Second)
+			// Provide storage.objectViewer role to managed folders.
+			providePermissionToManagedFolder(testEnv.bucket, path.Join(testEnv.testDir, ManagedFolder1), testEnv.serviceAccount, IAMRoleForViewPermission, t)
+			providePermissionToManagedFolder(testEnv.bucket, path.Join(testEnv.testDir, ManagedFolder2), testEnv.serviceAccount, IAMRoleForViewPermission, t)
+			// Waiting for 60 seconds for policy changes to propagate. This values we kept based on our experiments.
+			time.Sleep(60 * time.Second)
 
-		log.Printf("Running tests with flags and managed folder have view permissions: %s", ts.flags)
-		suite.Run(t, ts)
+			log.Printf("Running tests with flags and managed folder have view permissions: %s", ts.flags)
+			suite.Run(t, ts)
+		}()
 	}
 }
