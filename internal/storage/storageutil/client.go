@@ -23,6 +23,8 @@ import (
 	"strings"
 	"time"
 
+	gauth "cloud.google.com/go/auth"
+	"cloud.google.com/go/auth/httptransport"
 	"github.com/googlecloudplatform/gcsfuse/v3/cfg"
 	"github.com/googlecloudplatform/gcsfuse/v3/internal/auth"
 	"github.com/googlecloudplatform/gcsfuse/v3/metrics"
@@ -98,7 +100,60 @@ type StorageClientConfig struct {
 	WriteConfig *cfg.WriteConfig
 }
 
+// CreateHttpClient creates the HTTP client for GCS, authenticated with an
+// oauth2.TokenSource. If tokenSrc is nil, one is created from the config
+// (legacy auth, i.e. --enable-google-lib-auth=false).
 func CreateHttpClient(storageClientConfig *StorageClientConfig, tokenSrc oauth2.TokenSource) (httpClient *http.Client, err error) {
+	return createHttpClient(storageClientConfig, func(base http.RoundTripper) (http.RoundTripper, error) {
+		if tokenSrc == nil {
+			var err error
+			tokenSrc, err = CreateTokenSource(storageClientConfig)
+			if err != nil {
+				return nil, fmt.Errorf("while fetching tokenSource: %w", err)
+			}
+		}
+		return &oauth2.Transport{Base: base, Source: tokenSrc}, nil
+	})
+}
+
+// CreateHttpClientWithTokenProvider creates the HTTP client for GCS,
+// authenticated with tp. Unlike an oauth2.TokenSource, the token is fetched
+// with each request's context, so a cancelled request (e.g. an interrupted
+// FUSE op) stops waiting for a token.
+func CreateHttpClientWithTokenProvider(storageClientConfig *StorageClientConfig, tp gauth.TokenProvider) (*http.Client, error) {
+	return createHttpClient(storageClientConfig, func(base http.RoundTripper) (http.RoundTripper, error) {
+		if tp == nil {
+			return nil, fmt.Errorf("no token provider for authenticated HTTP client")
+		}
+		return &tokenProviderTransport{base: base, tp: tp}, nil
+	})
+}
+
+// tokenProviderTransport sets the Authorization header using a token fetched
+// from tp with the request's context.
+type tokenProviderTransport struct {
+	base http.RoundTripper
+	tp   gauth.TokenProvider
+}
+
+func (t *tokenProviderTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	tok, err := t.tp.Token(req.Context())
+	if err != nil {
+		// A RoundTripper must always close the request body.
+		if req.Body != nil {
+			_ = req.Body.Close()
+		}
+		return nil, err
+	}
+	// A RoundTripper must not modify the caller's request.
+	req = req.Clone(req.Context())
+	httptransport.SetAuthHeader(tok, req)
+	return t.base.RoundTrip(req)
+}
+
+// createHttpClient creates the HTTP client for GCS. wrapAuth adds
+// authentication to the base transport (not called for anonymous access).
+func createHttpClient(storageClientConfig *StorageClientConfig, wrapAuth func(base http.RoundTripper) (http.RoundTripper, error)) (httpClient *http.Client, err error) {
 	dialer := net.Dialer{}
 	if storageClientConfig.LocalSocketAddress != "" {
 		if err := ConfigureDialerWithLocalAddr(&dialer, storageClientConfig.LocalSocketAddress); err != nil {
@@ -145,23 +200,15 @@ func CreateHttpClient(storageClientConfig *StorageClientConfig, tokenSrc oauth2.
 			Timeout: storageClientConfig.HttpClientTimeout,
 		}
 	} else {
-		if tokenSrc == nil {
-			// CreateTokenSource only if tokenSrc is nil, which means it wasn't provided externally.
-			// This indicates the EnableGoogleLibAuth flag is disabled.
-			tokenSrc, err = CreateTokenSource(storageClientConfig)
-			if err != nil {
-				err = fmt.Errorf("while fetching tokenSource: %w", err)
-				return nil, err
-			}
+		authTransport, err := wrapAuth(transport)
+		if err != nil {
+			return nil, err
 		}
 
 		// Custom http client for Go Client.
 		httpClient = &http.Client{
-			Transport: &oauth2.Transport{
-				Base:   transport,
-				Source: tokenSrc,
-			},
-			Timeout: storageClientConfig.HttpClientTimeout,
+			Transport: authTransport,
+			Timeout:   storageClientConfig.HttpClientTimeout,
 		}
 		// Setting UserAgent through RoundTripper middleware
 		httpClient.Transport = &userAgentRoundTripper{
