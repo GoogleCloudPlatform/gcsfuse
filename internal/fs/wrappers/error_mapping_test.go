@@ -26,6 +26,7 @@ import (
 	"cloud.google.com/go/auth"
 	"github.com/googleapis/gax-go/v2/apierror"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/fs/gcsfuse_errors"
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/gcs"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/storageutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
@@ -105,6 +106,16 @@ func (testSuite *ErrorMapping) TestFileClobberedError() {
 	gotErrno := errno(clobberedErr)
 
 	assert.Equal(testSuite.T(), syscall.ESTALE, gotErrno)
+}
+
+func (testSuite *ErrorMapping) TestObjectTooLargeError() {
+	tooLargeErr := fmt.Errorf("write failed: %w", &gcs.ObjectTooLargeError{
+		Err: status.Error(codes.InvalidArgument, "object too large"),
+	})
+
+	gotErrno := errno(tooLargeErr)
+
+	assert.Equal(testSuite.T(), syscall.EFBIG, gotErrno)
 }
 
 func (testSuite *ErrorMapping) TestFileNotFoundError() {
