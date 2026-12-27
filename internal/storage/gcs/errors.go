@@ -63,10 +63,9 @@ func (e *ObjectTooLargeError) Unwrap() error {
 	return e.Err
 }
 
-// ErrorInfo domain and reasons that GCS returns when an upload exceeds the
-// maximum object size.
+// ErrorInfo reasons that GCS returns when an upload exceeds the maximum object
+// size.
 const (
-	gcsErrorDomain                    = "storage.googleapis.com"
 	reasonSegmentNumberOutOfRange     = "GRPC_SEGMENT_NUMBER_OUT_OF_RANGE"
 	reasonObjectSizeExceedsGCSMaximum = "GRPC_OBJECT_SIZE_EXCEEDS_GCS_MAXIMUM"
 )
@@ -79,7 +78,7 @@ func GetParallelUploadError(err error) error {
 	if err == nil || errors.As(err, &objectTooLargeErr) {
 		return err
 	}
-	if apiErr, ok := apierror.FromError(err); ok && apiErr.Domain() == gcsErrorDomain {
+	if apiErr, ok := apierror.FromError(err); ok {
 		reason := apiErr.Reason()
 		if reason == reasonSegmentNumberOutOfRange || reason == reasonObjectSizeExceedsGCSMaximum {
 			return &ObjectTooLargeError{Err: err}

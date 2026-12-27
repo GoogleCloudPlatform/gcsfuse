@@ -152,21 +152,20 @@ func TestGetGCSError(t *testing.T) {
 }
 
 // errorWithErrorInfo returns a gRPC status error with an ErrorInfo detail.
-func errorWithErrorInfo(t *testing.T, code codes.Code, reason, domain string) error {
+func errorWithErrorInfo(t *testing.T, code codes.Code, reason string) error {
 	t.Helper()
-	st, err := status.New(code, "object too large").WithDetails(&errdetails.ErrorInfo{Reason: reason, Domain: domain})
+	st, err := status.New(code, "object too large").WithDetails(&errdetails.ErrorInfo{Reason: reason, Domain: "storage.googleapis.com"})
 	require.NoError(t, err)
 	return st.Err()
 }
 
 func TestGetParallelUploadError(t *testing.T) {
-	segmentNumberOutOfRangeErr := errorWithErrorInfo(t, codes.InvalidArgument, "GRPC_SEGMENT_NUMBER_OUT_OF_RANGE", "storage.googleapis.com")
+	segmentNumberOutOfRangeErr := errorWithErrorInfo(t, codes.InvalidArgument, "GRPC_SEGMENT_NUMBER_OUT_OF_RANGE")
 	segmentNumberOutOfRangeAPIErr, ok := apierror.FromError(segmentNumberOutOfRangeErr)
 	require.True(t, ok)
-	objectSizeExceedsMaximumErr := errorWithErrorInfo(t, codes.OutOfRange, "GRPC_OBJECT_SIZE_EXCEEDS_GCS_MAXIMUM", "storage.googleapis.com")
+	objectSizeExceedsMaximumErr := errorWithErrorInfo(t, codes.OutOfRange, "GRPC_OBJECT_SIZE_EXCEEDS_GCS_MAXIMUM")
 	wrappedObjectSizeExceedsMaximumErr := fmt.Errorf("write failed: %w", objectSizeExceedsMaximumErr)
-	otherReasonErr := errorWithErrorInfo(t, codes.InvalidArgument, "OTHER_REASON", "storage.googleapis.com")
-	otherDomainErr := errorWithErrorInfo(t, codes.OutOfRange, "GRPC_OBJECT_SIZE_EXCEEDS_GCS_MAXIMUM", "example.com")
+	otherReasonErr := errorWithErrorInfo(t, codes.InvalidArgument, "OTHER_REASON")
 	invalidArgumentErr := status.Error(codes.InvalidArgument, "invalid argument")
 	notFoundErr := &NotFoundError{Err: status.Error(codes.NotFound, "object deleted")}
 	otherErr := errors.New("some error")
@@ -214,11 +213,6 @@ func TestGetParallelUploadError(t *testing.T) {
 			name:        "other_reason",
 			inputErr:    otherReasonErr,
 			expectedErr: otherReasonErr,
-		},
-		{
-			name:        "other_domain",
-			inputErr:    otherDomainErr,
-			expectedErr: otherDomainErr,
 		},
 		{
 			name:        "not_found_error",
