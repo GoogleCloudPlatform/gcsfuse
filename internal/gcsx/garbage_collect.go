@@ -16,6 +16,7 @@ package gcsx
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"sync/atomic"
 	"time"
 
@@ -95,41 +96,37 @@ func garbageCollectOnce(
 	return
 }
 
-// Periodically delete stale temporary objects from the supplied bucket until
-// the context is cancelled.
+// Spread cleanup across [1m, 30m) so simultaneous mounts don't burst LISTs.
+func garbageCollectionDelay(randN func(time.Duration) time.Duration) time.Duration {
+	const minDelay, maxDelay = time.Minute, 30 * time.Minute
+	return minDelay + randN(maxDelay-minDelay)
+}
+
+// Run one best-effort sweep unless the mount shuts down first.
 func garbageCollect(
 	ctx context.Context,
 	tmpObjectPrefix string,
 	bucket gcs.Bucket) {
-	const period = 10 * time.Minute
-	ticker := time.NewTicker(period)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-ctx.Done():
+	timer := time.NewTimer(garbageCollectionDelay(rand.N[time.Duration]))
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return
+	case <-timer.C:
+		// Shutdown and the timer may both be ready.
+		if ctx.Err() != nil {
 			return
-
-		case <-ticker.C:
-		}
-
-		logger.Info("Starting a garbage collection run.")
-
-		startTime := time.Now()
-		objectsDeleted, err := garbageCollectOnce(ctx, tmpObjectPrefix, bucket)
-
-		if err != nil {
-			logger.Infof(
-				"Garbage collection failed after deleting %d objects in %v, "+
-					"with error: %v",
-				objectsDeleted,
-				time.Since(startTime),
-				err)
-		} else {
-			logger.Infof(
-				"Garbage collection succeeded after deleted %d objects in %v.",
-				objectsDeleted,
-				time.Since(startTime))
 		}
 	}
+
+	logger.Info("Starting a garbage collection run.")
+	startTime := time.Now()
+	objectsDeleted, err := garbageCollectOnce(ctx, tmpObjectPrefix, bucket)
+	if err != nil {
+		logger.Infof("Garbage collection failed after deleting %d objects in %v, with error: %v",
+			objectsDeleted, time.Since(startTime), err)
+		return
+	}
+	logger.Infof("Garbage collection succeeded after deleting %d objects in %v.",
+		objectsDeleted, time.Since(startTime))
 }
