@@ -18,8 +18,10 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"syscall"
 	"testing"
 
@@ -203,4 +205,59 @@ func (testSuite *ErrorMapping) TestUntaggedGoAuthErrorStillEIO() {
 	gotErrno := errno(fmt.Errorf("credentials: status code 503: unavailable"))
 
 	assert.Equal(testSuite.T(), DefaultFSError, gotErrno)
+}
+
+func (testSuite *ErrorMapping) TestTransientSocketErrnosMapToEIO() {
+	testCases := []struct {
+		name     string
+		err      error
+		expected error
+	}{
+		{
+			name:     "wrapped ECONNRESET",
+			err:      &net.OpError{Op: "read", Net: "tcp", Err: &os.SyscallError{Syscall: "read", Err: syscall.ECONNRESET}},
+			expected: DefaultFSError,
+		},
+		{
+			name:     "wrapped EPIPE",
+			err:      &net.OpError{Op: "write", Net: "tcp", Err: &os.SyscallError{Syscall: "write", Err: syscall.EPIPE}},
+			expected: DefaultFSError,
+		},
+		{
+			name:     "wrapped ETIMEDOUT",
+			err:      &net.OpError{Op: "read", Net: "tcp", Err: &os.SyscallError{Syscall: "read", Err: syscall.ETIMEDOUT}},
+			expected: DefaultFSError,
+		},
+		{
+			name:     "wrapped ECONNABORTED",
+			err:      &net.OpError{Op: "read", Net: "tcp", Err: &os.SyscallError{Syscall: "read", Err: syscall.ECONNABORTED}},
+			expected: DefaultFSError,
+		},
+		{
+			name:     "direct ECONNRESET",
+			err:      syscall.ECONNRESET,
+			expected: DefaultFSError,
+		},
+		{
+			name:     "preserves ENOENT",
+			err:      syscall.ENOENT,
+			expected: syscall.ENOENT,
+		},
+		{
+			name:     "preserves EACCES",
+			err:      syscall.EACCES,
+			expected: syscall.EACCES,
+		},
+		{
+			name:     "preserves EINVAL",
+			err:      syscall.EINVAL,
+			expected: syscall.EINVAL,
+		},
+	}
+
+	for _, tc := range testCases {
+		testSuite.Run(tc.name, func() {
+			assert.Equal(testSuite.T(), tc.expected, errno(tc.err))
+		})
+	}
 }
