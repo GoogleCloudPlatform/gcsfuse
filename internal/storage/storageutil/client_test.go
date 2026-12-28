@@ -469,3 +469,19 @@ func (t *clientTest) TestCreateHttpClientWithAnonymousAccess_NoOAuthTransport() 
 	_, ok = httpClient.Transport.(*oauth2.Transport)
 	assert.False(t.T(), ok, "expected no oauth2.Transport for anonymous access")
 }
+
+func (t *clientTest) TestCreateHttpClientWithHttp1_SetsIdleConnTimeout() {
+	sc := GetDefaultStorageClientConfig(keyFile)
+
+	httpClient, err := CreateHttpClient(&sc, oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test-token"}), cfg.HTTP1)
+
+	require.NoError(t.T(), err)
+	require.NotNil(t.T(), httpClient)
+	uaTransport, ok := httpClient.Transport.(*userAgentRoundTripper)
+	require.True(t.T(), ok, "expected userAgentRoundTripper, got %T", httpClient.Transport)
+	oauthTransport, ok := uaTransport.wrapped.(*oauth2.Transport)
+	require.True(t.T(), ok, "expected oauth2.Transport, got %T", uaTransport.wrapped)
+	baseTransport, ok := oauthTransport.Base.(*http.Transport)
+	require.True(t.T(), ok, "expected *http.Transport, got %T", oauthTransport.Base)
+	assert.Equal(t.T(), http1IdleConnTimeout, baseTransport.IdleConnTimeout)
+}

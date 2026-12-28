@@ -122,6 +122,11 @@ type StorageClientConfig struct {
 // configured with client-protocol=http1.
 const http1ALPNProto = "http/1.1"
 
+// http1IdleConnTimeout bounds how long idle HTTP/1.1 keep-alive connections
+// remain pooled before being closed, avoiding reuse of stale sockets after
+// server or proxy idle timeouts (matches net/http.DefaultTransport).
+const http1IdleConnTimeout = 90 * time.Second
+
 // newS2ADialTLSContextForHTTP1 returns an S2A-backed TLS dialer which pins the
 // negotiated ALPN protocol to HTTP/1.1.
 //
@@ -253,6 +258,7 @@ func createHttpClient(storageClientConfig *StorageClientConfig, clientProtocol c
 			Proxy:               http.ProxyFromEnvironment,
 			MaxConnsPerHost:     storageClientConfig.MaxConnsPerHost,
 			MaxIdleConnsPerHost: storageClientConfig.MaxIdleConnsPerHost,
+			IdleConnTimeout:     http1IdleConnTimeout,
 			// This disables HTTP/2 in transport.
 			TLSNextProto: make(
 				map[string]func(string, *tls.Conn) http.RoundTripper,
