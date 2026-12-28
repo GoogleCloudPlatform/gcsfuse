@@ -18,10 +18,12 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"cloud.google.com/go/storage/control/apiv2/controlpb"
 	"github.com/googlecloudplatform/gcsfuse/v4/cfg"
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/canned"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/gcs"
 	"github.com/googlecloudplatform/gcsfuse/v4/metrics"
@@ -78,6 +80,43 @@ func TestNewBucketManager(t *testing.T) {
 	bm := NewBucketManager(bucketConfig, storageHandle, metrics.NewNoopMetrics())
 
 	assert.NotNil(t, bm)
+}
+
+type listCountingMetrics struct {
+	metrics.MetricHandle
+	lists int64
+}
+
+func (m *listCountingMetrics) GcsRequestCount(inc int64, method metrics.GcsMethod) {
+	if method == metrics.GcsMethodListObjectsAttr {
+		m.lists += inc
+	}
+}
+
+func TestSetUpBucket_GarbageCollection(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		readOnly  bool
+		wantLists int64
+	}{
+		{name: "read-only", readOnly: true, wantLists: 0},
+		{name: "writable", wantLists: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				m := &listCountingMetrics{MetricHandle: metrics.NewNoopMetrics()}
+				bm := NewBucketManager(BucketConfig{TmpObjectPrefix: prefix, IsReadOnly: tc.readOnly}, nil, m)
+				defer bm.ShutDown()
+				_, err := bm.SetUpBucket(t.Context(), canned.FakeBucketName, false, m)
+				require.NoError(t, err)
+
+				// Advance past the entire jitter window without any user operations.
+				time.Sleep(time.Hour)
+				synctest.Wait()
+				assert.Equal(t, tc.wantLists, m.lists)
+			})
+		})
+	}
 }
 
 func TestSetUpBucket(t *testing.T) {

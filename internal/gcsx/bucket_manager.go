@@ -38,6 +38,7 @@ import (
 type BucketConfig struct {
 	BillingProject                     string
 	OnlyDir                            string
+	IsReadOnly                         bool
 	EgressBandwidthLimitBytesPerSecond float64
 	OpRateLimitHz                      float64
 	StatCacheMaxSizeMB                 uint64
@@ -267,8 +268,10 @@ func (bm *bucketManager) SetUpBucket(
 	// Fetch bucket type from storage layout api and set bucket type.
 	b.BucketType()
 
-	// Periodically garbage collect temporary objects
-	go garbageCollect(bm.gcCtx, bm.config.TmpObjectPrefix, sb)
+	// Read-only mounts must not list or delete temporary objects for cleanup.
+	if !bm.config.IsReadOnly {
+		go garbageCollect(bm.gcCtx, bm.config.TmpObjectPrefix, sb)
+	}
 
 	return
 }
