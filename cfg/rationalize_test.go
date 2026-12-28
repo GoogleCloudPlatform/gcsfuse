@@ -68,27 +68,32 @@ func TestRationalizeCustomEndpointSuccessful(t *testing.T) {
 
 func TestRationalize_GcsRetriesConfig(t *testing.T) {
 	testCases := []struct {
-		name                     string
-		config                   *Config
-		expectedMaxRetryAttempts int
+		name                           string
+		config                         *Config
+		expectedMaxRetryAttempts       int
+		expectedChunkRetryDeadlineSecs int64
 	}{
 		{
-			name: "max-retry-attempts is 0",
+			name: "max-retry-attempts and chunk-retry-deadline-secs are 0",
 			config: &Config{
 				GcsRetries: GcsRetriesConfig{
-					MaxRetryAttempts: 0,
+					MaxRetryAttempts:       0,
+					ChunkRetryDeadlineSecs: 0,
 				},
 			},
-			expectedMaxRetryAttempts: math.MaxInt,
+			expectedMaxRetryAttempts:       math.MaxInt,
+			expectedChunkRetryDeadlineSecs: maxSupportedTTLInSeconds,
 		},
 		{
-			name: "max-retry-attempts is not 0",
+			name: "max-retry-attempts and chunk-retry-deadline-secs are non-zero",
 			config: &Config{
 				GcsRetries: GcsRetriesConfig{
-					MaxRetryAttempts: 10,
+					MaxRetryAttempts:       10,
+					ChunkRetryDeadlineSecs: 120,
 				},
 			},
-			expectedMaxRetryAttempts: 10,
+			expectedMaxRetryAttempts:       10,
+			expectedChunkRetryDeadlineSecs: 120,
 		},
 	}
 
@@ -98,6 +103,7 @@ func TestRationalize_GcsRetriesConfig(t *testing.T) {
 
 			require.NoError(t, err)
 			assert.Equal(t, tc.expectedMaxRetryAttempts, int(tc.config.GcsRetries.MaxRetryAttempts))
+			assert.Equal(t, tc.expectedChunkRetryDeadlineSecs, tc.config.GcsRetries.ChunkRetryDeadlineSecs)
 		})
 	}
 }

@@ -166,6 +166,11 @@ func resolveGCSRetriesConfig(c *GcsRetriesConfig) {
 	if c.MaxRetryAttempts == 0 {
 		c.MaxRetryAttempts = math.MaxInt
 	}
+	// Passing 0 to storage.Writer.ChunkRetryDeadline causes the Go Storage SDK
+	// to fall back to its 32s default rather than retrying indefinitely.
+	if c.ChunkRetryDeadlineSecs == 0 {
+		c.ChunkRetryDeadlineSecs = maxSupportedTTLInSeconds
+	}
 }
 
 // resolveOnlyDir normalizes OnlyDir to a clean relative path without leading
