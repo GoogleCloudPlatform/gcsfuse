@@ -17,9 +17,11 @@ package gcsx
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage"
@@ -345,6 +347,55 @@ func TestComposeObjectCreator_ComposeObjectsReturnsNotFoundError(t *testing.T) {
 	h.assert.ErrorAs(err, &preconditionErr)
 	h.assert.ErrorContains(err, "ComposeObjects")
 	h.assert.ErrorContains(err, "taco")
+}
+
+func TestComposeObjectCreator_CancelledComposeCleanup(t *testing.T) {
+	h := newComposeObjectCreatorHelper(t)
+	ctx, cancel := context.WithCancel(h.ctx)
+	defer cancel()
+	h.ctx = ctx
+	tmp := &gcs.Object{Name: prefix + "tmp"}
+	h.bucket.On("CreateObject", mock.Anything, mock.Anything).Return(tmp, nil).Once()
+	h.bucket.On("ComposeObjects", mock.Anything, mock.Anything).
+		Run(func(mock.Arguments) { cancel() }).Return((*gcs.Object)(nil), context.Canceled).Once()
+	// The server may have committed the compose and already deleted the source.
+	gone := fmt.Errorf("delete: %w", &gcs.NotFoundError{Err: errors.New("already gone")})
+	h.bucket.On("DeleteObject", mock.Anything, &gcs.DeleteObjectRequest{Name: tmp.Name}).
+		Run(func(args mock.Arguments) {
+			cleanupCtx := args.Get(0).(context.Context)
+			assert.NoError(t, cleanupCtx.Err())
+			_, ok := cleanupCtx.Deadline()
+			assert.True(t, ok)
+		}).Return(gone).Once()
+
+	_, err := h.call()
+
+	require.ErrorIs(t, err, context.Canceled)
+	assert.NotErrorIs(t, err, gone)
+	h.bucket.AssertExpectations(t)
+}
+
+func TestComposeObjectCreator_CleanupTimeout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newComposeObjectCreatorHelper(t)
+		composeErr := errors.New("compose failed")
+		h.bucket.On("CreateObject", mock.Anything, mock.Anything).Return(&gcs.Object{Name: prefix + "tmp"}, nil).Once()
+		h.bucket.On("ComposeObjects", mock.Anything, mock.Anything).Return((*gcs.Object)(nil), composeErr).Once()
+		h.bucket.On("DeleteObject", mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
+			cleanupCtx := args.Get(0).(context.Context)
+			_, ok := cleanupCtx.Deadline()
+			require.True(t, ok, "cleanup must have a deadline")
+			<-cleanupCtx.Done()
+			assert.ErrorIs(t, cleanupCtx.Err(), context.DeadlineExceeded)
+		}).Return(context.DeadlineExceeded).Once()
+
+		start := time.Now()
+		_, err := h.call()
+
+		assert.Equal(t, 30*time.Second, time.Since(start))
+		assert.ErrorIs(t, err, composeErr)
+		assert.ErrorIs(t, err, context.DeadlineExceeded)
+	})
 }
 
 func TestComposeObjectCreator_ComposeObjectsFails_DeleteObjectFails(t *testing.T) {
