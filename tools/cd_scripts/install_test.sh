@@ -103,6 +103,24 @@ get_metadata_attribute() {
   fi
 }
 
+RESULTS_GCS_DIR=""
+LOGS_UPLOADED=false
+
+# On early exit, upload logs.txt once bucket, version, and VM name are known so Louhi fails fast
+# instead of waiting for the stage timeout.
+upload_logs_on_exit() {
+  local exit_code=$?
+  local last_command=${BASH_COMMAND%%$'\n'*}
+  if [[ "$LOGS_UPLOADED" == "true" || -z "$RESULTS_GCS_DIR" ]]; then
+    return 0
+  fi
+  touch ~/logs.txt
+  printf "Failure: install_test.sh exited early with code %s while running: %s\nSee the startup-script output in the VM serial console for details.\n" \
+    "$exit_code" "$last_command" >> ~/logs.txt
+  gcloud storage cp ~/logs.txt "${RESULTS_GCS_DIR}/logs.txt" || true
+}
+trap upload_logs_on_exit EXIT
+
 # details.txt contains: line 1 = release version, line 2 = commit hash, line 3 = VM instance name.
 # Prefer GCE instance metadata (set by multi-project Louhi stages to avoid shared version-detail/details.txt
 # races) and materialize details.txt locally so the rest of this script remains unchanged. Require
@@ -113,8 +131,11 @@ if ! vm_instance_name=$(get_metadata "instance/name") || [[ -z "$vm_instance_nam
   exit 1
 fi
 to_release_version=$(get_metadata_attribute "RELEASE_VERSION") || exit 1
-commit_hash=$(get_metadata_attribute "COMMIT_HASH") || exit 1
 upload_bucket=$(get_metadata_attribute "UPLOAD_BUCKET") || exit 1
+if [[ -n "$to_release_version" && -n "$upload_bucket" ]]; then
+  RESULTS_GCS_DIR="gs://${upload_bucket}/v${to_release_version}/installation-test/${vm_instance_name}"
+fi
+commit_hash=$(get_metadata_attribute "COMMIT_HASH") || exit 1
 
 if [[ -n "$to_release_version" || -n "$commit_hash" || -n "$upload_bucket" ]]; then
   if [[ -z "$to_release_version" || -z "$commit_hash" || -z "$upload_bucket" ]]; then
@@ -130,6 +151,9 @@ else
   fi
   to_release_version=$(sed -n 1p details.txt | tr -d '\r\n')
   printf '%s\n' "$vm_instance_name" >> details.txt
+  if [[ -n "$to_release_version" ]]; then
+    RESULTS_GCS_DIR="gs://${upload_bucket}/v${to_release_version}/installation-test/${vm_instance_name}"
+  fi
 fi
 
 if [[ -z "$to_release_version" ]]; then
@@ -236,7 +260,9 @@ if grep -q Failure ~/logs.txt; then
     echo "Test failed" &>> ~/logs.txt ;
 else
     touch success.txt
-    gcloud storage cp success.txt "gs://${upload_bucket}/v$(sed -n 1p details.txt)/installation-test/$(sed -n 3p details.txt)/"   ;
+    gcloud storage cp success.txt "${RESULTS_GCS_DIR}/"   ;
 fi
 
-gcloud storage cp ~/logs.txt "gs://${upload_bucket}/v$(sed -n 1p details.txt)/installation-test/$(sed -n 3p details.txt)/"
+if gcloud storage cp ~/logs.txt "${RESULTS_GCS_DIR}/"; then
+  LOGS_UPLOADED=true
+fi
