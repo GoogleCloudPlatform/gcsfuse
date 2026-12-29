@@ -15,6 +15,7 @@
 package cmd
 
 import (
+	"bytes"
 	"encoding/base64"
 	"fmt"
 	"os"
@@ -547,4 +548,34 @@ func (t *MainTest) TestGetMountConfigsHeaderIsEmptyForNilConfig() {
 	header := getMountConfigsHeader(nil)
 
 	assert.Empty(t.T(), header)
+}
+
+func TestLogGCSFuseMountInformation_OmitsURLUserinfoAndQueryValues(t *testing.T) {
+	var buf bytes.Buffer
+	logger.SetOutput(&buf)
+	defer logger.SetOutput(os.Stdout)
+	const userinfoValue = "MARKER_USERINFO_7f3a"
+	const queryValue = "MARKER_QUERY_91bd"
+	endpoint := "https://svc:" + userinfoValue + "@storage.example.invalid/storage/v1/"
+	tokenURL := "https://token.example.invalid/token?key=" + queryValue
+	mi := &mountInfo{
+		cliFlags:        map[string]string{"custom-endpoint": endpoint, "token-url": tokenURL},
+		configFileFlags: map[string]any{"gcs-auth": map[string]any{"token-url": tokenURL}},
+		config: &cfg.Config{
+			GcsConnection: cfg.GcsConnectionConfig{CustomEndpoint: endpoint},
+			GcsAuth:       cfg.GcsAuthConfig{TokenUrl: tokenURL},
+		},
+	}
+
+	logGCSFuseMountInformation(mi)
+
+	out := buf.String()
+	require.Contains(t, out, "GCSFuse Config")
+	assert.NotContains(t, out, userinfoValue)
+	assert.NotContains(t, out, queryValue)
+	assert.Contains(t, out, "storage.example.invalid")
+	assert.Contains(t, out, "token.example.invalid")
+	assert.Equal(t, endpoint, mi.cliFlags["custom-endpoint"])
+	assert.Equal(t, tokenURL, mi.config.GcsAuth.TokenUrl)
+	assert.Equal(t, tokenURL, mi.configFileFlags["gcs-auth"].(map[string]any)["token-url"])
 }

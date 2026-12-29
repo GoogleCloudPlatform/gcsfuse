@@ -468,3 +468,25 @@ func Test_NewTokenProviderFromURL_SendsMetadataFlavorHeader(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, metadataFlavorValue, gotHeader)
 }
+
+func TestProxyToken_ErrorOmitsURLUserinfoAndQueryValues(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	addr := ln.Addr().String()
+	require.NoError(t, ln.Close())
+	const secret = "SENSITIVEVALUE123"
+	tokenURL := "http://user" + secret + ":pw" + secret + "@" + addr + "/token?api_key=" + secret
+
+	ts, err := newProxyTokenSource(context.Background(), tokenURL, false)
+	require.NoError(t, err)
+	_, tsErr := ts.Token()
+	tp, err := NewTokenProviderFromURL(tokenURL, false)
+	require.NoError(t, err)
+	_, tpErr := tp.Token(context.Background())
+
+	for _, gotErr := range []error{tsErr, tpErr} {
+		require.Error(t, gotErr)
+		assert.NotContains(t, gotErr.Error(), secret)
+		assert.Contains(t, gotErr.Error(), addr)
+	}
+}
