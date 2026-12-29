@@ -119,8 +119,8 @@ Increase Rate:       15 (Configurable via `--read-stall-req-increase-rate`)
 
 **Default Parameters:**
 ```go
-Chunk Transfer Timeout: 10 seconds (Configurable via `--chunk-transfer-timeout-secs`)
-Chunk Retry Deadline:   120 seconds (Configurable via `--chunk-retry-deadline-secs`)
+Chunk Transfer Timeout: 10 seconds (Configurable via `--chunk-transfer-timeout-secs`; 0 disables the per-chunk timeout)
+Chunk Retry Deadline:   120 seconds (Configurable via `--chunk-retry-deadline-secs`; 0 uses the Go Storage SDK default of 32 seconds)
 ```
 
 **Purpose:**

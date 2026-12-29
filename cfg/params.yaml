@@ -872,7 +872,7 @@ params:
     type: "int"
     usage: >-
       We send larger file uploads in 16 MiB (Legacy Writes) or 32MiB (Streaming Writes) chunks. This flag controls the overall duration
-      that GCSFuse would keep retrying for a single chunk upload completion. 0 means infinity duration for chunk retries.
+      that GCSFuse would keep retrying for a single chunk upload completion. 0 uses the Go Storage SDK default of 32 seconds.
     default: "120"
     hide-flag: true
 

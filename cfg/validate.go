@@ -304,7 +304,7 @@ func isValidTraceConfig(t *TraceConfig) error {
 
 func isValidChunkRetryDeadlineForRetriesConfig(chunkRetryDeadlineSecs int64) error {
 	if chunkRetryDeadlineSecs < 0 || chunkRetryDeadlineSecs > maxSupportedTTLInSeconds {
-		return fmt.Errorf("invalid value for chunk-retry-deadline-secs: %d; should be >= 0 (0 for infinite)", chunkRetryDeadlineSecs)
+		return fmt.Errorf("invalid value for chunk-retry-deadline-secs: %d; should be between 0 and %d (0 uses the Go Storage SDK default of 32s)", chunkRetryDeadlineSecs, maxSupportedTTLInSeconds)
 	}
 	return nil
 }
