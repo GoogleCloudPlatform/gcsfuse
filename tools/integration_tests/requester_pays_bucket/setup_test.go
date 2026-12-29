@@ -71,6 +71,10 @@ var (
 ////////////////////////////////////////////////////////////////////////
 
 func TestMain(m *testing.M) {
+	os.Exit(runTests(m))
+}
+
+func runTests(m *testing.M) int {
 	setup.ParseSetUpFlags()
 
 	if setup.IsZonalBucketRun() {
@@ -127,7 +131,8 @@ func TestMain(m *testing.M) {
 		}
 	}
 	if billingProject == "" {
-		log.Fatal("Billing project is not set. It must be set using environment variables in GKE envrionment and by replacing the '${BILLING_PROJECT}' string in non-GKE environements.")
+		log.Println("Billing project is not set. It must be set using environment variables in GKE envrionment and by replacing the '${BILLING_PROJECT}' string in non-GKE environements.")
+		return 1
 	}
 	setup.SetBillingProject(billingProject)
 
@@ -149,7 +154,7 @@ func TestMain(m *testing.M) {
 	// To run mountedDirectory tests, we need both testBucket and mountedDirectory
 	// flags to be set, as RequesterPaysBucket tests validates content from the bucket.
 	if cfg.RequesterPaysBucket[0].GKEMountedDirectory != "" && cfg.RequesterPaysBucket[0].TestBucket != "" {
-		os.Exit(setup.RunTestsForMountedDirectory(cfg.RequesterPaysBucket[0].GKEMountedDirectory, m))
+		return setup.RunTestsForMountedDirectory(cfg.RequesterPaysBucket[0].GKEMountedDirectory, m)
 	}
 
 	// Run tests for testBucket
@@ -171,7 +176,7 @@ func TestMain(m *testing.M) {
 
 	// Clean up test directory created.
 	setup.CleanupDirectoryOnGCS(testEnv.ctx, testEnv.storageClient, path.Join(setup.TestBucket(), testDirName))
-	os.Exit(successCode)
+	return successCode
 }
 
 // legacyBillingProject is the billing project used by the legacy test projects.

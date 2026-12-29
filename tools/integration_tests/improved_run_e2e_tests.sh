@@ -525,65 +525,106 @@ create_bucket() {
   return 0
 }
 
+# Helper method to delete a single bucket with retry.
+delete_bucket_with_retry() {
+    local bucket="$1"
+    local max_attempts=2
+    local retry_delay=5
+    local attempt=1
+    local output=""
+
+    while [ "$attempt" -le "$max_attempts" ]; do
+        if output=$(gcloud storage rm -r "gs://${bucket}" --no-user-output-enabled --verbosity=error 2>&1); then
+            return 0
+        fi
+        if [ "$attempt" -lt "$max_attempts" ]; then
+            log_info_locked "Retrying deletion of bucket gs://${bucket} (attempt $((attempt + 1))/${max_attempts})..."
+            sleep "$retry_delay"
+        fi
+        attempt=$((attempt + 1))
+    done
+
+    log_error_locked "Failed to delete bucket gs://${bucket} after ${max_attempts} attempts: ${output}. This bucket will be cleaned up by the periodic cleanup job."
+    return 1
+}
+
 # Helper method to cleanup buckets created during this run.
 cleanup_created_buckets() {
     if [ ! -f "$CREATED_BUCKETS_LIST_FILE" ]; then
         return 0
     fi
 
-    local -a bucket_uris
-    mapfile -t bucket_uris < "$CREATED_BUCKETS_LIST_FILE"
+    local -a raw_buckets
+    mapfile -t raw_buckets < "$CREATED_BUCKETS_LIST_FILE"
 
-    if [ ${#bucket_uris[@]} -eq 0 ]; then
+    local -a bucket_names=()
+    local b
+    for b in "${raw_buckets[@]}"; do
+        b="${b#gs://}"
+        b="${b%/}"
+        [[ -z "$b" ]] && continue
+        bucket_names+=("$b")
+    done
+
+    local total_buckets=${#bucket_names[@]}
+    if [ "$total_buckets" -eq 0 ]; then
         log_info "No buckets were created to cleanup."
+        rm -f "$CREATED_BUCKETS_LIST_FILE"
         return 0
     fi
 
-    log_info "Found ${#bucket_uris[@]} buckets created during run to cleanup."
+    log_info "Found ${total_buckets} buckets created during run to cleanup."
 
-    local batch_count=0
-    local start_index=0
-    local total_buckets=${#bucket_uris[@]}
-    # Number of buckets to delete in a single batch.
-    local bucket_deletion_batch_size=10
+    # Delete each bucket in its own gcloud storage rm -r call with bounded
+    # parallelism so one bucket error cannot abort sibling deletions and
+    # multi-bucket recursive deletes do not leave HNS objects behind.
+    local max_parallel=10
+    local -a pids=()
+    local failed_count=0
 
-    while [ "$start_index" -lt "$total_buckets" ]; do
-        # Calculate end index for the current batch
-        local end_index=$((start_index + bucket_deletion_batch_size))
-        if [ "$end_index" -gt "$total_buckets" ]; then
-            end_index=$total_buckets
-        fi
-
-        # Extract batch slice
-        local length=$((end_index - start_index))
-        local batch=("${bucket_uris[@]:$start_index:$length}")
-        
-        # Add gs:// prefix if missing (bucket names are stored as name only)
-        local batch_uris=()
-        local batch_names_str=""
-        for b in "${batch[@]}"; do
-            batch_uris+=("gs://$b")
-            if [ -z "$batch_names_str" ]; then
-                batch_names_str="$b"
+    for b in "${bucket_names[@]}"; do
+        while [ "${#pids[@]}" -ge "$max_parallel" ]; do
+            local done_pid=""
+            wait -n -p done_pid "${pids[@]}" 2>/dev/null
+            local rc=$?
+            if [ -n "$done_pid" ]; then
+                if [ "$rc" -ne 0 ]; then
+                    failed_count=$((failed_count + 1))
+                fi
+                local -a next_pids=()
+                local p
+                for p in "${pids[@]}"; do
+                    if [ "$p" != "$done_pid" ]; then
+                        next_pids+=("$p")
+                    fi
+                done
+                pids=("${next_pids[@]}")
             else
-                batch_names_str="$batch_names_str, $b"
+                local oldest="${pids[0]}"
+                if ! wait "$oldest"; then
+                    failed_count=$((failed_count + 1))
+                fi
+                pids=("${pids[@]:1}")
             fi
         done
 
-        batch_count=$((batch_count + 1))
-        log_info "Deleting bucket batch: $batch_count ..."
-
-        # Delete batch
-        if ! gcloud storage rm -r "${batch_uris[@]}" --no-user-output-enabled --verbosity=error; then
-            log_error "Failed to delete one or more buckets in batch: $batch_count. These buckets would be cleaned up by the periodic cleanup job."
-            # We continue here to try deleting other batches if one fails
-        fi
-
-        start_index=$end_index
+        delete_bucket_with_retry "$b" &
+        pids+=("$!")
     done
-    
+
+    local p
+    for p in "${pids[@]}"; do
+        if ! wait "$p"; then
+            failed_count=$((failed_count + 1))
+        fi
+    done
+
     rm -f "$CREATED_BUCKETS_LIST_FILE"
-    log_info "Bucket cleanup complete."
+    if [ "$failed_count" -gt 0 ]; then
+        log_error "Bucket cleanup finished with ${failed_count}/${total_buckets} failed bucket deletions."
+    else
+        log_info "Bucket cleanup complete (deleted ${total_buckets}/${total_buckets} buckets)."
+    fi
 }
 
 # Get command of the PID and check if it contains the string. Kill if it does.
