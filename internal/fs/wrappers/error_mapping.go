@@ -55,6 +55,12 @@ func errno(err error) error {
 	// Use existing em errno
 	var errno syscall.Errno
 	if errors.As(err, &errno) {
+		// Map transient network/socket errors from GCS connections to EIO instead
+		// of leaking raw socket errnos to POSIX callers.
+		switch errno {
+		case syscall.ECONNRESET, syscall.EPIPE, syscall.ETIMEDOUT, syscall.ECONNABORTED:
+			return DefaultFSError
+		}
 		return errno
 	}
 
