@@ -2176,3 +2176,58 @@ func (testSuite *StorageHandleTest) TestCreateGRPCAndControlClient_WithTracingEm
 	assert.True(t, spanNames["google.storage.v2.Storage/ListObjects"])
 	assert.True(t, spanNames["google.storage.control.v2.StorageControl/CreateFolder"])
 }
+
+func TestCreateClientOptionForGRPCClient_AnonymousCustomEndpointTransport(t *testing.T) {
+	testCases := []struct {
+		name          string
+		schemePrefix  string
+		expectedBytes []byte
+	}{
+		{name: "https_uses_tls", schemePrefix: "https://", expectedBytes: []byte{0x16, 0x03}},
+		{name: "HTTPS_uses_tls", schemePrefix: "HTTPS://", expectedBytes: []byte{0x16, 0x03}},
+		{name: "http_uses_plaintext", schemePrefix: "http://", expectedBytes: []byte("PR")},
+		{name: "host_port_uses_plaintext", schemePrefix: "", expectedBytes: []byte("PR")},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			ln, err := net.Listen("tcp", "127.0.0.1:0")
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = ln.Close() })
+			firstBytes := make(chan []byte, 1)
+			go func() {
+				c, err := ln.Accept()
+				if err != nil {
+					return
+				}
+				defer func() { _ = c.Close() }()
+				_ = c.SetDeadline(time.Now().Add(5 * time.Second))
+				buf := make([]byte, 2)
+				n, _ := io.ReadFull(c, buf)
+				firstBytes <- buf[:n]
+			}()
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			sc := storageutil.GetDefaultStorageClientConfig("")
+			sc.CustomEndpoint = tc.schemePrefix + ln.Addr().String()
+			sc.AnonymousAccess = true
+
+			opts, err := createClientOptionForGRPCClient(ctx, &sc, false, nil)
+			require.NoError(t, err)
+			client, err := storageutil.CreateGRPCControlClient(ctx, opts, true)
+			require.NoError(t, err)
+			defer func() { _ = client.Close() }()
+			go func() {
+				_, _ = client.GetStorageLayout(ctx, &controlpb.GetStorageLayoutRequest{Name: "projects/_/buckets/b/storageLayout"})
+			}()
+			var got []byte
+			select {
+			case got = <-firstBytes:
+			case <-ctx.Done():
+				t.Fatal("timed out waiting for gRPC connection")
+			}
+
+			assert.Equal(t, tc.expectedBytes, got, "unexpected initial wire bytes %q for %s", got, sc.CustomEndpoint)
+		})
+	}
+}
