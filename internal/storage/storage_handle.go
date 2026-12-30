@@ -131,9 +131,9 @@ func createClientOptionForGRPCClient(ctx context.Context, clientConfig *storageu
 	if clientConfig.CustomEndpoint != "" {
 		clientOpts = append(clientOpts, option.WithEndpoint(storageutil.StripScheme(clientConfig.CustomEndpoint)))
 
-		// TODO(b/390799251): Check if this line can be merged with below anonymousAccess check.
 		// Anonymous access only disables authentication. An endpoint with an
 		// explicit https:// scheme keeps the default TLS transport credentials.
+		// TODO(b/390799251): Check if this line can be merged with below anonymousAccess check.
 		if clientConfig.AnonymousAccess && !strings.HasPrefix(strings.ToLower(clientConfig.CustomEndpoint), "https://") {
 			clientOpts = append(clientOpts, option.WithGRPCDialOption(grpc.WithTransportCredentials(insecure.NewCredentials())))
 		}
