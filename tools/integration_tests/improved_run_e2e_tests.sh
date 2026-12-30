@@ -525,29 +525,6 @@ create_bucket() {
   return 0
 }
 
-# Helper method to delete a single bucket with retry.
-delete_bucket_with_retry() {
-    local bucket="$1"
-    local max_attempts=2
-    local retry_delay=5
-    local attempt=1
-    local output=""
-
-    while [ "$attempt" -le "$max_attempts" ]; do
-        if output=$(gcloud storage rm -r "gs://${bucket}" --no-user-output-enabled --verbosity=error 2>&1); then
-            return 0
-        fi
-        if [ "$attempt" -lt "$max_attempts" ]; then
-            log_info_locked "Retrying deletion of bucket gs://${bucket} (attempt $((attempt + 1))/${max_attempts})..."
-            sleep "$retry_delay"
-        fi
-        attempt=$((attempt + 1))
-    done
-
-    log_error_locked "Failed to delete bucket gs://${bucket} after ${max_attempts} attempts: ${output}. This bucket will be cleaned up by the periodic cleanup job."
-    return 1
-}
-
 # Helper method to cleanup buckets created during this run.
 cleanup_created_buckets() {
     if [ ! -f "$CREATED_BUCKETS_LIST_FILE" ]; then
@@ -608,7 +585,12 @@ cleanup_created_buckets() {
             fi
         done
 
-        delete_bucket_with_retry "$b" &
+        (
+            if ! output=$(gcloud storage rm -r "gs://${b}" --no-user-output-enabled --verbosity=error 2>&1); then
+                log_error_locked "Failed to delete bucket gs://${b}: ${output}. This bucket will be cleaned up by the periodic cleanup job."
+                exit 1
+            fi
+        ) &
         pids+=("$!")
     done
 
