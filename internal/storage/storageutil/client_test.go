@@ -26,11 +26,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/s2a-go"
 	"github.com/googlecloudplatform/gcsfuse/v4/cfg"
 	"go.opentelemetry.io/otel"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"golang.org/x/oauth2"
+	"google.golang.org/grpc"
+	"google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -432,6 +435,44 @@ func (t *clientTest) TestCreateHttpClientWithS2A_DialVerification() {
 	_, _ = httpClient.Do(req)
 
 	assert.Greater(t.T(), atomic.LoadInt32(&s2aConnections), int32(0), "Expected S2A daemon to be dialed by DialTLSContext")
+}
+
+// s2a-go keeps the S2A stream of a dial open until the context of the stream is
+// done. S2A limits the number of open streams, so a stream must not outlive its
+// dial.
+func (t *clientTest) TestS2ADialTLSContextForHTTP1_ClosesStreamAfterDial() {
+	// The S2A protos are internal to s2a-go. These are the wire bytes of a
+	// SessionResp with status.code = 2 (UNKNOWN), which fails the dial and leaves
+	// the stream open.
+	errorResp := &emptypb.Empty{}
+	errorResp.ProtoReflect().SetUnknown([]byte{0x0a, 0x02, 0x08, 0x02})
+	streamClosed := make(chan struct{})
+	s2aServer := grpc.NewServer(grpc.UnknownServiceHandler(func(_ any, stream grpc.ServerStream) error {
+		if err := stream.RecvMsg(&emptypb.Empty{}); err != nil {
+			return err
+		}
+		if err := stream.SendMsg(errorResp); err != nil {
+			return err
+		}
+		<-stream.Context().Done()
+		close(streamClosed)
+		return nil
+	}))
+	defer s2aServer.Stop()
+	s2aListener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t.T(), err)
+	go func() { _ = s2aServer.Serve(s2aListener) }()
+	dial, err := newS2ADialTLSContextForHTTP1(&s2a.ClientOptions{S2AAddress: s2aListener.Addr().String()}, &net.Dialer{})
+	require.NoError(t.T(), err)
+
+	_, err = dial(context.Background(), "tcp", "localhost:443")
+
+	require.ErrorContains(t.T(), err, "failed to get TLS configuration from S2A")
+	select {
+	case <-streamClosed:
+	case <-time.After(5 * time.Second):
+		t.T().Fatal("the S2A stream is still open after the dial")
+	}
 }
 
 // S2A supplies the mTLS channel but conveys no IAM principal to GCS, so the
