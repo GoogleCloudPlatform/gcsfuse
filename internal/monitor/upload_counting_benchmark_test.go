@@ -20,6 +20,7 @@ import (
 	"testing"
 
 	"cloud.google.com/go/storage"
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/gcs"
 	"github.com/googlecloudplatform/gcsfuse/v4/metrics"
 )
 
@@ -53,25 +54,54 @@ func BenchmarkUploadCounting_Writer(b *testing.B) {
 	for _, sz := range sizes {
 		buf := make([]byte, sz.size)
 		b.Run("size="+sz.name+"/handle=none", func(b *testing.B) {
-			w := discardGCSWriter{}
+			var w gcs.Writer = discardGCSWriter{}
 			b.ReportAllocs()
 			for b.Loop() {
 				_, _ = w.Write(buf)
 			}
 		})
 		b.Run("size="+sz.name+"/handle=noop", func(b *testing.B) {
-			w := countingWriter{Writer: discardGCSWriter{}, mh: metrics.NewNoopMetrics()}
+			var w gcs.Writer = countingWriter{Writer: discardGCSWriter{}, mh: metrics.NewNoopMetrics()}
 			b.ReportAllocs()
 			for b.Loop() {
 				_, _ = w.Write(buf)
 			}
 		})
 		b.Run("size="+sz.name+"/handle=otel", func(b *testing.B) {
-			w := countingWriter{Writer: discardGCSWriter{}, mh: otelHandle}
+			var w gcs.Writer = countingWriter{Writer: discardGCSWriter{}, mh: otelHandle}
 			b.ReportAllocs()
 			for b.Loop() {
 				_, _ = w.Write(buf)
 			}
+		})
+	}
+}
+
+func BenchmarkUploadCounting_WriterParallel(b *testing.B) {
+	ctx := context.Background()
+	otelHandle, err := metrics.NewOTelMetrics(ctx, 1, 100)
+	if err != nil {
+		b.Fatal(err)
+	}
+	cases := []struct {
+		name   string
+		writer gcs.Writer
+	}{
+		{name: "none", writer: discardGCSWriter{}},
+		{name: "noop", writer: countingWriter{Writer: discardGCSWriter{}, mh: metrics.NewNoopMetrics()}},
+		{name: "otel", writer: countingWriter{Writer: discardGCSWriter{}, mh: otelHandle}},
+	}
+	buf := make([]byte, 32<<10)
+	for _, tc := range cases {
+		b.Run("size=32KiB/handle="+tc.name, func(b *testing.B) {
+			w := tc.writer
+			b.ReportAllocs()
+			b.ResetTimer()
+			b.RunParallel(func(pb *testing.PB) {
+				for pb.Next() {
+					_, _ = w.Write(buf)
+				}
+			})
 		})
 	}
 }

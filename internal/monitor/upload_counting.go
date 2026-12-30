@@ -37,6 +37,32 @@ func (r uploadSourceReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
+// uploadSourceWriterTo preserves io.WriterTo when the wrapped source implements
+// it (e.g. strings.Reader for empty files, explicit dirs, and symlinks), so
+// io.Copy can skip allocating its 32 KiB scratch buffer.
+type uploadSourceWriterTo struct {
+	uploadSourceReader
+	wt io.WriterTo
+}
+
+func (r uploadSourceWriterTo) WriteTo(w io.Writer) (int64, error) {
+	n, err := r.wt.WriteTo(w)
+	if n > 0 {
+		r.mh.GcsUploadBytesCount(n)
+	}
+	return n, err
+}
+
+// newUploadSourceReader wraps r to count uploaded bytes, preserving io.WriterTo
+// only when r implements it.
+func newUploadSourceReader(r io.Reader, mh metrics.MetricHandle) io.Reader {
+	base := uploadSourceReader{Reader: r, mh: mh}
+	if wt, ok := r.(io.WriterTo); ok {
+		return uploadSourceWriterTo{uploadSourceReader: base, wt: wt}
+	}
+	return base
+}
+
 // countingWriter counts the bytes handed to the SDK writer for upload.
 type countingWriter struct {
 	gcs.Writer

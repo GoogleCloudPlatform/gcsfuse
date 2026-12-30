@@ -19,6 +19,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/googlecloudplatform/gcsfuse/v4/cfg"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/monitor"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/fake"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/gcs"
@@ -85,7 +86,8 @@ func TestGcsUploadBytesCount_EndToEnd(t *testing.T) {
 			int64(1))
 	})
 
-	t.Run("streaming write on zonal bucket counts uploaded bytes", func(t *testing.T) {
+	newMonitoredFakeBucket := func(t *testing.T, name string, bucketType gcs.BucketType) (gcs.Bucket, gcs.Bucket, *metric.ManualReader) {
+		t.Helper()
 		origProvider := otel.GetMeterProvider()
 		t.Cleanup(func() { otel.SetMeterProvider(origProvider) })
 		reader := metric.NewManualReader()
@@ -94,12 +96,16 @@ func TestGcsUploadBytesCount_EndToEnd(t *testing.T) {
 
 		mh, err := metrics.NewOTelMetrics(ctx, 1, 100)
 		require.NoError(t, err)
-		rawBucket := fake.NewFakeBucket(timeutil.RealClock(), "zonal-bucket", gcs.BucketType{Zonal: true})
+		rawBucket := fake.NewFakeBucket(timeutil.RealClock(), name, bucketType)
+		return rawBucket, monitor.NewMonitoringBucket(rawBucket, mh), reader
+	}
+
+	t.Run("streaming write on zonal bucket counts uploaded bytes", func(t *testing.T) {
+		rawBucket, monitoredBucket, reader := newMonitoredFakeBucket(t, "zonal-bucket", gcs.BucketType{Zonal: true})
 		initial := "initial-"
 		obj, err := storageutil.CreateObject(ctx, rawBucket, "zonal.txt", []byte(initial))
 		require.NoError(t, err)
 
-		monitoredBucket := monitor.NewMonitoringBucket(rawBucket, mh)
 		wh, err := streamingwrites.NewWriteHandler(&streamingwrites.CreateWriteHandlerRequest{
 			Object:             obj,
 			ObjectName:         "zonal.txt",
@@ -110,6 +116,7 @@ func TestGcsUploadBytesCount_EndToEnd(t *testing.T) {
 			TraceHandle:        tracing.NewNoopTracer(),
 		})
 		require.NoError(t, err)
+		t.Cleanup(func() { _ = wh.Destroy(ctx) })
 
 		payload := []byte(strings.Repeat("zonal-data-", 150))
 		require.NoError(t, wh.Write(ctx, payload, int64(len(initial))))
@@ -124,6 +131,71 @@ func TestGcsUploadBytesCount_EndToEnd(t *testing.T) {
 			int64(1))
 		metrics.VerifyCounterMetric(t, ctx, reader, "gcs/request_count",
 			attribute.NewSet(attribute.String("gcs_method", "FlushPendingWrites")),
+			int64(1))
+	})
+
+	t.Run("parallel write on RCU bucket counts uploaded bytes", func(t *testing.T) {
+		bucketType := gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyExperimentalParallelUploads)
+		_, monitoredBucket, reader := newMonitoredFakeBucket(t, "rcu-bucket", bucketType)
+
+		wh, err := streamingwrites.NewWriteHandler(&streamingwrites.CreateWriteHandlerRequest{
+			ObjectName:         "parallel.txt",
+			Bucket:             monitoredBucket,
+			BlockSize:          1 << 20,
+			MaxBlocksPerFile:   4,
+			GlobalMaxBlocksSem: semaphore.NewWeighted(4),
+			TraceHandle:        tracing.NewNoopTracer(),
+		})
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = wh.Destroy(ctx) })
+
+		payload := []byte(strings.Repeat("parallel-data-", 150))
+		require.NoError(t, wh.Write(ctx, payload, 0))
+		waitForMetricsProcessing()
+		// WriteStrategyParallel forwards directly to the SDK writer before Flush.
+		metrics.VerifyCounterMetric(t, ctx, reader, "gcs/upload_bytes_count", attribute.NewSet(), int64(len(payload)))
+
+		minObj, err := wh.Flush(ctx)
+		require.NoError(t, err)
+		require.Equal(t, uint64(len(payload)), minObj.Size)
+
+		waitForMetricsProcessing()
+		metrics.VerifyCounterMetric(t, ctx, reader, "gcs/upload_bytes_count", attribute.NewSet(), int64(len(payload)))
+		metrics.VerifyCounterMetric(t, ctx, reader, "gcs/request_count",
+			attribute.NewSet(attribute.String("gcs_method", "CreateObjectChunkWriter")),
+			int64(1))
+		metrics.VerifyCounterMetric(t, ctx, reader, "gcs/request_count",
+			attribute.NewSet(attribute.String("gcs_method", "FinalizeUpload")),
+			int64(1))
+	})
+
+	t.Run("parallel write unlink aborts upload and keeps counted bytes", func(t *testing.T) {
+		bucketType := gcs.BucketType{RCU: true}.WithRapidWriteStrategy(cfg.RapidWriteStrategyExperimentalParallelUploads)
+		_, monitoredBucket, reader := newMonitoredFakeBucket(t, "rcu-bucket", bucketType)
+
+		wh, err := streamingwrites.NewWriteHandler(&streamingwrites.CreateWriteHandlerRequest{
+			ObjectName:         "parallel-abort.txt",
+			Bucket:             monitoredBucket,
+			BlockSize:          1 << 20,
+			MaxBlocksPerFile:   4,
+			GlobalMaxBlocksSem: semaphore.NewWeighted(4),
+			TraceHandle:        tracing.NewNoopTracer(),
+		})
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = wh.Destroy(ctx) })
+
+		payload := []byte(strings.Repeat("parallel-abort-", 100))
+		require.NoError(t, wh.Write(ctx, payload, 0))
+		wh.Unlink(ctx)
+		require.NoError(t, wh.Write(ctx, []byte("after-unlink"), int64(len(payload))))
+		minObj, err := wh.Flush(ctx)
+		require.NoError(t, err)
+		require.Nil(t, minObj)
+
+		waitForMetricsProcessing()
+		metrics.VerifyCounterMetric(t, ctx, reader, "gcs/upload_bytes_count", attribute.NewSet(), int64(len(payload)))
+		metrics.VerifyCounterMetric(t, ctx, reader, "gcs/request_count",
+			attribute.NewSet(attribute.String("gcs_method", "AbortUpload")),
 			int64(1))
 	})
 
@@ -142,6 +214,24 @@ func TestGcsUploadBytesCount_EndToEnd(t *testing.T) {
 			Handle: openOp.Handle,
 			Offset: 0,
 			Dst:    make([]byte, len(content)),
+		}))
+		require.NoError(t, server.ReleaseFileHandle(ctx, &fuseops.ReleaseFileHandleOp{
+			Handle: openOp.Handle,
+		}))
+		require.NoError(t, server.MkDir(ctx, &fuseops.MkDirOp{
+			Parent: fuseops.RootInodeID,
+			Name:   "subdir",
+			Mode:   0755,
+		}))
+		require.NoError(t, server.Rename(ctx, &fuseops.RenameOp{
+			OldParent: fuseops.RootInodeID,
+			OldName:   "readonly.txt",
+			NewParent: fuseops.RootInodeID,
+			NewName:   "renamed.txt",
+		}))
+		require.NoError(t, server.Unlink(ctx, &fuseops.UnlinkOp{
+			Parent: fuseops.RootInodeID,
+			Name:   "renamed.txt",
 		}))
 		waitForMetricsProcessing()
 		metrics.VerifyCounterMetric(t, ctx, reader, "gcs/upload_bytes_count", attribute.NewSet(), int64(0))

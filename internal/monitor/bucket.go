@@ -82,7 +82,7 @@ func (mb *monitoringBucket) CreateObject(
 	req *gcs.CreateObjectRequest) (*gcs.Object, error) {
 	r := *req
 	if req.Contents != nil {
-		r.Contents = uploadSourceReader{Reader: req.Contents, mh: mb.metricHandle}
+		r.Contents = newUploadSourceReader(req.Contents, mb.metricHandle)
 	}
 	startTime := time.Now()
 	o, err := mb.wrapped.CreateObject(ctx, &r)
