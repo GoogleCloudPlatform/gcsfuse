@@ -541,11 +541,22 @@ cleanup_created_buckets() {
 
     log_info "Found ${#bucket_uris[@]} buckets created during run to cleanup."
 
+    # Refresh gcloud's GCE metadata cache (~/.config/gcloud/gce, 10m TTL) once
+    # synchronously before parallel workers start so concurrent gcloud processes
+    # do not race on non-atomic cache rewrites.
+    gcloud auth list --format='value(account)' >/dev/null 2>&1 || true
+
     # Delete each bucket in its own gcloud storage rm -r call (up to 10 in
-    # parallel) so one failure does not abort sibling deletions and multi-bucket
-    # recursive deletes do not leave HNS objects behind.
-    if ! printf '%s\n' "${bucket_uris[@]}" | xargs -P 10 -I {} \
-        gcloud storage rm -r "gs://{}" --no-user-output-enabled --verbosity=error; then
+    # parallel) so one failure does not abort sibling deletions. Retry once on
+    # failure: on HNS buckets with >=100 unmarked empty folders before live
+    # objects, attempt 1 stops object listing on GCS's empty page while pass 2
+    # deletes all empty folders, so attempt 2 deletes the remaining objects and
+    # bucket cleanly.
+    if ! printf '%s\n' "${bucket_uris[@]}" | xargs -P 10 -n 1 bash -c '
+        bucket="$1"
+        gcloud storage rm -r "gs://${bucket}" --no-user-output-enabled --verbosity=error >/dev/null 2>&1 \
+          || gcloud storage rm -r "gs://${bucket}" --no-user-output-enabled --verbosity=warning
+    ' _; then
         log_error "Failed to delete one or more buckets. These buckets will be cleaned up by the periodic cleanup job."
     fi
 
