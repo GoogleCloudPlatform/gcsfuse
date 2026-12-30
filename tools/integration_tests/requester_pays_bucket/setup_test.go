@@ -131,7 +131,7 @@ func runTests(m *testing.M) int {
 		}
 	}
 	if billingProject == "" {
-		log.Println("Billing project is not set. It must be set using environment variables in GKE envrionment and by replacing the '${BILLING_PROJECT}' string in non-GKE environements.")
+		log.Println("Billing project is not set. It must be set using environment variables in GKE environment and by replacing the '${BILLING_PROJECT}' string in non-GKE environments.")
 		return 1
 	}
 	setup.SetBillingProject(billingProject)
