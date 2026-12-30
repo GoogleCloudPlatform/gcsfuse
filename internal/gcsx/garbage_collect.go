@@ -15,6 +15,7 @@
 package gcsx
 
 import (
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"sync/atomic"
@@ -40,8 +41,14 @@ func garbageCollectOnce(
 	minObjects := make(chan *gcs.MinObject, 100)
 	group.Go(func() (err error) {
 		defer close(minObjects)
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		err = storageutil.ListPrefix(ctx, bucket, tmpObjectPrefix, minObjects)
 		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 			err = fmt.Errorf("ListPrefix: %w", err)
 			return
 		}
@@ -71,34 +78,50 @@ func garbageCollectOnce(
 		return
 	})
 
-	// Delete those objects.
-	group.Go(func() (err error) {
+	// This is the only sweep for this mount. A failed delete shouldn't
+	// prevent cleanup of the remaining stale objects.
+	group.Go(func() error {
+		var firstErr error
+		var failed uint64
 		for name := range staleNames {
-			err = bucket.DeleteObject(
-				ctx,
-				&gcs.DeleteObjectRequest{
-					Name:       name,
-					Generation: 0, // Latest generation of stale object.
-				})
-
-			if err != nil {
-				err = fmt.Errorf("DeleteObject(%q): %w", name, err)
-				return
+			if err := ctx.Err(); err != nil {
+				return err
 			}
-
-			atomic.AddUint64(&objectsDeleted, 1)
+			deleteErr := bucket.DeleteObject(ctx, &gcs.DeleteObjectRequest{
+				Name:       name,
+				Generation: 0, // Latest generation of stale object.
+			})
+			if deleteErr == nil {
+				atomic.AddUint64(&objectsDeleted, 1)
+				continue
+			}
+			// Another mount may have already deleted this object.
+			var notFound *gcs.NotFoundError
+			if errors.As(deleteErr, &notFound) {
+				continue
+			}
+			failed++
+			if firstErr == nil {
+				firstErr = fmt.Errorf("DeleteObject(%q): %w", name, deleteErr)
+			}
 		}
-
-		return
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if firstErr != nil {
+			return fmt.Errorf("failed to delete %d temporary object(s); first error: %w", failed, firstErr)
+		}
+		return nil
 	})
 
 	err = group.Wait()
 	return
 }
 
-// Spread cleanup across [1m, 30m) so simultaneous mounts don't burst LISTs.
+// Keep the old 10-minute minimum for short-lived mounts, but spread LISTs
+// from simultaneous mounts across the next 20 minutes.
 func garbageCollectionDelay(randN func(time.Duration) time.Duration) time.Duration {
-	const minDelay, maxDelay = time.Minute, 30 * time.Minute
+	const minDelay, maxDelay = 10 * time.Minute, 30 * time.Minute
 	return minDelay + randN(maxDelay-minDelay)
 }
 

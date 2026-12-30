@@ -392,9 +392,9 @@ func TestComposeObjectCreator_CleanupTimeout(t *testing.T) {
 		start := time.Now()
 		_, err := h.call()
 
-		assert.Equal(t, 30*time.Second, time.Since(start))
+		assert.Equal(t, 5*time.Second, time.Since(start))
 		assert.ErrorIs(t, err, composeErr)
-		assert.ErrorIs(t, err, context.DeadlineExceeded)
+		assert.NotErrorIs(t, err, context.DeadlineExceeded)
 	})
 }
 
@@ -409,22 +409,21 @@ func TestComposeObjectCreator_ComposeObjectsFails_DeleteObjectFails(t *testing.T
 	h.bucket.On("CreateObject", mock.Anything, mock.Anything).
 		Return(tmpObject, nil)
 
-	// ComposeObjects
+	composeErr := errors.New("compose failed")
 	h.bucket.On("ComposeObjects", mock.Anything, mock.Anything).
-		Return((*gcs.Object)(nil), errors.New("compose failed"))
+		Return((*gcs.Object)(nil), composeErr)
 
-	// DeleteObject fails
-	h.bucket.On("DeleteObject", mock.Anything, mock.MatchedBy(func(r *gcs.DeleteObjectRequest) bool {
-		return r.Name == tmpObject.Name
-	})).Return(errors.New("delete failed"))
+	// A typed cleanup error must not change the caller's errno mapping.
+	deleteErr := &gcs.PreconditionError{Err: errors.New("delete failed")}
+	h.bucket.On("DeleteObject", mock.Anything, &gcs.DeleteObjectRequest{Name: tmpObject.Name}).
+		Return(deleteErr).Once()
 
-	// Call
 	_, err := h.call()
 
 	h.assert.ErrorContains(err, "ComposeObjects")
-	h.assert.ErrorContains(err, "compose failed")
-	h.assert.ErrorContains(err, "DeleteObject")
-	h.assert.ErrorContains(err, "delete failed")
+	h.assert.ErrorIs(err, composeErr)
+	h.assert.NotErrorIs(err, deleteErr)
+	h.bucket.AssertExpectations(t)
 }
 
 func TestComposeObjectCreator_ComposeSucceeds(t *testing.T) {

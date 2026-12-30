@@ -123,9 +123,9 @@ when writing large files.
 #### Notes
 
 - Staged appends that use compose create temporary objects under `.gcsfuse_tmp/`.
-  On writable mounts, Cloud Storage FUSE scans this prefix once per bucket
-  after a random delay of 1–30 minutes and deletes objects last updated at least
-  30 minutes ago. As a safeguard against temporary objects left behind after
+  Unless mounted with `-o ro`, Cloud Storage FUSE scans this prefix once per
+  non-zonal bucket after a random delay of 10–30 minutes. It deletes objects
+  last updated at least 30 minutes ago. To clean up objects left behind after
   a crash, consider configuring an
   [Object Lifecycle Management (OLM)](https://cloud.google.com/storage/docs/lifecycle#delete)
   `Delete` rule with `matchesPrefix: [".gcsfuse_tmp/"]` and `age: 1` (one day).

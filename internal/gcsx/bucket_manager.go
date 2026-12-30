@@ -265,11 +265,10 @@ func (bm *bucketManager) SetUpBucket(
 		b,
 		bm.config.RapidWrite != cfg.RapidWriteStrategyDisabled)
 
-	// Fetch bucket type from storage layout api and set bucket type.
-	b.BucketType()
-
-	// Read-only mounts must not list or delete temporary objects for cleanup.
-	if !bm.config.IsReadOnly {
+	// Read-only mounts must not delete objects, and zonal buckets don't
+	// support compose, so neither needs a temporary-object sweep.
+	bt := b.BucketType()
+	if !bm.config.IsReadOnly && !bt.Zonal {
 		go garbageCollect(bm.gcCtx, bm.config.TmpObjectPrefix, sb)
 	}
 

@@ -17,6 +17,7 @@ package gcsx
 import (
 	"context"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -84,12 +85,12 @@ func TestNewBucketManager(t *testing.T) {
 
 type listCountingMetrics struct {
 	metrics.MetricHandle
-	lists int64
+	lists atomic.Int64
 }
 
 func (m *listCountingMetrics) GcsRequestCount(inc int64, method metrics.GcsMethod) {
 	if method == metrics.GcsMethodListObjectsAttr {
-		m.lists += inc
+		m.lists.Add(inc)
 	}
 }
 
@@ -97,23 +98,32 @@ func TestSetUpBucket_GarbageCollection(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		readOnly  bool
+		zonal     bool
 		wantLists int64
 	}{
 		{name: "read-only", readOnly: true, wantLists: 0},
 		{name: "writable", wantLists: 1},
+		{name: "zonal", zonal: true, wantLists: 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			name := canned.FakeBucketName
+			var handle storage.StorageHandle
+			if tc.zonal {
+				_, handle, _ = setupTest(t)
+				name = TestBucketName
+			}
 			synctest.Test(t, func(t *testing.T) {
 				m := &listCountingMetrics{MetricHandle: metrics.NewNoopMetrics()}
-				bm := NewBucketManager(BucketConfig{TmpObjectPrefix: prefix, IsReadOnly: tc.readOnly}, nil, m)
+				bm := NewBucketManager(BucketConfig{TmpObjectPrefix: prefix, IsReadOnly: tc.readOnly}, handle, m)
 				defer bm.ShutDown()
-				_, err := bm.SetUpBucket(t.Context(), canned.FakeBucketName, false, m)
+				bucket, err := bm.SetUpBucket(t.Context(), name, false, m)
 				require.NoError(t, err)
+				require.Equal(t, tc.zonal, bucket.BucketType().Zonal)
 
 				// Advance past the entire jitter window without any user operations.
 				time.Sleep(time.Hour)
 				synctest.Wait()
-				assert.Equal(t, tc.wantLists, m.lists)
+				assert.Equal(t, tc.wantLists, m.lists.Load())
 			})
 		})
 	}

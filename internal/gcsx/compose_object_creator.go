@@ -24,6 +24,7 @@ import (
 
 	"context"
 
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/logger"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/gcs"
 )
 
@@ -110,8 +111,9 @@ func (oc *composeObjectCreator) Create(
 	// On success, DeleteSourceObjects deletes it atomically.
 	defer func() {
 		if err != nil {
-			// A FUSE interrupt can cancel the compose. Give cleanup its own deadline.
-			cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+			// A FUSE interrupt can cancel the compose. Give cleanup its own
+			// short deadline because the caller holds the inode lock.
+			cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 			defer cancel()
 			deleteErr := oc.bucket.DeleteObject(
 				cleanupCtx,
@@ -122,7 +124,8 @@ func (oc *composeObjectCreator) Create(
 			// GCS may have completed the compose and deleted tmp despite a lost response.
 			var notFound *gcs.NotFoundError
 			if deleteErr != nil && !errors.As(deleteErr, &notFound) {
-				err = errors.Join(err, fmt.Errorf("DeleteObject: %w", deleteErr))
+				// Keep cleanup errors out of the compose error's errno mapping.
+				logger.Warnf("Failed to delete temporary object %q: %v", tmp.Name, deleteErr)
 			}
 		}
 	}()
