@@ -1452,7 +1452,7 @@ func TestApplyOptimizations(t *testing.T) {
 					"machine-type":              "a2-megagpu-16g",
 				},
 				conditions: map[string]any{
-					"write.experimental-enable-parallel-upload": true,
+					"write.rapid-write": "experimental-parallel-uploads",
 				},
 				input:           &OptimizationInput{BucketType: BucketTypeRCU},
 				expectOptimized: false,
@@ -1469,10 +1469,10 @@ func TestApplyOptimizations(t *testing.T) {
 				expectedValue:   1,
 			},
 			{
-				name:   "bucket_type_rcu_write.experimental-enable-parallel-upload_true",
+				name:   "bucket_type_rcu_write.rapid-write_experimental-parallel-uploads",
 				config: Config{Profile: ""},
 				conditions: map[string]any{
-					"write.experimental-enable-parallel-upload": true,
+					"write.rapid-write": "experimental-parallel-uploads",
 				},
 				userSetFlags:    map[string]any{},
 				input:           &OptimizationInput{BucketType: BucketTypeRCU},

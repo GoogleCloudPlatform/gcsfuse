@@ -226,7 +226,7 @@ func isValidMetadataCache(v *viper.Viper, c *MetadataCacheConfig) error {
 }
 
 func isValidWriteStreamingConfig(wc *WriteConfig) error {
-	if !wc.EnableStreamingWrites {
+	if !wc.EnableStreamingWrites && wc.RapidWrite != RapidWriteStrategyExperimentalParallelUploads {
 		return nil
 	}
 
@@ -241,9 +241,9 @@ func isValidWriteStreamingConfig(wc *WriteConfig) error {
 		return fmt.Errorf("invalid value of write-block-size-mb; must be a multiple of 0.25")
 	}
 	if !(wc.MaxBlocksPerFile == -1 || wc.MaxBlocksPerFile >= 1) {
-		return fmt.Errorf("invalid value of write-max-blocks-per-file: %d; should be >=1 or -1 (for infinite)", wc.MaxBlocksPerFile)
+		return fmt.Errorf("invalid value of write-max-blocks-per-file: %d; should be >=1 or -1 (for a CPU-based limit)", wc.MaxBlocksPerFile)
 	}
-	if wc.GlobalMaxBlocks < -1 {
+	if wc.EnableStreamingWrites && wc.GlobalMaxBlocks < -1 {
 		return fmt.Errorf("invalid value of write-global-max-blocks: %d; should be >=0 or -1 (for infinite)", wc.GlobalMaxBlocks)
 	}
 	return nil
@@ -304,7 +304,7 @@ func isValidTraceConfig(t *TraceConfig) error {
 
 func isValidChunkRetryDeadlineForRetriesConfig(chunkRetryDeadlineSecs int64) error {
 	if chunkRetryDeadlineSecs < 0 || chunkRetryDeadlineSecs > maxSupportedTTLInSeconds {
-		return fmt.Errorf("invalid value for chunk-retry-deadline-secs: %d; should be >= 0 (0 for infinite)", chunkRetryDeadlineSecs)
+		return fmt.Errorf("invalid value for chunk-retry-deadline-secs: %d; should be between 0 and %d (0 uses the Go Storage SDK default of 32s)", chunkRetryDeadlineSecs, maxSupportedTTLInSeconds)
 	}
 	return nil
 }

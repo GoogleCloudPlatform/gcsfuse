@@ -250,7 +250,7 @@ var AllFlagOptimizationRules = map[string]shared.OptimizationRules{"gcs-connecti
 				"rcu",
 			},
 			Conditions: map[string]any{
-				"write.experimental-enable-parallel-upload": true,
+				"write.rapid-write": "experimental-parallel-uploads",
 			},
 			Value: int64(4),
 		},
@@ -895,8 +895,6 @@ type WriteConfig struct {
 
 	EnableStreamingWrites bool `yaml:"enable-streaming-writes"`
 
-	ExperimentalEnableParallelUpload bool `yaml:"experimental-enable-parallel-upload"`
-
 	FinalizeFileForRapid bool `yaml:"finalize-file-for-rapid"`
 
 	GlobalMaxBlocks int64 `yaml:"global-max-blocks"`
@@ -916,7 +914,7 @@ func BuildFlagSet(flagSet *pflag.FlagSet) error {
 
 	flagSet.StringP("cache-dir", "", "", "Enables file-caching. Specifies the directory to use for file-cache.")
 
-	flagSet.IntP("chunk-retry-deadline-secs", "", 120, "We send larger file uploads in 16 MiB (Legacy Writes) or 32MiB (Streaming Writes) chunks. This flag controls the overall duration that GCSFuse would keep retrying for a single chunk upload completion. 0 means infinity duration for chunk retries.")
+	flagSet.IntP("chunk-retry-deadline-secs", "", 120, "We send larger file uploads in 16 MiB (Legacy Writes) or 32MiB (Streaming Writes) chunks. This flag controls the overall duration that GCSFuse would keep retrying for a single chunk upload completion. 0 uses the Go Storage SDK default of 32 seconds.")
 
 	if err := flagSet.MarkHidden("chunk-retry-deadline-secs"); err != nil {
 		return err
@@ -1183,12 +1181,6 @@ func BuildFlagSet(flagSet *pflag.FlagSet) error {
 	flagSet.BoolP("experimental-enable-otel-metrics", "", false, "Enable OpenTelemetry metrics exporting. Must also set cloud-metrics-export-interval-secs > 0 to take effect.")
 
 	if err := flagSet.MarkHidden("experimental-enable-otel-metrics"); err != nil {
-		return err
-	}
-
-	flagSet.BoolP("experimental-enable-parallel-upload", "", false, "Enables experimental parallel uploads to write to the RAPID storage class on RCU buckets.")
-
-	if err := flagSet.MarkHidden("experimental-enable-parallel-upload"); err != nil {
 		return err
 	}
 
@@ -1616,7 +1608,7 @@ func BuildFlagSet(flagSet *pflag.FlagSet) error {
 
 	flagSet.IntP("write-global-max-blocks", "", 4, "Specifies the maximum number of blocks available for streaming writes across all files. The value should be >= 0 or -1 (for infinite blocks). A value of 0 disables streaming writes.")
 
-	flagSet.IntP("write-max-blocks-per-file", "", 1, "Specifies the maximum number of blocks to be used by a single file for streaming writes. The value should be >= 1 or -1 (for infinite blocks).")
+	flagSet.IntP("write-max-blocks-per-file", "", 1, "Specifies the maximum number of blocks to be used by a single file for streaming writes. The value should be >= 1 or -1 (for a CPU-based limit).")
 
 	if err := flagSet.MarkHidden("write-max-blocks-per-file"); err != nil {
 		return err
@@ -1848,10 +1840,6 @@ func BindFlags(v *viper.Viper, flagSet *pflag.FlagSet) error {
 	}
 
 	if err := v.BindPFlag("metrics.experimental-enable-otel-metrics", flagSet.Lookup("experimental-enable-otel-metrics")); err != nil {
-		return err
-	}
-
-	if err := v.BindPFlag("write.experimental-enable-parallel-upload", flagSet.Lookup("experimental-enable-parallel-upload")); err != nil {
 		return err
 	}
 

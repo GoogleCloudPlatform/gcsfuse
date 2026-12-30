@@ -63,12 +63,10 @@ func GetResolvedPath(filePath string) (resolvedPath string, err error) {
 
 	// We reach here, when relative path starts with . or .. or other than (/ or ~)
 	gcsfuseParentProcessDir, _ := os.LookupEnv(GCSFUSE_PARENT_PROCESS_DIR)
-	gcsfuseParentProcessDir = strings.TrimSpace(gcsfuseParentProcessDir)
 	if gcsfuseParentProcessDir == "" {
 		return filepath.Abs(filePath)
-	} else {
-		return filepath.Join(gcsfuseParentProcessDir, filePath), err
 	}
+	return filepath.Join(gcsfuseParentProcessDir, filePath), nil
 }
 
 // MiBsToBytes returns the bytes equivalent

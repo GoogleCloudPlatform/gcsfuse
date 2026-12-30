@@ -219,7 +219,6 @@ func (config *Config) ToProto() *pb.Config {
 		IsGcsAuthS2AAddressSet:                                config.GcsAuth.S2aAddress != "",
 		IsGcsAuthS2ASpiffeIdSet:                               config.GcsAuth.S2aSpiffeId != "",
 		WriteRapidWrite:                                       TruncateProtoString(string(config.Write.RapidWrite), MaxProtoStringLen),
-		WriteExperimentalEnableParallelUpload:                 config.Write.ExperimentalEnableParallelUpload,
 		FileSystemDisableSymlinks:                             config.FileSystem.DisableSymlinks,
 		FileSystemFuseNumReaders:                              config.FileSystem.FuseNumReaders,
 	}

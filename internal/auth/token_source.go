@@ -24,6 +24,7 @@ import (
 	"net/url"
 	"time"
 
+	"cloud.google.com/go/auth"
 	"golang.org/x/oauth2"
 )
 
@@ -34,10 +35,29 @@ func newProxyTokenSource(
 	endpoint string,
 	reuseTokenFromUrl bool,
 ) (ts oauth2.TokenSource, err error) {
+	client, endpoint, err := newProxyClient(endpoint)
+	if err != nil {
+		return nil, err
+	}
+
+	ts = proxyTokenSource{
+		ctx:      ctx,
+		endpoint: endpoint,
+		client:   client,
+	}
+	if reuseTokenFromUrl {
+		return oauth2.ReuseTokenSource(nil, ts), nil
+	}
+	return ts, nil
+}
+
+// newProxyClient returns the HTTP client and request URL for a token endpoint.
+// "unix://" endpoints are reached over the Unix socket at the URL path, with
+// the request path and query taken from the URL fragment (or query).
+func newProxyClient(endpoint string) (*http.Client, string, error) {
 	u, err := url.Parse(endpoint)
 	if err != nil {
-		err = fmt.Errorf("newProxyTokenSource cannot parse endpoint %s: %w", endpoint, err)
-		return nil, err
+		return nil, "", fmt.Errorf("newProxyTokenSource cannot parse endpoint %s: %w", endpoint, err)
 	}
 
 	client := &http.Client{}
@@ -51,7 +71,7 @@ func newProxyTokenSource(
 		if escapedFragment := u.EscapedFragment(); escapedFragment != "" {
 			relURL, err := url.Parse(escapedFragment)
 			if err != nil {
-				return nil, fmt.Errorf("parsing fragment %q: %w", escapedFragment, err)
+				return nil, "", fmt.Errorf("parsing fragment %q: %w", escapedFragment, err)
 			}
 			targetURL := url.URL{
 				Scheme:   "http",
@@ -70,16 +90,7 @@ func newProxyTokenSource(
 			endpoint = targetURL.String()
 		}
 	}
-
-	ts = proxyTokenSource{
-		ctx:      ctx,
-		endpoint: endpoint,
-		client:   client,
-	}
-	if reuseTokenFromUrl {
-		return oauth2.ReuseTokenSource(nil, ts), nil
-	}
-	return ts, nil
+	return client, endpoint, nil
 }
 
 type proxyTokenSource struct {
@@ -94,10 +105,19 @@ const (
 )
 
 func (ts proxyTokenSource) Token() (token *oauth2.Token, err error) {
-	req, err := http.NewRequest(http.MethodGet, ts.endpoint, nil)
+	token, resp, body, err := fetchProxyToken(context.Background(), ts.client, ts.endpoint)
+	if resp != nil {
+		return nil, &oauth2.RetrieveError{Response: resp, Body: body}
+	}
+	return token, err
+}
+
+// fetchProxyToken fetches a token from a token endpoint, bound to ctx. For a
+// non-2xx response it returns the response and body (and no token or error).
+func fetchProxyToken(ctx context.Context, client *http.Client, endpoint string) (token *oauth2.Token, errResp *http.Response, errBody []byte, err error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		err = fmt.Errorf("proxyTokenSource cannot create request: %w", err)
-		return nil, err
+		return nil, nil, nil, fmt.Errorf("proxyTokenSource cannot create request: %w", err)
 	}
 	// The token endpoint speaks the GCE metadata server protocol, either the
 	// metadata server itself or a proxy in front of it. Those servers require
@@ -107,10 +127,9 @@ func (ts proxyTokenSource) Token() (token *oauth2.Token, err error) {
 	// harmless for endpoints that do not check it.
 	req.Header.Set(metadataFlavorHeader, metadataFlavorValue)
 
-	resp, err := ts.client.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
-		err = fmt.Errorf("proxyTokenSource cannot fetch token: %w", err)
-		return nil, err
+		return nil, nil, nil, fmt.Errorf("proxyTokenSource cannot fetch token: %w", err)
 	}
 	defer func() {
 		_ = resp.Body.Close()
@@ -118,30 +137,57 @@ func (ts proxyTokenSource) Token() (token *oauth2.Token, err error) {
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		err = fmt.Errorf("proxyTokenSource cannot load body: %w", err)
-		return nil, err
+		return nil, nil, nil, fmt.Errorf("proxyTokenSource cannot load body: %w", err)
 	}
 
 	if c := resp.StatusCode; c < 200 || c >= 300 {
-		err = &oauth2.RetrieveError{
-			Response: resp,
-			Body:     body,
-		}
-		return nil, err
+		return nil, resp, body, nil
 	}
 
 	token = &oauth2.Token{}
-	err = json.Unmarshal(body, token)
-	if err != nil {
-		err = fmt.Errorf("proxyTokenSource cannot decode body: %w", err)
-		return nil, err
+	if err := json.Unmarshal(body, token); err != nil {
+		return nil, nil, nil, fmt.Errorf("proxyTokenSource cannot decode body: %w", err)
 	}
 
 	if token.ExpiresIn != 0 && token.Expiry.IsZero() {
 		token.Expiry = time.Now().Add(time.Duration(token.ExpiresIn) * time.Second)
 	}
 
-	return token, nil
+	return token, nil, nil, nil
+}
+
+// proxyTokenProvider is the context-aware auth.TokenProvider equivalent of
+// proxyTokenSource: the HTTP request is bound to the caller's context, so
+// deadlines and cancellation (e.g. per-attempt retry deadlines) apply to it.
+type proxyTokenProvider struct {
+	endpoint string
+	client   *http.Client
+}
+
+func (p proxyTokenProvider) Token(ctx context.Context) (*auth.Token, error) {
+	tok, resp, body, err := fetchProxyToken(ctx, p.client, p.endpoint)
+	if resp != nil {
+		return nil, &auth.Error{Response: resp, Body: body}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &auth.Token{Value: tok.AccessToken, Type: tok.Type(), Expiry: tok.Expiry}, nil
+}
+
+// NewTokenProviderFromURL returns a context-aware auth.TokenProvider that
+// fetches access tokens from tokenUrl. If reuseTokenFromUrl is set, tokens are
+// cached (and refreshed near expiry) by go/auth's cached token provider.
+func NewTokenProviderFromURL(tokenUrl string, reuseTokenFromUrl bool) (auth.TokenProvider, error) {
+	client, endpoint, err := newProxyClient(tokenUrl)
+	if err != nil {
+		return nil, err
+	}
+	var tp auth.TokenProvider = proxyTokenProvider{endpoint: endpoint, client: client}
+	if reuseTokenFromUrl {
+		tp = auth.NewCachedTokenProvider(tp, nil)
+	}
+	return tp, nil
 }
 
 func NewTokenSourceFromURL(ctx context.Context, tokenUrl string, reuseTokenFromUrl bool) (tokenSrc oauth2.TokenSource, err error) {

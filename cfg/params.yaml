@@ -35,7 +35,10 @@
 
 # Add retired proto-tag numbers here when deleted from active params list.
 # Preserves tag reservation for Protobuf schema generation.
-retired-params: [47, 154]
+# A flag cherry-picked from master to a release branch keeps its master
+# proto-tag. If that skips newer master tags, add them here on the release
+# branch.
+retired-params: [47, 154, 163]
 # Example of retired parameters entry:
 #   retired-params: [28, 42]
 
@@ -869,7 +872,7 @@ params:
     type: "int"
     usage: >-
       We send larger file uploads in 16 MiB (Legacy Writes) or 32MiB (Streaming Writes) chunks. This flag controls the overall duration
-      that GCSFuse would keep retrying for a single chunk upload completion. 0 means infinity duration for chunk retries.
+      that GCSFuse would keep retrying for a single chunk upload completion. 0 uses the Go Storage SDK default of 32 seconds.
     default: "120"
     hide-flag: true
 
@@ -1570,14 +1573,6 @@ params:
     usage: "Enables streaming uploads during write file operation."
     default: true
 
-  - config-path: "write.experimental-enable-parallel-upload"
-    proto-tag: 163
-    flag-name: "experimental-enable-parallel-upload"
-    type: "bool"
-    usage: "Enables experimental parallel uploads to write to the RAPID storage class on RCU buckets."
-    default: false
-    hide-flag: true
-
   - config-path: "write.finalize-file-for-rapid"
     proto-tag: 156
     flag-name: "finalize-file-for-rapid"
@@ -1614,7 +1609,7 @@ params:
     type: "int"
     usage: >-
       Specifies the maximum number of blocks to be used by a single file for
-      streaming writes. The value should be >= 1 or -1 (for infinite blocks).
+      streaming writes. The value should be >= 1 or -1 (for a CPU-based limit).
     default: 1
     hide-flag: true
     optimizations:
@@ -1622,7 +1617,7 @@ params:
         # TODO(b/584557180): 4 is a placeholder value; update once experiments complete and the optimal value is determined.
         - bucket-type: "rcu"
           conditions:
-            write.experimental-enable-parallel-upload: true
+            write.rapid-write: "experimental-parallel-uploads"
           value: 4
 
   - config-path: "write.rapid-write"

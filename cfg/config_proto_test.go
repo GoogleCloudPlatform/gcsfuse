@@ -242,7 +242,7 @@ func TestTruncateProtoString_ValidValuesUnchanged(t *testing.T) {
 	validValues := []string{
 		HTTP1, HTTP2, GRPC, HTTPMtls,
 		string(DirectPathOnly), string(DirectPathWithFallback),
-		string(RapidWriteStrategyEnabled), string(RapidWriteStrategyDisabled),
+		string(RapidWriteStrategyEnabled), string(RapidWriteStrategyDisabled), string(RapidWriteStrategyExperimentalParallelUploads),
 		ProfileAIMLTraining, ProfileAIMLServing, ProfileAIMLCheckpointing,
 	}
 	for severity := range severityRanking {

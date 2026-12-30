@@ -468,14 +468,14 @@ func setupGRPCMetricsFixture(ctx context.Context, t *testing.T, opts grpcMetrics
 	t.Setenv("GOOGLE_CLOUD_PROJECT", "test-project")
 	t.Setenv("GOOGLE_CLOUD_DISABLE_DIRECT_PATH", "true")
 	if opts.enableOTelMetrics {
-		t.Setenv("GCP_STORAGE_GO_ENABLE_OTEL_METRICS", "true")
+		t.Setenv("GOOGLE_CLOUD_GO_STORAGE_ENABLE_METRICS", "true")
 	} else {
-		t.Setenv("GCP_STORAGE_GO_ENABLE_OTEL_METRICS", "false")
+		t.Setenv("GOOGLE_CLOUD_GO_STORAGE_ENABLE_METRICS", "false")
 	}
 	if opts.enableOTelDebugMetrics {
-		t.Setenv("GCP_STORAGE_GO_ENABLE_OTEL_DEBUG_METRICS", "true")
+		t.Setenv("GOOGLE_CLOUD_GO_STORAGE_ENABLE_DEBUG_METRICS", "true")
 	} else {
-		t.Setenv("GCP_STORAGE_GO_ENABLE_OTEL_DEBUG_METRICS", "false")
+		t.Setenv("GOOGLE_CLOUD_GO_STORAGE_ENABLE_DEBUG_METRICS", "false")
 	}
 	if opts.enableReadStallRetry {
 		t.Setenv("DYNAMIC_READ_REQ_INCREASE_RATE", "")
@@ -517,6 +517,12 @@ func setupGRPCMetricsFixture(ctx context.Context, t *testing.T, opts grpcMetrics
 	if opts.failAuthTokenRefresh {
 		maxRetryAttempts = 1
 	}
+	writeConfig := cfg.WriteConfig{
+		EnableStreamingWrites: opts.enableStreamingWrites,
+		BlockSizeMb:           1,
+		MaxBlocksPerFile:      10,
+		GlobalMaxBlocks:       4,
+	}
 	clientConfig := storageutil.StorageClientConfig{
 		ClientProtocol:    cfg.GRPC,
 		CustomEndpoint:    lis.Addr().String(),
@@ -528,7 +534,7 @@ func setupGRPCMetricsFixture(ctx context.Context, t *testing.T, opts grpcMetrics
 		RetryMultiplier:   2,
 		MaxRetrySleep:     5 * time.Millisecond,
 		MetricHandle:      mh,
-		WriteConfig:       &cfg.WriteConfig{},
+		WriteConfig:       &writeConfig,
 	}
 	if opts.useTLSAndAuth {
 		clientConfig.KeyFile = writeFakeServiceAccountKeyFile(t, "http://"+metadataAddr+"/token")
@@ -569,12 +575,7 @@ func setupGRPCMetricsFixture(ctx context.Context, t *testing.T, opts grpcMetrics
 	server, err := fs.NewFileSystem(ctx, &fs.ServerConfig{
 		SequentialReadSizeMb: 200,
 		NewConfig: &cfg.Config{
-			Write: cfg.WriteConfig{
-				EnableStreamingWrites: opts.enableStreamingWrites,
-				BlockSizeMb:           1,
-				MaxBlocksPerFile:      10,
-				GlobalMaxBlocks:       4,
-			},
+			Write: writeConfig,
 			Read: cfg.ReadConfig{
 				BlockSizeMb:        1,
 				MaxBlocksPerHandle: 10,

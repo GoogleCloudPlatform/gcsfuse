@@ -25,9 +25,32 @@ function get_metadata() {
   curl -sSf --retry 5 -H "Metadata-Flavor: Google" "${METADATA_URL}/$1"
 }
 
-# Prints the value of the given instance metadata attribute, or nothing if it is not set.
+# Prints the value of the given instance metadata attribute, or nothing if it is not set (HTTP 404).
+# Exits non-zero on any other HTTP status or curl failure.
 function get_metadata_attribute() {
-  get_metadata "instance/attributes/$1" 2>/dev/null || true
+  local key=$1
+  local tmp_file http_code curl_rc=0
+  tmp_file=$(mktemp) || return 1
+  http_code=$(curl -sS --retry 5 -H "Metadata-Flavor: Google" \
+    -o "$tmp_file" -w "%{http_code}" \
+    "${METADATA_URL}/instance/attributes/${key}") || curl_rc=$?
+  if [[ "$curl_rc" -ne 0 ]]; then
+    rm -f "$tmp_file"
+    echo "Error: Failed to read metadata attribute '${key}' (curl exit ${curl_rc})." >&2
+    return "$curl_rc"
+  fi
+  if [[ "$http_code" == "200" ]]; then
+    cat "$tmp_file"
+    rm -f "$tmp_file"
+    return 0
+  elif [[ "$http_code" == "404" ]]; then
+    rm -f "$tmp_file"
+    return 0
+  else
+    echo "Error: Unexpected HTTP ${http_code} reading metadata attribute '${key}': $(cat "$tmp_file")" >&2
+    rm -f "$tmp_file"
+    return 1
+  fi
 }
 
 # Runs curl with the given arguments, authenticated as the VM service account. The access token is passed in a
@@ -46,21 +69,54 @@ function curl_with_vm_credentials() {
 # Read the run configuration and the release details before any other setup step. Only curl and the metadata server
 # are used for this, so that a failure in a later step (e.g. installing packages or gcloud) can still be reported.
 CUSTOM_BUCKET=$(get_metadata_attribute custom_bucket)
+UPLOAD_BUCKET=$(get_metadata_attribute UPLOAD_BUCKET)
 RUN_ON_ZB_ONLY=$(get_metadata_attribute run-on-zb-only)
 RUN_READ_CACHE_TESTS_ONLY=$(get_metadata_attribute run-read-cache-only)
 RUN_LIGHT_TEST=$(get_metadata_attribute run-light-test)
+META_RELEASE_VERSION=$(get_metadata_attribute RELEASE_VERSION)
+META_COMMIT_HASH=$(get_metadata_attribute COMMIT_HASH)
 
-# If CUSTOM_BUCKET is empty, use the release-packages bucket as default. When a custom bucket is provided, this script
-# will use the provided bucket to fetch details.txt file for the run and will upload the results to that bucket,
-# specially useful for testing.
-BUCKET_NAME_TO_USE=${CUSTOM_BUCKET:-"gcsfuse-release-packages"}
+# Release artifacts and test-logs bucket (stores Stage 2 pre-built .deb/.rpm packages, build logs,
+# and Stage 6 logs*.txt/success*.txt/failure_logs — separate from the E2E test-data buckets mounted
+# by `go test --testbucket`).
+#
+# Precedence: custom_bucket > UPLOAD_BUCKET > gcsfuse-release-packages (legacy fallback only).
+# UPLOAD_BUCKET and custom_bucket are intentionally kept separate:
+# - custom_bucket is used for manual standalone VM testing without a Stage 2 package build, so it
+#   skips pre-built .deb/.rpm installation and compiles GCSFuse from source (INSTALL_FROM_SOURCE=true).
+# - UPLOAD_BUCKET is passed by Louhi pipelines (prod, dev, nightly) where Stage 2 already built
+#   packages into gs://${UPLOAD_BUCKET}/v${RELEASE_VERSION}/ and Stage 6 must install and test those
+#   pre-built packages rather than building from source.
+INSTALL_FROM_SOURCE=false
+if [[ -n "$CUSTOM_BUCKET" ]]; then
+  INSTALL_FROM_SOURCE=true
+fi
 
-#details.txt file contains the release version and commit hash of the current release.
-# Using dynamic bucket.
+# details.txt contains: line 1 = release version, line 2 = commit hash, line 3 = VM instance name.
+# Prefer VM metadata attributes (set by multi-project Louhi stages to avoid shared version-detail/details.txt races).
+# Require RELEASE_VERSION, COMMIT_HASH, and UPLOAD_BUCKET all-or-nothing so a partial/failed metadata read
+# never silently falls back to shared details.txt or the prod release bucket.
 DETAILS_FILE=$(pwd)/details.txt
-curl_with_vm_credentials -o "$DETAILS_FILE" "https://storage.googleapis.com/${BUCKET_NAME_TO_USE}/version-detail/details.txt"
-# Writing VM instance name to details.txt (Format: release-test-<os-name>)
-get_metadata instance/name >>"$DETAILS_FILE"
+VM_NAME=$(get_metadata instance/name)
+if [[ -z "$VM_NAME" ]]; then
+  echo "Error: Failed to read non-empty instance/name from metadata server." >&2
+  exit 1
+fi
+if [[ -n "$META_RELEASE_VERSION" || -n "$META_COMMIT_HASH" || -n "$UPLOAD_BUCKET" ]]; then
+  if [[ -z "$META_RELEASE_VERSION" || -z "$META_COMMIT_HASH" || -z "$UPLOAD_BUCKET" ]]; then
+    echo "Error: Partial release metadata detected (RELEASE_VERSION='${META_RELEASE_VERSION}', COMMIT_HASH='${META_COMMIT_HASH}', UPLOAD_BUCKET='${UPLOAD_BUCKET}'). All three must be set together." >&2
+    exit 1
+  fi
+  BUCKET_NAME_TO_USE="${CUSTOM_BUCKET:-$UPLOAD_BUCKET}"
+  printf '%s\n%s\n%s\n' "$META_RELEASE_VERSION" "$META_COMMIT_HASH" "$VM_NAME" > "$DETAILS_FILE"
+else
+  BUCKET_NAME_TO_USE="${CUSTOM_BUCKET:-gcsfuse-release-packages}"
+  if ! curl_with_vm_credentials -o "$DETAILS_FILE" "https://storage.googleapis.com/${BUCKET_NAME_TO_USE}/version-detail/details.txt"; then
+    echo "Error: Failed to fetch version-detail/details.txt from gs://${BUCKET_NAME_TO_USE} and release metadata was not set." >&2
+    exit 1
+  fi
+  printf '%s\n' "$VM_NAME" >> "$DETAILS_FILE"
+fi
 # GCS location for the results of this run: v<release version>/<VM instance name> in the bucket. Not stored in a
 # VERSION variable, because sourcing /etc/os-release below overwrites VERSION.
 RESULTS_URL="https://storage.googleapis.com/${BUCKET_NAME_TO_USE}/v$(sed -n 1p "$DETAILS_FILE")/$(sed -n 3p "$DETAILS_FILE")"
@@ -145,6 +201,7 @@ export PATH=/usr/local/google-cloud-sdk/bin:$PATH
 gcloud version && rm gcloud.tar.gz
 
 echo "BUCKET_NAME_TO_USE set to: \"${BUCKET_NAME_TO_USE}\""
+echo "INSTALL_FROM_SOURCE set to: \"${INSTALL_FROM_SOURCE}\""
 echo "RUN_ON_ZB_ONLY flag set to : \"${RUN_ON_ZB_ONLY}\""
 echo "RUN_READ_CACHE_TESTS_ONLY flag set to : \"${RUN_READ_CACHE_TESTS_ONLY}\""
 echo "RUN_LIGHT_TEST flag set to : \"${RUN_LIGHT_TEST}\""
@@ -242,12 +299,37 @@ HOMEDIR="/home/${USERNAME}"
 create_user "$USERNAME" "$HOMEDIR" "$DETAILS_FILE"
 grant_sudo  "$USERNAME" "$HOMEDIR"
 
+VM_PROJECT_ID=$(get_metadata project/project-id)
+VM_ZONE=$(basename "$(get_metadata instance/zone)")
+VM_REGION="${VM_ZONE%-*}"
+if [[ -z "$VM_PROJECT_ID" || -z "$VM_ZONE" || "$VM_ZONE" != *-* || -z "$VM_REGION" ]]; then
+  echo "Error: Failed to determine VM project/zone from GCE metadata (project=${VM_PROJECT_ID}, zone=${VM_ZONE})." >&2
+  exit 1
+fi
 
 # Run the following as starterscriptuser
-sudo -u starterscriptuser bash -c '
+sudo -u starterscriptuser env VM_PROJECT_ID="$VM_PROJECT_ID" VM_REGION="$VM_REGION" bash -c '
 # Exit immediately if a command exits with a non-zero status.
 set -e
 # Print commands and their arguments as they are executed.
+
+function cleanup_created_buckets() {
+    if [[ -z "${CREATED_BUCKETS_FILE:-}" || ! -f "$CREATED_BUCKETS_FILE" ]]; then
+      return 0
+    fi
+    local -a uris=()
+    local b
+    while IFS= read -r b; do
+      if [[ -n "$b" ]]; then
+        uris+=("gs://${b}")
+      fi
+    done < <(sort -u "$CREATED_BUCKETS_FILE")
+    if [[ "${#uris[@]}" -gt 0 ]]; then
+      echo "Cleaning up ${#uris[@]} remaining temporary test bucket(s)..."
+      gcloud storage rm -r "${uris[@]}" --no-user-output-enabled --verbosity=error || true
+    fi
+    rm -f "$CREATED_BUCKETS_FILE"
+}
 
 function cleanup() {
     # Capture the exit code and the command that triggered the exit before any other command overwrites them.
@@ -260,6 +342,9 @@ function cleanup() {
       echo "e2e_test.sh exited with code ${script_exit_code} while running: ${last_command}" &>> "$LOG_FILE"
       echo "See the startup-script output in the VM serial console for details." &>> "$LOG_FILE"
     fi
+    # Delete temporary test buckets before uploading logs/success markers, since Louhi
+    # deletes passing VMs as soon as those markers appear.
+    cleanup_created_buckets
     # exit_status is only filled in by the test runs at the end of this script, after log_based_on_exit_status is
     # defined. If no test ran (e.g. a setup step failed), only upload LOG_FILE. upload_missing_logs in the root part
     # of this script then uploads a failure log for every other expected log file.
@@ -282,6 +367,7 @@ export RUN_ON_ZB_ONLY='$RUN_ON_ZB_ONLY'
 export RUN_READ_CACHE_TESTS_ONLY='$RUN_READ_CACHE_TESTS_ONLY'
 export RUN_LIGHT_TEST='$RUN_LIGHT_TEST'
 export BUCKET_NAME_TO_USE='$BUCKET_NAME_TO_USE'
+export INSTALL_FROM_SOURCE='$INSTALL_FROM_SOURCE'
 
 #Copy details.txt to starterscriptuser home directory and create logs.txt
 cd ~/
@@ -305,6 +391,13 @@ VM_INSTANCE_NAME=$(sed -n 3p ~/details.txt)
 # Upload results on exit, including when a setup step below fails. Registered after VERSION and VM_INSTANCE_NAME
 # are set; earlier failures are reported by upload_missing_logs in the root part of this script.
 trap cleanup EXIT
+
+# Derive a short GCS-valid per-run bucket prefix (24 chars so adding "-zonal-parallel"
+# stays well within the GCS 63-char limit and never contains "hns"/"zonal" substrings
+# used by gather_test_logs()).
+CREATED_BUCKETS_FILE=$(mktemp)
+RUN_UID=$(tr -d "-" < /proc/sys/kernel/random/uuid | cut -c1-12)
+BUCKET_PREFIX="gcsfuse-e2e-${RUN_UID}"
 
 VERSION_CLEAN=$(echo "$VERSION" | sed 's/^v//')
 GO_TEST_SHORT_FLAG=""
@@ -333,9 +426,9 @@ then
     sudo apt install -y fuse
 
     # download and install gcsfuse deb package
-    # Only download and install the pre-built deb package if using the default release bucket.
-    if [[ "${BUCKET_NAME_TO_USE}" == "gcsfuse-release-packages" ]]; then
-        echo "Downloading pre-built debian package from release bucket..." &>> ${LOG_FILE}
+    # Only download and install the pre-built deb package when not running a custom_bucket source build.
+    if [[ "${INSTALL_FROM_SOURCE}" != "true" ]]; then
+        echo "Downloading pre-built debian package from gs://${BUCKET_NAME_TO_USE}..." &>> ${LOG_FILE}
         gcloud storage cp gs://${BUCKET_NAME_TO_USE}/v${VERSION}/gcsfuse_${VERSION}_${architecture}.deb . &>> ${LOG_FILE}
         sudo dpkg -i gcsfuse_${VERSION}_${architecture}.deb |& tee -a ${LOG_FILE}
     else
@@ -386,9 +479,9 @@ else
     #Install fuse
     sudo yum -y install fuse
 
-    # Only download and install the pre-built rpm package if using the default release bucket.
-    if [[ "${BUCKET_NAME_TO_USE}" == "gcsfuse-release-packages" ]]; then
-        echo "Downloading pre-built rpm package from release bucket..." &>> ${LOG_FILE}
+    # Only download and install the pre-built rpm package when not running a custom_bucket source build.
+    if [[ "${INSTALL_FROM_SOURCE}" != "true" ]]; then
+        echo "Downloading pre-built rpm package from gs://${BUCKET_NAME_TO_USE}..." &>> ${LOG_FILE}
         gcloud storage cp gs://${BUCKET_NAME_TO_USE}/v${VERSION}/gcsfuse-${VERSION}-1.${uname}.rpm . &>> ${LOG_FILE}
         sudo yum -y localinstall gcsfuse-${VERSION}-1.${uname}.rpm &>> ${LOG_FILE}
     else
@@ -436,7 +529,7 @@ then
 fi
 
 git checkout ${COMMIT_HASH} |& tee -a ${LOG_FILE}
-if [[ "${BUCKET_NAME_TO_USE}" != "gcsfuse-release-packages" ]]; then
+if [[ "${INSTALL_FROM_SOURCE}" == "true" ]]; then
     echo "Installing GCSFuse from source..."
     GOOS=linux GOARCH=${architecture} go run tools/build_gcsfuse/main.go . . "${VERSION}"
     sudo cp bin/* /usr/bin/
@@ -557,6 +650,39 @@ TEST_DIR_NON_PARALLEL_ZONAL=(
 
 # Create a temporary file to store the log file name.
 TEST_LOGS_FILE=$(mktemp)
+
+function create_test_bucket() {
+  local bkt=$1
+  local testcase=$2
+  local -a cmd=(gcloud storage buckets create "gs://${bkt}" --project="${VM_PROJECT_ID}" --uniform-bucket-level-access --labels="managed-by=gcsfuse-e2e,vm=${VM_INSTANCE_NAME}")
+
+  if [[ "$testcase" == "flat" ]]; then
+    cmd+=(--location="${VM_REGION}")
+  elif [[ "$testcase" == "hns" ]]; then
+    cmd+=(--location="${VM_REGION}" --enable-hierarchical-namespace)
+  elif [[ "$testcase" == "zonal" ]]; then
+    # RAPID zonal buckets are supported in us-central1 and us-west4 (zone a).
+    if [[ "$VM_REGION" != "us-central1" && "$VM_REGION" != "us-west4" ]]; then
+      echo "Error: Unsupported region ${VM_REGION} for RAPID zonal buckets. Supported regions are: us-central1, us-west4." >&2
+      return 1
+    fi
+    cmd+=(--location="${VM_REGION}" --placement="${VM_REGION}-a" --default-storage-class=RAPID --enable-hierarchical-namespace)
+  else
+    echo "Unsupported testcase type for bucket creation: ${testcase}" >&2
+    return 1
+  fi
+
+  local err_log="/tmp/bucket_setup_${bkt}.log"
+  if "${cmd[@]}" >"$err_log" 2>&1; then
+    echo "$bkt" >> "$CREATED_BUCKETS_FILE"
+    rm -f "$err_log"
+    return 0
+  fi
+  cat "$err_log" >&2
+  echo "Failed to create temporary ${testcase} bucket gs://${bkt}." >> "$err_log"
+  echo "$err_log" >> "$TEST_LOGS_FILE"
+  return 1
+}
 
 INTEGRATION_TEST_TIMEOUT=240m
 
@@ -683,29 +809,48 @@ function run_e2e_tests() {
     return 0
   fi
 
-  prefix=${VM_INSTANCE_NAME}
+  local prefix="$BUCKET_PREFIX"
   if [[ "$testcase" != "flat" ]]; then
-    prefix=${VM_INSTANCE_NAME}-$testcase
+    prefix="${BUCKET_PREFIX}-${testcase}"
   fi
 
-  local bkt_non_parallel=$prefix
-  echo "Bucket name to run non-parallel tests sequentially: $bkt_non_parallel"
+  local bkt_non_parallel="$prefix"
+  local bkt_parallel="${prefix}-parallel"
+  local parallel_tests_pid=""
+  local non_parallel_tests_pid=""
 
-  local bkt_parallel=$prefix-parallel
-  echo "Bucket name to run parallel tests: $bkt_parallel"
+  if [[ ${#test_dir_parallel[@]} -gt 0 ]]; then
+    echo "Bucket name to run parallel tests: $bkt_parallel"
+    create_test_bucket "$bkt_parallel" "$testcase" || return 1
+  fi
 
-  echo "Running parallel tests..."
-  run_parallel_tests  "$bkt_parallel" "$is_zonal" test_dir_parallel & # Pass the name of the array
-  parallel_tests_pid=$!
+  if [[ ${#test_dir_non_parallel[@]} -gt 0 ]]; then
+    echo "Bucket name to run non-parallel tests sequentially: $bkt_non_parallel"
+    create_test_bucket "$bkt_non_parallel" "$testcase" || return 1
+  fi
 
-  echo "Running non parallel tests ..."
-  run_non_parallel_tests  "$bkt_non_parallel" "$is_zonal" test_dir_non_parallel & # Pass the name of the array
-  non_parallel_tests_pid=$!
+  if [[ ${#test_dir_parallel[@]} -gt 0 ]]; then
+    echo "Running parallel tests..."
+    run_parallel_tests "$bkt_parallel" "$is_zonal" test_dir_parallel & # Pass the name of the array
+    parallel_tests_pid=$!
+  fi
 
-  wait "$parallel_tests_pid"
-  local parallel_tests_exit_code=$?
-  wait "$non_parallel_tests_pid"
-  local non_parallel_tests_exit_code=$?
+  if [[ ${#test_dir_non_parallel[@]} -gt 0 ]]; then
+    echo "Running non parallel tests ..."
+    run_non_parallel_tests "$bkt_non_parallel" "$is_zonal" test_dir_non_parallel & # Pass the name of the array
+    non_parallel_tests_pid=$!
+  fi
+
+  local parallel_tests_exit_code=0
+  local non_parallel_tests_exit_code=0
+  if [[ -n "$parallel_tests_pid" ]]; then
+    wait "$parallel_tests_pid"
+    parallel_tests_exit_code=$?
+  fi
+  if [[ -n "$non_parallel_tests_pid" ]]; then
+    wait "$non_parallel_tests_pid"
+    non_parallel_tests_exit_code=$?
+  fi
 
   if [[ "$non_parallel_tests_exit_code" -ne 0 ]]; then
     overall_exit_code=$non_parallel_tests_exit_code

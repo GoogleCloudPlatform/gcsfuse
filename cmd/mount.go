@@ -148,6 +148,15 @@ be interacting with the file system.`)
 		return
 	}
 
+	// The mount sequence's GCS calls (e.g. GetStorageLayout during bucket
+	// setup in fs.NewServer) are done. Switch credential-fetch retries from the
+	// mount policy to the bounded serving policy before fuse.Mount starts
+	// serving FUSE ops; a token retry loop started by an early op would
+	// otherwise keep the (possibly unlimited) mount policy.
+	if storageHandle != nil {
+		storageHandle.MarkMountComplete()
+	}
+
 	fsName := fsName(bucketName)
 
 	// Apply pre mount kernel settings in non-GKE environments for non dynamic mounts when kernel reader is enabled.

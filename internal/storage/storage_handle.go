@@ -93,6 +93,12 @@ type StorageHandle interface {
 	//
 	// A user-project is required for all operations on Requester Pays buckets.
 	BucketHandle(ctx context.Context, bucketName string, billingProject string) (bh *bucketHandle, err error)
+
+	// MarkMountComplete must be called once the mount sequence is done
+	// (successfully or not). It switches credential-fetch retries from the
+	// mount policy (which follows the user's retry config and may be
+	// unlimited) to the bounded serving policy.
+	MarkMountComplete()
 }
 
 type storageClient struct {
@@ -107,10 +113,20 @@ type storageClient struct {
 	rawStorageControlClient *control.StorageControlClient
 	// storageControlClient is with retry for GetStorageLayout and with handling for billing project.
 	storageControlClient StorageControlClient
+	// clientAuth is shared by the control, gRPC and HTTP clients so that they
+	// share one token provider (and token cache). Nil when google-lib-auth is
+	// disabled or for anonymous access.
+	clientAuth *storageutil.ClientAuth
 }
 
+// errNoClientAuth is returned when google-lib-auth is enabled but no shared
+// client auth was provided (it is created once per storage handle).
+var errNoClientAuth = errors.New("client auth is required when google-lib-auth is enabled")
+
 // Return clientOpts for both gRPC client and control client.
-func createClientOptionForGRPCClient(ctx context.Context, clientConfig *storageutil.StorageClientConfig, enableBidiConfig bool) (clientOpts []option.ClientOption, err error) {
+// clientAuth is the storage handle's shared client auth; it must be non-nil
+// when google-lib-auth is enabled (and access isn't anonymous).
+func createClientOptionForGRPCClient(ctx context.Context, clientConfig *storageutil.StorageClientConfig, enableBidiConfig bool, clientAuth *storageutil.ClientAuth) (clientOpts []option.ClientOption, err error) {
 	// Add custom endpoint if provided.
 	if clientConfig.CustomEndpoint != "" {
 		clientOpts = append(clientOpts, option.WithEndpoint(storageutil.StripScheme(clientConfig.CustomEndpoint)))
@@ -149,12 +165,10 @@ func createClientOptionForGRPCClient(ctx context.Context, clientConfig *storageu
 	if clientConfig.AnonymousAccess {
 		clientOpts = append(clientOpts, option.WithoutAuthentication())
 	} else if clientConfig.EnableGoogleLibAuth {
-		var authOpts []option.ClientOption
-		authOpts, _, err = storageutil.GetClientAuthOptionsAndTokenSource(ctx, clientConfig)
-		if err != nil {
-			return nil, fmt.Errorf("failed to get client auth options and token: %w", err)
+		if clientAuth == nil {
+			return nil, errNoClientAuth
 		}
-		clientOpts = append(clientOpts, authOpts...)
+		clientOpts = append(clientOpts, clientAuth.ClientOptions()...)
 	} else {
 		var tokenSrc oauth2.TokenSource
 		tokenSrc, err = storageutil.CreateTokenSource(clientConfig)
@@ -264,14 +278,14 @@ func setRetryConfig(ctx context.Context, sc *storage.Client, clientConfig *stora
 }
 
 // Followed https://pkg.go.dev/cloud.google.com/go/storage#hdr-Experimental_gRPC_API to create the gRPC client.
-func createGRPCClientHandle(ctx context.Context, clientConfig *storageutil.StorageClientConfig, enforceDirectPath bool, enableBidiConfig bool, bucketName string, billingProject string) (*storage.Client, error) {
+func createGRPCClientHandle(ctx context.Context, clientConfig *storageutil.StorageClientConfig, enforceDirectPath bool, enableBidiConfig bool, bucketName string, billingProject string, clientAuth *storageutil.ClientAuth) (*storage.Client, error) {
 	if err := os.Setenv("GOOGLE_CLOUD_ENABLE_DIRECT_PATH_XDS", "true"); err != nil {
 		return nil, fmt.Errorf("error setting direct path env var: %w", err)
 	}
 	defer unSetDirectPathEnvVariable()
 
 	var clientOpts []option.ClientOption
-	clientOpts, err := createClientOptionForGRPCClient(ctx, clientConfig, enableBidiConfig)
+	clientOpts, err := createClientOptionForGRPCClient(ctx, clientConfig, enableBidiConfig, clientAuth)
 	if err != nil {
 		return nil, fmt.Errorf("error in getting clientOpts for gRPC client: %w", err)
 	}
@@ -346,19 +360,20 @@ func unSetDirectPathEnvVariable() {
 	}
 }
 
-func createHTTPClientHandle(ctx context.Context, clientConfig *storageutil.StorageClientConfig, clientProtocol cfg.Protocol) (sc *storage.Client, err error) {
+// createHTTPClientHandle creates an HTTP storage client. clientAuth is the
+// storage handle's shared client auth; it must be non-nil when
+// google-lib-auth is enabled (and access isn't anonymous).
+func createHTTPClientHandle(ctx context.Context, clientConfig *storageutil.StorageClientConfig, clientProtocol cfg.Protocol, clientAuth *storageutil.ClientAuth) (sc *storage.Client, err error) {
 	var clientOpts []option.ClientOption
 	var tokenSrc oauth2.TokenSource = nil
 
 	if clientConfig.AnonymousAccess {
 		clientOpts = append(clientOpts, option.WithoutAuthentication())
 	} else if clientConfig.EnableGoogleLibAuth {
-		var authOpts []option.ClientOption
-		authOpts, tokenSrc, err = storageutil.GetClientAuthOptionsAndTokenSource(ctx, clientConfig)
-		if err != nil {
-			return nil, fmt.Errorf("failed to get client auth options and token: %w", err)
+		if clientAuth == nil {
+			return nil, errNoClientAuth
 		}
-		clientOpts = append(clientOpts, authOpts...)
+		clientOpts = append(clientOpts, clientAuth.ClientOptions()...)
 	} else {
 		tokenSrc, err = storageutil.CreateTokenSource(clientConfig)
 		if err != nil {
@@ -377,7 +392,13 @@ func createHTTPClientHandle(ctx context.Context, clientConfig *storageutil.Stora
 	// Add WithHttpClient option.
 	if clientProtocol != cfg.HTTPMtls {
 		var httpClient *http.Client
-		httpClient, err = storageutil.CreateHttpClient(clientConfig, tokenSrc, clientProtocol)
+		if clientConfig.EnableGoogleLibAuth && !clientConfig.AnonymousAccess {
+			// Fetches the token with each request's context, so an interrupted
+			// FUSE op stops waiting for a token.
+			httpClient, err = storageutil.CreateHttpClientWithTokenProvider(clientConfig, clientAuth.TokenProvider(), clientProtocol)
+		} else {
+			httpClient, err = storageutil.CreateHttpClient(clientConfig, tokenSrc, clientProtocol)
+		}
 		if err != nil {
 			err = fmt.Errorf("while creating http endpoint: %w", err)
 			return
@@ -503,12 +524,25 @@ func NewStorageHandle(ctx context.Context, clientConfig storageutil.StorageClien
 	var rawStorageControlClient *control.StorageControlClient
 	var clientOpts []option.ClientOption
 
+	// Create the client auth once, so that the control, gRPC and HTTP clients
+	// share one token provider (and token cache): the token fetched by the
+	// control client's GetStorageLayout call at mount is reused by the data
+	// clients created afterwards.
+	var clientAuth *storageutil.ClientAuth
+	if clientConfig.EnableGoogleLibAuth && !clientConfig.AnonymousAccess {
+		// Mount retry policy until StorageHandle.MarkMountComplete.
+		clientAuth, err = storageutil.NewClientAuth(ctx, &clientConfig)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get client auth options and token: %w", err)
+		}
+	}
+
 	// Control-client is needed for folder APIs and for getting storage-layout of the bucket.
 	// Bypassed for HTTP storage testbenches that inject the legacy REST API path.
 	if clientConfig.EnableHNS && !strings.Contains(clientConfig.CustomEndpoint, "/storage/v1") {
 		// For control client, we don't pass billingProject to avoid setting it globally via option.WithQuotaProject.
 		// The wrapper storageControlClientWithBillingProject will manually add it to the context for supported calls.
-		clientOpts, err = createClientOptionForGRPCClient(ctx, &clientConfig, false)
+		clientOpts, err = createClientOptionForGRPCClient(ctx, &clientConfig, false, clientAuth)
 		if err != nil {
 			return nil, fmt.Errorf("error in getting clientOpts for gRPC client: %w", err)
 		}
@@ -530,8 +564,16 @@ func NewStorageHandle(ctx context.Context, clientConfig storageutil.StorageClien
 		rawStorageControlClient: rawStorageControlClient,
 		storageControlClient:    controlClient,
 		clientConfig:            clientConfig,
+		clientAuth:              clientAuth,
 	}
 	return
+}
+
+// MarkMountComplete switches the credential retry policy from the mount
+// policy to the serving policy. No-op when there is no shared client auth
+// (anonymous access or legacy auth).
+func (sh *storageClient) MarkMountComplete() {
+	sh.clientAuth.MarkMountComplete()
 }
 
 func (sh *storageClient) getClient(ctx context.Context, isBucketRapid bool, bucketName string, billingProject string) (*storage.Client, error) {
@@ -539,7 +581,7 @@ func (sh *storageClient) getClient(ctx context.Context, isBucketRapid bool, buck
 	// Rapid (zonal) buckets always require a bi-directional streaming gRPC client.
 	if isBucketRapid {
 		if sh.grpcClientWithBidiConfig == nil {
-			sh.grpcClientWithBidiConfig, err = createGRPCClientHandle(ctx, &sh.clientConfig, false, true, bucketName, billingProject)
+			sh.grpcClientWithBidiConfig, err = createGRPCClientHandle(ctx, &sh.clientConfig, false, true, bucketName, billingProject, sh.clientAuth)
 		}
 		return sh.grpcClientWithBidiConfig, err
 	}
@@ -561,7 +603,7 @@ func (sh *storageClient) getClient(ctx context.Context, isBucketRapid bool, buck
 	// enforcing DirectPath connectivity.
 	if clientProtocol == cfg.GRPC {
 		if sh.grpcClient == nil {
-			sh.grpcClient, err = createGRPCClientHandle(ctx, &sh.clientConfig, false, false, bucketName, billingProject)
+			sh.grpcClient, err = createGRPCClientHandle(ctx, &sh.clientConfig, false, false, bucketName, billingProject, sh.clientAuth)
 		}
 		return sh.grpcClient, err
 	}
@@ -569,7 +611,7 @@ func (sh *storageClient) getClient(ctx context.Context, isBucketRapid bool, buck
 	// Default to HTTP1 when client-protocol is unset, or use the explicitly requested HTTP protocol.
 	if clientProtocol == cfg.HTTP1 || clientProtocol == cfg.HTTP2 || clientProtocol == cfg.HTTPMtls {
 		if sh.httpClient == nil {
-			sh.httpClient, err = createHTTPClientHandle(ctx, &sh.clientConfig, clientProtocol)
+			sh.httpClient, err = createHTTPClientHandle(ctx, &sh.clientConfig, clientProtocol, sh.clientAuth)
 		}
 		return sh.httpClient, err
 	}
@@ -583,7 +625,7 @@ func (sh *storageClient) createNonBidiGRPCClientWithHttpFallback(ctx context.Con
 	}
 
 	var err error
-	sh.grpcClient, err = createGRPCClientHandle(ctx, &sh.clientConfig, true, false, bucketName, billingProject)
+	sh.grpcClient, err = createGRPCClientHandle(ctx, &sh.clientConfig, true, false, bucketName, billingProject, sh.clientAuth)
 	// No error means we are able to successfully create a grpc client with direct path. Return it.
 	if err == nil {
 		return sh.grpcClient, nil
@@ -599,7 +641,7 @@ func (sh *storageClient) createNonBidiGRPCClientWithHttpFallback(ctx context.Con
 	// When grpcPathStrategy=DirectPathWithFallback, create a http client.
 	logger.Infof("Grpc dp is not available and falling back to Http.")
 	if sh.httpClient == nil {
-		sh.httpClient, err = createHTTPClientHandle(ctx, &sh.clientConfig, cfg.HTTP1)
+		sh.httpClient, err = createHTTPClientHandle(ctx, &sh.clientConfig, cfg.HTTP1, sh.clientAuth)
 	}
 
 	return sh.httpClient, err
@@ -609,7 +651,7 @@ func (sh *storageClient) BucketHandle(ctx context.Context, bucketName string, bi
 	var client *storage.Client
 	bucketType, err := sh.lookupBucketType(bucketName)
 	if err != nil {
-		return nil, fmt.Errorf("storageLayout call failed: %s", err)
+		return nil, fmt.Errorf("storageLayout call failed: %w", err)
 	}
 
 	client, err = sh.getClient(ctx, bucketType.IsRapid(), bucketName, billingProject)
@@ -624,7 +666,7 @@ func (sh *storageClient) BucketHandle(ctx context.Context, bucketName string, bi
 	if sh.storageControlClient == nil && sh.clientConfig.EnableMountRetries {
 		err = sh.verifyNonHNSBucketAccess(ctx, storageBucketHandle, bucketName)
 		if err != nil {
-			return nil, fmt.Errorf("bucket access check failed for %q: %s", bucketName, err)
+			return nil, fmt.Errorf("bucket access check failed for %q: %w", bucketName, err)
 		}
 	}
 

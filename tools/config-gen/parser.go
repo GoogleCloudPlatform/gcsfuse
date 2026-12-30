@@ -188,6 +188,9 @@ func validateProtoTags(params []Param, retiredTags []int) error {
 	}
 
 	// 3. Contiguity check: ensure all tags from 1 to maxTag are accounted for.
+	// A flag cherry-picked from master to a release branch keeps its master
+	// proto-tag. If that skips newer master tags, add them to retired-params on
+	// the release branch.
 	if len(assignedTagsMap) == maxTag {
 		return nil
 	}
@@ -270,8 +273,15 @@ func validateParam(param Param, paramsByConfigPath map[string]Param) error {
 						if !ok {
 							return fmt.Errorf("unknown condition config-path %q in optimization for flag %s", k, param.FlagName)
 						}
-						if targetParam.Optimizations != nil {
-							return fmt.Errorf("condition config-path %q in optimization for flag %s cannot reference a parameter that has optimizations", k, param.FlagName)
+						// Only reject targets with bucket-type optimizations. In production,
+						// ApplyOptimizations runs twice: cmd/root.go applies profile/machine rules
+						// first (no BucketType), then internal/fs/fs.go applies bucket-type rules.
+						// Callers must keep this two-pass order because a single call processes one
+						// flag at a time (profile -> machine -> bucket-type) in flag-name order, so an
+						// earlier flag's bucket-type condition would run before a later flag's
+						// profile/machine rule.
+						if targetParam.Optimizations != nil && len(targetParam.Optimizations.BucketTypeOptimization) > 0 {
+							return fmt.Errorf("condition config-path %q in optimization for flag %s cannot reference a parameter that has bucket-type optimizations", k, param.FlagName)
 						}
 						fmt.Fprintf(&b, ";%s=%v", k, bto.Conditions[k])
 					}

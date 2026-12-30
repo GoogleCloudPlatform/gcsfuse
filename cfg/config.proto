@@ -31,7 +31,7 @@ message ConfigPayload {
 
 // Next available tag ID: 166
 message Config {
-  reserved 47, 154;
+  reserved 47, 154, 163;
   bool is_app_name_set = 1;
   bool is_cache_dir_set = 2;
   bool cloud_profiler_allocated_heap = 3;
@@ -192,7 +192,6 @@ message Config {
   bool is_gcs_auth_s2a_address_set = 160;
   bool is_gcs_auth_s2a_spiffe_id_set = 161;
   string write_rapid_write = 162;
-  bool write_experimental_enable_parallel_upload = 163;
   bool file_system_disable_symlinks = 164;
   sint64 file_system_fuse_num_readers = 165;
 }

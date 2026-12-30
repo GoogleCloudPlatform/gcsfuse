@@ -103,14 +103,13 @@ func (d *dummyIOBucket) CreateObject(
 	return d.wrapped.CreateObject(ctx, req)
 }
 
-// CreateObjectChunkWriter creates a writer for resumable uploads.
+// CreateObjectChunkWriter creates a writer for streaming uploads.
 // TODO: Add custom logic for Write path if needed
 func (d *dummyIOBucket) CreateObjectChunkWriter(
 	ctx context.Context,
 	req *gcs.CreateObjectRequest,
-	chunkSize int,
 	callBack func(bytesUploadedSoFar int64)) (gcs.Writer, error) {
-	return d.wrapped.CreateObjectChunkWriter(ctx, req, chunkSize, callBack)
+	return d.wrapped.CreateObjectChunkWriter(ctx, req, callBack)
 }
 
 // CreateAppendableObjectWriter creates a writer to append to an existing object.

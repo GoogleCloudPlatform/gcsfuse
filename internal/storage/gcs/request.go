@@ -61,7 +61,8 @@ type CreateObjectRequest struct {
 	// For resumable uploads, if a chunk upload fails or stalls, retries will be
 	// attempted until this deadline is reached.
 	//
-	// The default value is 120 seconds.
+	// The default value is 120 seconds. A value of 0 uses the Go Storage SDK
+	// default of 32 seconds.
 	ChunkRetryDeadlineSecs int64
 
 	// ChunkTransferTimeoutSecs sets a per-chunk request timeout for resumable uploads.

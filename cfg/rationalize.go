@@ -19,6 +19,7 @@ import (
 	"math"
 	"net/url"
 	"path"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -104,9 +105,9 @@ func resolveStreamingWriteConfig(w *WriteConfig) {
 	}
 
 	if w.MaxBlocksPerFile == -1 {
-		// Setting a reasonable value here because if enough heap space is not
-		// available, make channel results in panic.
-		w.MaxBlocksPerFile = math.MaxInt16
+		// Limit per-file blocks to half the available CPUs (at least 1) to avoid
+		// allocating oversized channels or spawning excessive upload goroutines.
+		w.MaxBlocksPerFile = int64(max(1, runtime.NumCPU()/2))
 	}
 }
 
