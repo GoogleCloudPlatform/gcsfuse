@@ -531,82 +531,26 @@ cleanup_created_buckets() {
         return 0
     fi
 
-    local -a raw_buckets
-    mapfile -t raw_buckets < "$CREATED_BUCKETS_LIST_FILE"
+    local -a bucket_uris
+    mapfile -t bucket_uris < "$CREATED_BUCKETS_LIST_FILE"
 
-    local -a bucket_names=()
-    local b
-    for b in "${raw_buckets[@]}"; do
-        b="${b#gs://}"
-        b="${b%/}"
-        [[ -z "$b" ]] && continue
-        bucket_names+=("$b")
-    done
-
-    local total_buckets=${#bucket_names[@]}
-    if [ "$total_buckets" -eq 0 ]; then
+    if [ ${#bucket_uris[@]} -eq 0 ]; then
         log_info "No buckets were created to cleanup."
-        rm -f "$CREATED_BUCKETS_LIST_FILE"
         return 0
     fi
 
-    log_info "Found ${total_buckets} buckets created during run to cleanup."
+    log_info "Found ${#bucket_uris[@]} buckets created during run to cleanup."
 
-    # Delete each bucket in its own gcloud storage rm -r call with bounded
-    # parallelism so one bucket error cannot abort sibling deletions and
-    # multi-bucket recursive deletes do not leave HNS objects behind.
-    local max_parallel=10
-    local -a pids=()
-    local failed_count=0
-
-    for b in "${bucket_names[@]}"; do
-        while [ "${#pids[@]}" -ge "$max_parallel" ]; do
-            local done_pid=""
-            wait -n -p done_pid "${pids[@]}" 2>/dev/null
-            local rc=$?
-            if [ -n "$done_pid" ]; then
-                if [ "$rc" -ne 0 ]; then
-                    failed_count=$((failed_count + 1))
-                fi
-                local -a next_pids=()
-                local p
-                for p in "${pids[@]}"; do
-                    if [ "$p" != "$done_pid" ]; then
-                        next_pids+=("$p")
-                    fi
-                done
-                pids=("${next_pids[@]}")
-            else
-                local oldest="${pids[0]}"
-                if ! wait "$oldest"; then
-                    failed_count=$((failed_count + 1))
-                fi
-                pids=("${pids[@]:1}")
-            fi
-        done
-
-        (
-            if ! output=$(gcloud storage rm -r "gs://${b}" --no-user-output-enabled --verbosity=error 2>&1); then
-                log_error_locked "Failed to delete bucket gs://${b}: ${output}. This bucket will be cleaned up by the periodic cleanup job."
-                exit 1
-            fi
-        ) &
-        pids+=("$!")
-    done
-
-    local p
-    for p in "${pids[@]}"; do
-        if ! wait "$p"; then
-            failed_count=$((failed_count + 1))
-        fi
-    done
+    # Delete each bucket in its own gcloud storage rm -r call (up to 10 in
+    # parallel) so one failure does not abort sibling deletions and multi-bucket
+    # recursive deletes do not leave HNS objects behind.
+    if ! printf '%s\n' "${bucket_uris[@]}" | xargs -P 10 -I {} \
+        gcloud storage rm -r "gs://{}" --no-user-output-enabled --verbosity=error; then
+        log_error "Failed to delete one or more buckets. These buckets will be cleaned up by the periodic cleanup job."
+    fi
 
     rm -f "$CREATED_BUCKETS_LIST_FILE"
-    if [ "$failed_count" -gt 0 ]; then
-        log_error "Bucket cleanup finished with ${failed_count}/${total_buckets} failed bucket deletions."
-    else
-        log_info "Bucket cleanup complete (deleted ${total_buckets}/${total_buckets} buckets)."
-    fi
+    log_info "Bucket cleanup complete."
 }
 
 # Get command of the PID and check if it contains the string. Kill if it does.
