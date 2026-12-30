@@ -425,13 +425,13 @@ func TestStorageClientDebugMetrics_NetworkAuthActiveAndGFE(t *testing.T) {
 	metrics.VerifyCounterMetric(t, ctx, nil, "gcp.storage.client.request.active",
 		grpcAttrs(f.endpointHost, "BidiWriteObject"), 0, append(opts, metrics.NonMonotonic())...)
 
-	// metricsTokenProvider wraps authCreds.TokenProvider per RPC (2 GetObjects in
-	// LookUpInode + 1 ReadObject + 1 BidiWriteObject = 4).
+	// auth.credential_refresh.duration records only actual OAuth2 token refreshes
+	// (1 initial token exchange, cached token reuses on subsequent RPCs are not counted).
 	metrics.VerifyHistogramFull[float64](t, ctx, nil, "gcp.storage.client.auth.credential_refresh.duration",
-		attribute.NewSet(attribute.String("error.type", "OK")), 4, math.SmallestNonzeroFloat64, nil,
+		attribute.NewSet(attribute.String("error.type", "OK")), 1, math.SmallestNonzeroFloat64, nil,
 		append(opts, metrics.AtLeastSum(), metrics.WithUnit("s"))...)
 	metrics.VerifyDataPointNotPresent(t, ctx, nil, "gcp.storage.client.auth.credential_refresh.duration",
-		attribute.NewSet(attribute.String("error.type", "CLIENT_AUTHENTICATION_ERROR")), opts...)
+		attribute.NewSet(attribute.String("error.type", "AUTHENTICATION_ERROR")), opts...)
 
 	metrics.VerifyCounterMetric(t, ctx, nil, "gcp.storage.client.server.unreached",
 		opAttrs(f.endpointHost, "GetObject", "", "OK"), 1, append(opts, metrics.WithUnit("{request}"))...)
@@ -443,30 +443,30 @@ func TestStorageClientDebugMetrics_NetworkAuthActiveAndGFE(t *testing.T) {
 		grpcAttrs(f.endpointHost, "BidiWriteObject"), 1, 0.01, nil, append(opts, metrics.AtLeastSum(), metrics.WithUnit("s"))...)
 
 	metrics.VerifyHistogramFull[float64](t, ctx, nil, "gcp.storage.client.network.tcp.connect.duration",
-		grpcAttrs("storage.googleapis.com", ""), 1, math.SmallestNonzeroFloat64, nil,
+		grpcAttrs(f.endpointHost, ""), 1, math.SmallestNonzeroFloat64, nil,
 		append(opts, metrics.AtLeastSum(), metrics.WithUnit("s"))...)
 	metrics.VerifyHistogramFull[float64](t, ctx, nil, "gcp.storage.client.network.tls.handshake.duration",
-		grpcAttrs("storage.googleapis.com", ""), 1, math.SmallestNonzeroFloat64, nil,
+		grpcAttrs(f.endpointHost, ""), 1, math.SmallestNonzeroFloat64, nil,
 		append(opts, metrics.AtLeastSum(), metrics.WithUnit("s"))...)
 
 	metrics.VerifyCounterMetric(t, ctx, nil, "gcp.storage.client.network.bytes.received",
-		grpcAttrs("storage.googleapis.com", "ReadObject"), 12, append(opts, metrics.AtLeast(), metrics.WithUnit("By"))...)
+		grpcAttrs(f.endpointHost, "ReadObject"), 12, append(opts, metrics.AtLeast(), metrics.WithUnit("By"))...)
 	for _, method := range []string{"GetObject", "BidiWriteObject"} {
 		metrics.VerifyCounterMetric(t, ctx, nil, "gcp.storage.client.network.bytes.received",
-			grpcAttrs("storage.googleapis.com", method), 1, append(opts, metrics.AtLeast())...)
+			grpcAttrs(f.endpointHost, method), 1, append(opts, metrics.AtLeast())...)
 	}
 
 	metrics.VerifyCounterMetric(t, ctx, nil, "gcp.storage.client.network.bytes.sent",
-		grpcAttrs("storage.googleapis.com", "BidiWriteObject"), int64(len(payload)), append(opts, metrics.AtLeast(), metrics.WithUnit("By"))...)
+		grpcAttrs(f.endpointHost, "BidiWriteObject"), int64(len(payload)), append(opts, metrics.AtLeast(), metrics.WithUnit("By"))...)
 	for _, method := range []string{"GetObject", "ReadObject"} {
 		metrics.VerifyCounterMetric(t, ctx, nil, "gcp.storage.client.network.bytes.sent",
-			grpcAttrs("storage.googleapis.com", method), 1, append(opts, metrics.AtLeast())...)
+			grpcAttrs(f.endpointHost, method), 1, append(opts, metrics.AtLeast())...)
 	}
 }
 
 // TestStorageClientDebugMetrics_CredentialRefreshFailure validates
 // gcp/storage/client/auth/credential_refresh/duration with
-// error.type="CLIENT_AUTHENTICATION_ERROR" when OAuth2 token exchange fails.
+// error.type="AUTHENTICATION_ERROR" when OAuth2 token exchange fails.
 func TestStorageClientDebugMetrics_CredentialRefreshFailure(t *testing.T) {
 	ctx := t.Context()
 	f := setupStorageClientMetricsFixture(ctx, t, grpcMetricsTestOptions{
@@ -492,7 +492,7 @@ func TestStorageClientDebugMetrics_CredentialRefreshFailure(t *testing.T) {
 	// acquisition fails once deterministically (Count=1).
 	opts := collectScopedOpts(t, ctx, f.reader)
 	metrics.VerifyHistogramFull[float64](t, ctx, nil, "gcp.storage.client.auth.credential_refresh.duration",
-		attribute.NewSet(attribute.String("error.type", "CLIENT_AUTHENTICATION_ERROR")), 1, math.SmallestNonzeroFloat64, nil,
+		attribute.NewSet(attribute.String("error.type", "AUTHENTICATION_ERROR")), 1, math.SmallestNonzeroFloat64, nil,
 		append(opts, metrics.AtLeastSum(), metrics.WithUnit("s"))...)
 	metrics.VerifyDataPointNotPresent(t, ctx, nil, "gcp.storage.client.auth.credential_refresh.duration",
 		attribute.NewSet(attribute.String("error.type", "OK")), opts...)
@@ -529,15 +529,15 @@ func TestStorageClientDebugMetrics_StallDuration_ReadStall(t *testing.T) {
 
 	opts := collectScopedOpts(t, ctx, f.reader)
 	metrics.VerifyHistogramFull[float64](t, ctx, nil, "gcp.storage.client.stall.duration",
-		grpcAttrs(f.endpointHost, "ReadObject"), 1, 0.01, nil,
+		stallAttrs(f.endpointHost, "ReadObject", "ReadObject"), 1, 0.01, nil,
 		append(opts, metrics.AtLeastSum(), metrics.WithUnit("s"))...)
 
 	metrics.VerifyCounterMetric(t, ctx, nil, "gcp.storage.client.attempts",
-		attemptAttrs(f.endpointHost, "ReadObject", "Object.Reader", codes.Canceled, "CANCELLED"), 1, opts...)
+		attemptAttrs(f.endpointHost, "ReadObject", "Object.Reader", codes.Canceled, "TIMEOUT"), 1, opts...)
 	metrics.VerifyCounterMetric(t, ctx, nil, "gcp.storage.client.errors",
-		opAttrs(f.endpointHost, "ReadObject", "Object.Reader", "CANCELLED"), 1, opts...)
+		opAttrs(f.endpointHost, "ReadObject", "Object.Reader", "TIMEOUT"), 1, opts...)
 	metrics.VerifyHistogramFull[float64](t, ctx, nil, "rpc.client.call.duration",
-		callDurationAttrs(f.endpointHost, "ReadObject", "Object.Reader", codes.Canceled, "CANCELLED"), 1, math.SmallestNonzeroFloat64, nil,
+		callDurationAttrs(f.endpointHost, "ReadObject", "Object.Reader", codes.Canceled, "TIMEOUT"), 1, math.SmallestNonzeroFloat64, nil,
 		append(opts, metrics.AtLeastSum())...)
 	metrics.VerifyHistogramFull[int64](t, ctx, nil, "gcp.storage.client.response.body.size",
 		grpcAttrs(f.endpointHost, "ReadObject"), 1, 12, nil, opts...)
@@ -589,7 +589,7 @@ func TestStorageClientDebugMetrics_StallDuration_WriteStall(t *testing.T) {
 	opts := collectScopedOpts(t, ctx, f.reader)
 	totalBytes := int64(len(firstBlock) + len(tail))
 	metrics.VerifyHistogramFull[float64](t, ctx, nil, "gcp.storage.client.stall.duration",
-		grpcAttrs(f.endpointHost, "BidiWriteObject"), 1, 1.0, nil,
+		stallAttrs(f.endpointHost, "WriteObject", "BidiWriteObject"), 1, 1.0, nil,
 		append(opts, metrics.AtLeastSum(), metrics.WithUnit("s"))...)
 	metrics.VerifyHistogramFull[int64](t, ctx, nil, "gcp.storage.client.request.body.size",
 		grpcAttrs(f.endpointHost, "WriteObject"), 1, totalBytes, nil, opts...)
@@ -789,5 +789,12 @@ func callDurationAttrs(host, method, clientMethod string, code codes.Code, errTy
 		attribute.String("rpc.service", "google.storage.v2.Storage"),
 		attribute.Int64("rpc.grpc.status_code", int64(code)),
 		attribute.Int64("rpc.response.status_code", int64(code)),
+	)
+}
+
+func stallAttrs(host, op, rpcMethod string) attribute.Set {
+	return grpcAttrs(host, "google.storage.v2.Storage/"+rpcMethod,
+		attribute.String("gcp.storage.operation", op),
+		attribute.String("network.path", "cloudpath"),
 	)
 }
