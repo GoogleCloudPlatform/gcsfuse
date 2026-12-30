@@ -25,6 +25,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -42,6 +43,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
@@ -1773,6 +1775,66 @@ func (testSuite *StorageHandleTest) TestGetClient_Regional_EnableGrpcByDefault_R
 	require.NoError(testSuite.T(), err)
 	assert.Same(testSuite.T(), cachedClient, client)
 	assert.Nil(testSuite.T(), sh.httpClient)
+}
+
+func (testSuite *StorageHandleTest) TestGetClient_DirectPathFallback_PreservesGlobalMeterProvider() {
+	t := testSuite.T()
+	metadataServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Metadata-Flavor", "Google")
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/computeMetadata/v1/project/project-id"):
+			_, _ = w.Write([]byte("test-project"))
+		case strings.HasPrefix(r.URL.Path, "/computeMetadata/v1/instance/zone"):
+			_, _ = w.Write([]byte("projects/123456/zones/us-central1-a"))
+		case strings.HasPrefix(r.URL.Path, "/computeMetadata/v1/instance/id"):
+			_, _ = w.Write([]byte("1234567890"))
+		case strings.HasPrefix(r.URL.Path, "/computeMetadata/v1/instance/service-accounts/default/token"):
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"access_token":"fake-token","token_type":"Bearer","expires_in":3600}`))
+		default:
+			w.WriteHeader(http.StatusOK)
+		}
+	}))
+	t.Cleanup(metadataServer.Close)
+	t.Setenv("GCE_METADATA_HOST", metadataServer.Listener.Addr().String())
+	t.Setenv("GOOGLE_APPLICATION_CREDENTIALS", "")
+	t.Setenv("GOOGLE_CLOUD_PROJECT", "test-project")
+	t.Setenv("STORAGE_EMULATOR_HOST_GRPC", "")
+	origProvider := otel.GetMeterProvider()
+	reader := sdkmetric.NewManualReader()
+	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	otel.SetMeterProvider(provider)
+	t.Cleanup(func() {
+		_ = provider.Shutdown(context.Background())
+		otel.SetMeterProvider(origProvider)
+	})
+	sh := &storageClient{
+		clientConfig: storageutil.StorageClientConfig{
+			EnableGrpcByDefault: true,
+			GrpcPathStrategy:    cfg.DirectPathWithFallback,
+			EnableGrpcMetrics:   true,
+			IsGKE:               true,
+			AnonymousAccess:     true,
+		},
+	}
+	t.Cleanup(func() {
+		if sh.httpClient != nil {
+			_ = sh.httpClient.Close()
+		}
+		if sh.grpcClient != nil {
+			_ = sh.grpcClient.Close()
+		}
+	})
+
+	client, err := sh.getClient(testSuite.ctx, false, "", "")
+
+	require.NoError(t, err)
+	assert.Same(t, sh.httpClient, client)
+	assert.Nil(t, sh.grpcClient)
+	counter, err := otel.GetMeterProvider().Meter("gcsfuse.test").Int64Counter("post_fallback_counter")
+	require.NoError(t, err)
+	counter.Add(testSuite.ctx, 1)
+	metrics.VerifyCounterMetric(t, testSuite.ctx, reader, "post_fallback_counter", attribute.NewSet(), 1, metrics.WithScope("gcsfuse.test"))
 }
 
 // Test_GrpcKeepaliveDefaultParams verifies that the production gRPC client
