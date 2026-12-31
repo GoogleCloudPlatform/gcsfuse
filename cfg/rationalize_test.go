@@ -288,6 +288,33 @@ func TestRationalize_TokenURLUnsuccessful(t *testing.T) {
 	}
 }
 
+func TestRationalize_URLErrorOmitsUserinfoAndQueryValues(t *testing.T) {
+	const secret = "SENSITIVEVALUE123"
+	const malformedURL = "http://user:" + secret + "@[bad/token?api_key=" + secret
+	testCases := []struct {
+		name   string
+		config *Config
+	}{
+		{
+			name:   "custom_endpoint",
+			config: &Config{GcsConnection: GcsConnectionConfig{CustomEndpoint: malformedURL}},
+		},
+		{
+			name:   "token_url",
+			config: &Config{GcsAuth: GcsAuthConfig{TokenUrl: malformedURL}},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := Rationalize(viper.New(), tc.config, []string{})
+
+			require.Error(t, err)
+			assert.NotContains(t, err.Error(), secret)
+		})
+	}
+}
+
 func TestRationalizeMetadataCache(t *testing.T) {
 	testCases := []struct {
 		name                    string
