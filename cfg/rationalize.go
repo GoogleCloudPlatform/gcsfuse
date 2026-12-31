@@ -31,7 +31,7 @@ func decodeURL(u string) (string, error) {
 	// TODO: check if we can replace url.Parse with url.ParseRequestURI.
 	decodedURL, err := url.Parse(u)
 	if err != nil {
-		return "", err
+		return "", util.RedactURLError(err)
 	}
 	return decodedURL.String(), nil
 }

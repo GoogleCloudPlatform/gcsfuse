@@ -15,6 +15,7 @@
 package util
 
 import (
+	"errors"
 	"net/url"
 	"strings"
 )
@@ -54,6 +55,16 @@ func RedactURLInString(s string) string {
 		return s
 	}
 	return RedactURL(s)
+}
+
+// RedactURLError removes userinfo and query values from the URL carried by a
+// *url.Error in err while preserving the error chain.
+func RedactURLError(err error) error {
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		urlErr.URL = RedactURL(urlErr.URL)
+	}
+	return err
 }
 
 func redactQuery(rawQuery string) string {
