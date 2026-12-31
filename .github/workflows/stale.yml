@@ -13,7 +13,7 @@ jobs:
     permissions:
       issues: write
     steps:
-    - uses: actions/stale@99b6c709598e2b0d0841cd037aaf1ba07a4410bd # v5.2.0
+    - uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93 # v11.0.0
       with:
         only-labels: "pending customer action"
         days-before-issue-stale: -1
