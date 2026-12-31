@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -650,14 +651,14 @@ func (testSuite *BucketHandleTest) TestCreateObjectMethodWhenGivenGenerationObje
 	createBucketHandle(testSuite, &controlpb.StorageLayout{})
 	var precondition *gcs.PreconditionError
 	content := "Creating a new object"
-	var crc32 uint32 = 45
+	crc32c := crc32.Checksum([]byte(content), crc32.MakeTable(crc32.Castagnoli))
 	var generation int64 = 786
 
 	obj, err := testSuite.bucketHandle.CreateObject(context.Background(),
 		&gcs.CreateObjectRequest{
 			Name:                   "test_object",
 			Contents:               strings.NewReader(content),
-			CRC32C:                 &crc32,
+			CRC32C:                 &crc32c,
 			GenerationPrecondition: &generation,
 		})
 
