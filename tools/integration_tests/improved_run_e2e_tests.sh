@@ -541,47 +541,25 @@ cleanup_created_buckets() {
 
     log_info "Found ${#bucket_uris[@]} buckets created during run to cleanup."
 
-    local batch_count=0
-    local start_index=0
-    local total_buckets=${#bucket_uris[@]}
-    # Number of buckets to delete in a single batch.
-    local bucket_deletion_batch_size=10
+    # Refresh gcloud's GCE metadata cache (~/.config/gcloud/gce, 10m TTL) once
+    # synchronously before parallel workers start so concurrent gcloud processes
+    # do not race on non-atomic cache rewrites.
+    gcloud auth list --format='value(account)' >/dev/null 2>&1 || true
 
-    while [ "$start_index" -lt "$total_buckets" ]; do
-        # Calculate end index for the current batch
-        local end_index=$((start_index + bucket_deletion_batch_size))
-        if [ "$end_index" -gt "$total_buckets" ]; then
-            end_index=$total_buckets
-        fi
+    # Delete each bucket in its own gcloud storage rm -r call (up to 10 in
+    # parallel) so one failure does not abort sibling deletions. Retry once on
+    # failure: on HNS buckets with >=100 unmarked empty folders before live
+    # objects, attempt 1 stops object listing on GCS's empty page while pass 2
+    # deletes all empty folders, so attempt 2 deletes the remaining objects and
+    # bucket cleanly.
+    if ! printf '%s\n' "${bucket_uris[@]}" | xargs -P 10 -n 1 bash -c '
+        bucket="$1"
+        gcloud storage rm -r "gs://${bucket}" --no-user-output-enabled --verbosity=error >/dev/null 2>&1 \
+          || gcloud storage rm -r "gs://${bucket}" --no-user-output-enabled --verbosity=warning
+    ' _; then
+        log_error "Failed to delete one or more buckets. These buckets will be cleaned up by the periodic cleanup job."
+    fi
 
-        # Extract batch slice
-        local length=$((end_index - start_index))
-        local batch=("${bucket_uris[@]:$start_index:$length}")
-        
-        # Add gs:// prefix if missing (bucket names are stored as name only)
-        local batch_uris=()
-        local batch_names_str=""
-        for b in "${batch[@]}"; do
-            batch_uris+=("gs://$b")
-            if [ -z "$batch_names_str" ]; then
-                batch_names_str="$b"
-            else
-                batch_names_str="$batch_names_str, $b"
-            fi
-        done
-
-        batch_count=$((batch_count + 1))
-        log_info "Deleting bucket batch: $batch_count ..."
-
-        # Delete batch
-        if ! gcloud storage rm -r "${batch_uris[@]}" --no-user-output-enabled --verbosity=error; then
-            log_error "Failed to delete one or more buckets in batch: $batch_count. These buckets would be cleaned up by the periodic cleanup job."
-            # We continue here to try deleting other batches if one fails
-        fi
-
-        start_index=$end_index
-    done
-    
     rm -f "$CREATED_BUCKETS_LIST_FILE"
     log_info "Bucket cleanup complete."
 }
