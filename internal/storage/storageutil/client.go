@@ -122,6 +122,10 @@ type StorageClientConfig struct {
 // configured with client-protocol=http1.
 const http1ALPNProto = "http/1.1"
 
+// s2aDialTimeout bounds one S2A-backed dial, including the S2A stream and the
+// TLS handshake with GCS. It matches the default of s2a.NewS2ADialTLSContextFunc.
+const s2aDialTimeout = 6 * time.Second
+
 // newS2ADialTLSContextForHTTP1 returns an S2A-backed TLS dialer which pins the
 // negotiated ALPN protocol to HTTP/1.1.
 //
@@ -143,6 +147,12 @@ func newS2ADialTLSContextForHTTP1(opts *s2a.ClientOptions, baseDialer *net.Diale
 		if err != nil {
 			serverName = addr
 		}
+
+		// s2a-go opens a stream to S2A for each TLS config and only closes it when
+		// ctx is done. All streams share one connection to S2A, which limits how
+		// many can be open, so ctx must end with the dial.
+		ctx, cancel := context.WithTimeout(ctx, s2aDialTimeout)
+		defer cancel()
 
 		tlsConfig, err := factory.Build(ctx, &s2a.TLSClientConfigOptions{ServerName: serverName})
 		if err != nil {
