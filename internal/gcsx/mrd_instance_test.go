@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"strconv"
 	"sync"
@@ -25,6 +26,7 @@ import (
 	"time"
 
 	"github.com/googlecloudplatform/gcsfuse/v4/cfg"
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/buffer"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/cache/lru"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/logger"
 
@@ -35,6 +37,7 @@ import (
 	"github.com/jacobsa/fuse/fuseops"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -971,4 +974,142 @@ func (t *MrdInstanceTest) Test_Cache_MultipleEvictions() {
 		assert.NotNil(t.T(), instances[i].mrdPool, "Instance %d should be in cache", i)
 		instances[i].poolMu.RUnlock()
 	}
+}
+
+// chunkedMRD writes chunk1, closes chunk1Written, waits on releaseChunk2, then
+// attempts to write chunk2 before invoking the Add callback.
+type chunkedMRD struct {
+	chunk1        []byte
+	chunk2        []byte
+	chunk1Written chan struct{}
+	releaseChunk2 chan struct{}
+	done          chan error
+	wg            sync.WaitGroup
+}
+
+func (m *chunkedMRD) Add(output io.Writer, offset, _ int64, callback func(int64, int64, error)) {
+	m.wg.Add(1)
+	go func() {
+		defer m.wg.Done()
+		n1, err := output.Write(m.chunk1)
+		close(m.chunk1Written)
+		if err != nil {
+			m.done <- err
+			callback(offset, int64(n1), err)
+			return
+		}
+		<-m.releaseChunk2
+		n2, err := output.Write(m.chunk2)
+		m.done <- err
+		callback(offset, int64(n1+n2), err)
+	}()
+}
+
+func (m *chunkedMRD) Close() error      { m.wg.Wait(); return nil }
+func (m *chunkedMRD) Wait()             { m.wg.Wait() }
+func (m *chunkedMRD) Error() error      { return nil }
+func (m *chunkedMRD) GetHandle() []byte { return nil }
+
+func (t *MrdInstanceTest) TestReadInto_Success() {
+	data := []byte("hello vectored world")
+	fakeMRD := fake.NewFakeMultiRangeDownloader(t.object, data)
+	t.bucket.On("NewMultiRangeDownloader", mock.Anything, mock.Anything).Return(fakeMRD, nil).Once()
+	pool := &buffer.FakeBufferPool{
+		Buffers: [][]byte{make([]byte, 6), make([]byte, 9), make([]byte, 10)},
+	}
+	vBuf := buffer.NewVectoredReadBuffer(pool, int64(len(data)))
+	defer vBuf.Release()
+
+	n, err := t.mrdInstance.ReadInto(context.Background(), vBuf, 0, int64(len(data)), metrics.NewNoopMetrics())
+
+	require.NoError(t.T(), err)
+	assert.Equal(t.T(), len(data), n)
+	assert.Equal(t.T(), data, bytes.Join(vBuf.Buffers(), nil))
+	t.bucket.AssertExpectations(t.T())
+}
+
+func (t *MrdInstanceTest) TestReadInto_ZeroOrNegativeLength() {
+	var buf bytes.Buffer
+	for _, length := range []int64{0, -10} {
+		n, err := t.mrdInstance.ReadInto(context.Background(), &buf, 0, length, metrics.NewNoopMetrics())
+
+		assert.NoError(t.T(), err)
+		assert.Equal(t.T(), 0, n)
+	}
+	assert.Nil(t.T(), t.mrdInstance.mrdPool)
+}
+
+func (t *MrdInstanceTest) TestReadInto_NilWriter() {
+	n, err := t.mrdInstance.ReadInto(context.Background(), nil, 0, 10, metrics.NewNoopMetrics())
+
+	assert.ErrorContains(t.T(), err, "writer is nil")
+	assert.Equal(t.T(), 0, n)
+}
+
+func (t *MrdInstanceTest) TestReadInto_ContextCancelledBeforeAdd() {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	var buf bytes.Buffer
+
+	n, err := t.mrdInstance.ReadInto(ctx, &buf, 0, 10, metrics.NewNoopMetrics())
+
+	assert.ErrorIs(t.T(), err, context.Canceled)
+	assert.Equal(t.T(), 0, n)
+	assert.Nil(t.T(), t.mrdInstance.mrdPool)
+}
+
+func (t *MrdInstanceTest) TestReadInto_ContextCancelledMidFlight_DetachesWriter() {
+	mrd := &chunkedMRD{
+		chunk1:        []byte("chunk1-data"),
+		chunk2:        []byte("chunk2-should-not-write"),
+		chunk1Written: make(chan struct{}),
+		releaseChunk2: make(chan struct{}),
+		done:          make(chan error, 1),
+	}
+	t.bucket.On("NewMultiRangeDownloader", mock.Anything, mock.Anything).Return(mrd, nil).Once()
+	pool := &buffer.FakeBufferPool{DefaultBufferSize: 16}
+	vBuf := buffer.NewVectoredReadBuffer(pool, 64)
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		<-mrd.chunk1Written
+		cancel()
+	}()
+
+	n, err := t.mrdInstance.ReadInto(ctx, vBuf, 0, 64, metrics.NewNoopMetrics())
+
+	assert.ErrorIs(t.T(), err, context.Canceled)
+	assert.Equal(t.T(), 0, n)
+	// Release pooled buffers immediately and overwrite them while chunk2 runs.
+	// Under -race, any late write into vBuf or its recycled buffers fails the test.
+	vBuf.Release()
+	require.NotEmpty(t.T(), pool.PutBuffers)
+	close(mrd.releaseChunk2)
+	for _, recycled := range pool.PutBuffers {
+		for i := range recycled {
+			recycled[i] = 'X'
+		}
+	}
+	chunk2Err := <-mrd.done
+	assert.ErrorIs(t.T(), chunk2Err, context.Canceled)
+	mrd.Wait()
+	// Confirm recycled buffers were untouched by chunk2.
+	for _, recycled := range pool.PutBuffers {
+		assert.Equal(t.T(), bytes.Repeat([]byte{'X'}, len(recycled)), recycled)
+	}
+}
+
+func (t *MrdInstanceTest) TestReadInto_IgnoreInterruptsTrue_CompletesDespiteCancel() {
+	t.config.FileSystem.IgnoreInterrupts = true
+	data := []byte("hello world")
+	fakeMRD := fake.NewFakeMultiRangeDownloaderWithSleep(t.object, data, 10*time.Millisecond)
+	t.bucket.On("NewMultiRangeDownloader", mock.Anything, mock.Anything).Return(fakeMRD, nil).Once()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	var buf bytes.Buffer
+
+	n, err := t.mrdInstance.ReadInto(ctx, &buf, 0, int64(len(data)), metrics.NewNoopMetrics())
+
+	require.NoError(t.T(), err)
+	assert.Equal(t.T(), len(data), n)
+	assert.Equal(t.T(), data, buf.Bytes())
 }

@@ -151,6 +151,34 @@ func (mi *MrdInstance) getMRDEntry() (*MRDEntry, error) {
 	return entry, nil
 }
 
+// cancellableWriter wraps an io.Writer so that once Cancel is called, any
+// in-flight Write finishes before Cancel returns and all subsequent Write calls
+// return context.Canceled without touching the underlying writer.
+// This ensures that when a read returns early on context cancellation, the
+// caller (or buffer pool) can safely reclaim the underlying buffer even while
+// an asynchronous MultiRangeDownloader.Add operation is still draining.
+type cancellableWriter struct {
+	mu        sync.Mutex
+	w         io.Writer
+	cancelled bool
+}
+
+func (cw *cancellableWriter) Write(p []byte) (int, error) {
+	cw.mu.Lock()
+	defer cw.mu.Unlock()
+	if cw.cancelled {
+		return 0, context.Canceled
+	}
+	return cw.w.Write(p)
+}
+
+func (cw *cancellableWriter) Cancel() {
+	cw.mu.Lock()
+	cw.cancelled = true
+	cw.w = nil
+	cw.mu.Unlock()
+}
+
 // Read downloads data from the GCS object into the provided buffer starting at the offset.
 // It handles the details of selecting a valid MRD entry, locking it, and waiting for the async download to complete.
 func (mi *MrdInstance) Read(ctx context.Context, p []byte, offset int64, metrics metrics.MetricHandle) (int, error) {
@@ -158,33 +186,61 @@ func (mi *MrdInstance) Read(ctx context.Context, p []byte, offset int64, metrics
 		return 0, nil
 	}
 
+	// Prepare the buffer for the read operation.
+	// bytes.NewBuffer creates a buffer using p as the initial content.
+	// Reset() sets the length to 0 but keeps the capacity, allowing writes to fill p.
+	buf := bytes.NewBuffer(p)
+	buf.Reset()
+	return mi.ReadInto(ctx, buf, offset, int64(len(p)), metrics)
+}
+
+// ReadInto downloads up to length bytes from the GCS object starting at offset into w.
+// It handles selecting a valid MRD entry, locking it, and waiting for the async download
+// to complete. When IgnoreInterrupts is false and ctx is canceled while the download is
+// still in flight, ReadInto detaches w before returning so the caller can safely reclaim
+// any pooled buffers backing w without racing against background MRD writes.
+func (mi *MrdInstance) ReadInto(ctx context.Context, w io.Writer, offset, length int64, metrics metrics.MetricHandle) (int, error) {
+	if length <= 0 {
+		return 0, nil
+	}
+	if w == nil {
+		return 0, fmt.Errorf("MrdInstance::ReadInto: writer is nil")
+	}
+
+	ignoreInterrupts := mi.config != nil && mi.config.FileSystem.IgnoreInterrupts
+	if !ignoreInterrupts && ctx.Err() != nil {
+		return 0, ctx.Err()
+	}
+
 	entry, err := mi.getMRDEntry()
 	if err != nil {
 		return 0, err
 	}
 
-	// Prepare the buffer for the read operation.
-	// bytes.NewBuffer creates a buffer using p as the initial content.
-	// Reset() sets the length to 0 but keeps the capacity, allowing writes to fill p.
-	buffer := bytes.NewBuffer(p)
-	buffer.Reset()
+	output := w
+	if !ignoreInterrupts {
+		cw := &cancellableWriter{w: w}
+		defer cw.Cancel()
+		output = cw
+	}
+
 	done := make(chan readResult, 1)
 
 	// Take Read lock before using MRD for reading.
 	entry.mu.RLock()
 	if entry.mrd == nil {
 		entry.mu.RUnlock()
-		return 0, fmt.Errorf("MrdInstance::Read: mrd is nil")
+		return 0, fmt.Errorf("MrdInstance::ReadInto: mrd is nil")
 	}
 
 	start := time.Now()
 	defer monitor.CaptureMultiRangeDownloaderMetrics(ctx, metrics, "MultiRangeDownloader::Add", start)
-	entry.mrd.Add(buffer, offset, int64(len(p)), func(offsetAddCallback int64, bytesReadAddCallback int64, e error) {
+	entry.mrd.Add(output, offset, length, func(offsetAddCallback int64, bytesReadAddCallback int64, e error) {
 		done <- readResult{bytesRead: int(bytesReadAddCallback), err: e}
 	})
 	entry.mu.RUnlock()
 
-	if !mi.config.FileSystem.IgnoreInterrupts {
+	if !ignoreInterrupts {
 		select {
 		case <-ctx.Done():
 			return 0, ctx.Err()
@@ -197,13 +253,13 @@ func (mi *MrdInstance) Read(ctx context.Context, p []byte, offset int64, metrics
 			}
 			return res.bytesRead, res.err
 		}
-	} else {
-		res := <-done
-		if res.err != nil && res.err != io.EOF {
-			return res.bytesRead, fmt.Errorf("Error in Add call: %w", res.err)
-		}
-		return res.bytesRead, res.err
 	}
+
+	res := <-done
+	if res.err != nil && res.err != io.EOF {
+		return res.bytesRead, fmt.Errorf("Error in Add call: %w", res.err)
+	}
+	return res.bytesRead, res.err
 }
 
 // ensureMRDPool ensures that the MRD pool is initialized. If the pool
