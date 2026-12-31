@@ -122,6 +122,7 @@ func CreateStorageClient(ctx context.Context) (client *storage.Client, err error
 			}
 			opts = append(opts, option.WithTokenSource(ts))
 		}
+		opts = setup.WithCustomGRPCEndpoint(opts)
 		client, err = storage.NewGRPCClient(ctx, opts...)
 	} else {
 		client, err = CreateHttp1StorageClient(ctx)

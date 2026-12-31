@@ -26,6 +26,7 @@ import (
 )
 
 func MountGcsfuse(binaryFile string, flags []string) error {
+	setup.SetMountFlags(flags)
 	mountCmd := exec.Command(
 		binaryFile,
 		flags...,
