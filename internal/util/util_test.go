@@ -15,7 +15,10 @@
 package util
 
 import (
+	"errors"
+	"fmt"
 	"math"
+	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
@@ -292,4 +295,22 @@ func TestRedactURL(t *testing.T) {
 func TestRedactURLsInString(t *testing.T) {
 	assert.Equal(t, "dir?x=1", RedactURLsInString("dir?x=1"))
 	assert.Equal(t, "https://example.invalid/?k=REDACTED", RedactURLsInString("https://example.invalid/?k=v"))
+}
+
+func TestRedactURLError(t *testing.T) {
+	assert.NoError(t, RedactURLError(nil))
+
+	plain := errors.New("plain error")
+	assert.Equal(t, plain, RedactURLError(plain))
+
+	rawErr := &url.Error{
+		Op:  "Get",
+		URL: "https://u:SECRET@example.invalid/token?k=SECRET",
+		Err: errors.New("boom"),
+	}
+	got := fmt.Errorf("outer: %w", RedactURLError(rawErr))
+	assert.NotContains(t, got.Error(), "SECRET")
+	assert.Contains(t, got.Error(), "https://example.invalid/token?k=REDACTED")
+	var urlErr *url.Error
+	assert.True(t, errors.As(got, &urlErr))
 }
