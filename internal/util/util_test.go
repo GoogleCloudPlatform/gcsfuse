@@ -290,7 +290,7 @@ func TestRedactURL(t *testing.T) {
 	}
 }
 
-func TestRedactURLsInString(t *testing.T) {
-	assert.Equal(t, "dir?x=1", RedactURLsInString("dir?x=1"))
-	assert.Equal(t, "https://example.invalid/?k=REDACTED", RedactURLsInString("https://example.invalid/?k=v"))
+func TestRedactURLInString(t *testing.T) {
+	assert.Equal(t, "dir?x=1", RedactURLInString("dir?x=1"))
+	assert.Equal(t, "https://example.invalid/?k=REDACTED", RedactURLInString("https://example.invalid/?k=v"))
 }

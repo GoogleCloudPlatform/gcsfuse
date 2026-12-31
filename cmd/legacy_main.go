@@ -399,11 +399,7 @@ func forwardedEnvVars() []string {
 // logGCSFuseMountInformation logs the CLI flags, config file flags and the resolved config.
 // URL userinfo and query values are redacted from the logged values.
 func logGCSFuseMountInformation(mountInfo *mountInfo) {
-	cliFlags := make(map[string]string, len(mountInfo.cliFlags))
-	for k, v := range mountInfo.cliFlags {
-		cliFlags[k] = util.RedactURLsInString(v)
-	}
-	logger.Info("GCSFuse Config", "CLI Flags", cliFlags)
+	logger.Info("GCSFuse Config", "CLI Flags", redactURLsInValue(mountInfo.cliFlags))
 	if mountInfo.configFileFlags != nil {
 		logger.Info("GCSFuse Config", "ConfigFile Flags", redactURLsInValue(mountInfo.configFileFlags))
 	}
@@ -418,17 +414,29 @@ func logGCSFuseMountInformation(mountInfo *mountInfo) {
 func redactURLsInValue(v any) any {
 	switch t := v.(type) {
 	case string:
-		return util.RedactURLsInString(t)
+		return util.RedactURLInString(t)
 	case map[string]any:
 		out := make(map[string]any, len(t))
 		for k, e := range t {
 			out[k] = redactURLsInValue(e)
 		}
 		return out
+	case map[string]string:
+		out := make(map[string]string, len(t))
+		for k, e := range t {
+			out[k] = util.RedactURLInString(e)
+		}
+		return out
 	case []any:
 		out := make([]any, len(t))
 		for i, e := range t {
 			out[i] = redactURLsInValue(e)
+		}
+		return out
+	case []string:
+		out := make([]string, len(t))
+		for i, e := range t {
+			out[i] = util.RedactURLInString(e)
 		}
 		return out
 	default:

@@ -561,6 +561,7 @@ func TestLogGCSFuseMountInformation_OmitsURLUserinfoAndQueryValues(t *testing.T)
 	mi := &mountInfo{
 		cliFlags:        map[string]string{"custom-endpoint": endpoint, "token-url": tokenURL},
 		configFileFlags: map[string]any{"gcs-auth": map[string]any{"token-url": tokenURL}},
+		optimizedFlags:  map[string]any{"endpoints": []string{endpoint}, "extra": map[string]string{"token-url": tokenURL}},
 		config: &cfg.Config{
 			GcsConnection: cfg.GcsConnectionConfig{CustomEndpoint: endpoint},
 			GcsAuth:       cfg.GcsAuthConfig{TokenUrl: tokenURL},

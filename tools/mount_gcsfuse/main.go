@@ -152,9 +152,9 @@ func argsForDisplay(args []string) []string {
 	out := make([]string, len(args))
 	for i, a := range args {
 		if name, value, ok := strings.Cut(a, "="); ok && !strings.Contains(name, "://") {
-			out[i] = name + "=" + util.RedactURLsInString(value)
+			out[i] = name + "=" + util.RedactURLInString(value)
 		} else {
-			out[i] = util.RedactURLsInString(a)
+			out[i] = util.RedactURLInString(a)
 		}
 	}
 	return out

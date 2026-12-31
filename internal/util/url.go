@@ -46,9 +46,10 @@ func RedactURL(rawURL string) string {
 	return u.String()
 }
 
-// RedactURLsInString applies RedactURL to s if it looks like an absolute URL
-// (contains "://"), returning s unchanged otherwise.
-func RedactURLsInString(s string) string {
+// RedactURLInString applies RedactURL to s if it looks like an absolute URL
+// (contains "://"), returning s unchanged otherwise. It expects a single URL or
+// a non-URL string and does not extract multiple URLs embedded in prose.
+func RedactURLInString(s string) string {
 	if !strings.Contains(s, "://") {
 		return s
 	}
