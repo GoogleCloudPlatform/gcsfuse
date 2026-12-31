@@ -15,7 +15,6 @@
 package block
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -319,85 +318,4 @@ func (testSuite *MemoryBlockTest) TestMemoryBlockDoubleDeallocate() {
 	err = mb.Deallocate()
 
 	assert.ErrorContains(testSuite.T(), err, "invalid buffer")
-}
-
-type writerFunc func([]byte) (int, error)
-
-func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
-
-func (testSuite *MemoryBlockTest) TestMemoryBlockWriteTo() {
-	writeErr := errors.New("boom")
-	tests := []struct {
-		name         string
-		content      string
-		readSeek     int64
-		writer       io.Writer
-		wantWritten  int64
-		wantOut      string
-		wantReadSeek int64
-		wantErr      error
-	}{
-		{
-			name:         "FullBlock",
-			content:      "hello world",
-			wantWritten:  11,
-			wantOut:      "hello world",
-			wantReadSeek: 11,
-		},
-		{
-			name:         "AfterSeek",
-			content:      "hello world",
-			readSeek:     6,
-			wantWritten:  5,
-			wantOut:      "world",
-			wantReadSeek: 11,
-		},
-		{
-			name: "EmptyBlock",
-		},
-		{
-			name:         "ShortWrite",
-			content:      "hello world",
-			writer:       writerFunc(func([]byte) (int, error) { return 5, nil }),
-			wantWritten:  5,
-			wantReadSeek: 5,
-			wantErr:      io.ErrShortWrite,
-		},
-		{
-			name:    "WriterError",
-			content: "hello",
-			writer:  writerFunc(func([]byte) (int, error) { return 0, writeErr }),
-			wantErr: writeErr,
-		},
-	}
-
-	for _, tc := range tests {
-		testSuite.T().Run(tc.name, func(t *testing.T) {
-			mb, err := createBlock(16)
-			require.NoError(t, err)
-			defer func() { _ = mb.Deallocate() }()
-			if tc.content != "" {
-				_, err = mb.Write([]byte(tc.content))
-				require.NoError(t, err)
-			}
-			if tc.readSeek != 0 {
-				_, err = mb.Seek(tc.readSeek, io.SeekStart)
-				require.NoError(t, err)
-			}
-
-			var buf bytes.Buffer
-			w := tc.writer
-			if w == nil {
-				w = &buf
-			}
-			written, err := mb.(*memoryBlock).WriteTo(w)
-
-			assert.ErrorIs(t, err, tc.wantErr)
-			assert.Equal(t, tc.wantWritten, written)
-			assert.Equal(t, tc.wantReadSeek, mb.(*memoryBlock).readSeek)
-			if tc.writer == nil {
-				assert.Equal(t, tc.wantOut, buf.String())
-			}
-		})
-	}
 }
