@@ -25,7 +25,7 @@ import (
 	"strings"
 
 	"github.com/googlecloudplatform/gcsfuse/v4/cfg/shared"
-	"gopkg.in/yaml.v3"
+	"go.yaml.in/yaml/v3"
 )
 
 const (
