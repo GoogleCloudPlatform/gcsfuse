@@ -24,7 +24,9 @@ import (
 
 	"context"
 
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/logger"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/gcs"
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/storageutil"
 )
 
 // Create an objectCreator that accepts a source object and the contents that
@@ -34,7 +36,8 @@ import (
 // temporary objects when composing.
 //
 // Create guarantees to return *gcs.PreconditionError when the source object
-// has been clobbered.
+// has been clobbered. The result of an earlier attempt of its own compose
+// request doesn't count as such.
 func newComposeObjectCreator(
 	prefix string,
 	bucket gcs.Bucket) (oc objectCreator) {
@@ -77,6 +80,58 @@ func (oc *composeObjectCreator) chooseName() (name string, err error) {
 	name = fmt.Sprintf("%s%016x", oc.prefix, x)
 
 	return
+}
+
+// findCommittedCompose is called after composing tmp onto srcObject failed. It
+// returns the current destination object if an earlier attempt of the same
+// request created it, and nil if that didn't happen or can't be shown, for
+// example because another writer has replaced the object.
+func (oc *composeObjectCreator) findCommittedCompose(
+	ctx context.Context,
+	srcObject *gcs.Object,
+	tmp *gcs.Object) *gcs.Object {
+	// The temporary object has a random name that only this call knows, and
+	// DeleteSourceObjects deletes it atomically with the commit. While it exists,
+	// none of our attempts was committed, whatever the destination contains.
+	_, _, err := oc.bucket.StatObject(ctx, &gcs.StatObjectRequest{
+		Name:              tmp.Name,
+		ForceFetchFromGcs: true,
+	})
+	var notFoundErr *gcs.NotFoundError
+	if !errors.As(err, &notFoundErr) {
+		return nil
+	}
+
+	m, e, err := oc.bucket.StatObject(ctx, &gcs.StatObjectRequest{
+		Name:                           srcObject.Name,
+		ForceFetchFromGcs:              true,
+		ReturnExtendedObjectAttributes: true,
+	})
+	if err != nil {
+		return nil
+	}
+	dst := storageutil.ConvertMinObjectAndExtendedObjectAttributesToObject(m, e)
+
+	// Make sure that nobody has overwritten or updated the object since: it must be
+	// an unmodified new generation with the size, components and checksum of the
+	// two sources.
+	if dst == nil ||
+		dst.Generation == srcObject.Generation ||
+		dst.MetaGeneration != 1 ||
+		dst.Size != srcObject.Size+tmp.Size ||
+		dst.ComponentCount != componentCount(srcObject)+componentCount(tmp) ||
+		dst.CRC32C == nil || srcObject.CRC32C == nil || tmp.CRC32C == nil ||
+		*dst.CRC32C != storageutil.CombineCRC32C(*srcObject.CRC32C, *tmp.CRC32C, tmp.Size) {
+		return nil
+	}
+
+	return dst
+}
+
+// componentCount returns the number of components that o contributes to an
+// object composed from it. GCS reports zero for an object that isn't composite.
+func componentCount(o *gcs.Object) int64 {
+	return max(o.ComponentCount, 1)
 }
 
 // ObjectName param is present here for consistency between fullObjectCreator
@@ -159,10 +214,23 @@ func (oc *composeObjectCreator) Create(
 			DeleteSourceObjects: true,
 		})
 	if err != nil {
+		var notFoundErr *gcs.NotFoundError
+		var preconditionErr *gcs.PreconditionError
+		if errors.As(err, &notFoundErr) || errors.As(err, &preconditionErr) {
+			// The storage client retries transient errors. If GCS committed an attempt
+			// but returned such an error for it, the next attempt fails because of the
+			// object generation that our own first attempt wrote.
+			if committed := oc.findCommittedCompose(ctx, srcObject, tmp); committed != nil {
+				logger.Infof("ComposeObjects for %q was committed by an earlier attempt (generation %d), ignoring the error of the last one: %v",
+					srcObject.Name, committed.Generation, err)
+				o, err = committed, nil
+				return
+			}
+		}
+
 		// A not found error means that either the source object was clobbered or the
 		// temporary object was. The latter is unlikely, so we signal a precondition
 		// error.
-		var notFoundErr *gcs.NotFoundError
 		if errors.As(err, &notFoundErr) {
 			err = &gcs.PreconditionError{
 				Err: err,
