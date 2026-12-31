@@ -76,13 +76,8 @@ func (r *readOnlyCredsTest) TestEmptyCreateFileFails_FailedFileNotInListing() {
 	filePath := path.Join(r.testDirPath, testFileName)
 
 	fh, err := os.OpenFile(filePath, os.O_RDWR|os.O_CREATE|os.O_TRUNC, operations.FilePermission_0777)
-	if setup.IsZonalBucketRun() || (setup.IsRcuBucketRun() && r.isRapidWritesEnabled) {
-		require.Error(r.T(), err)
-		assert.True(r.T(), strings.Contains(err.Error(), permissionDeniedError))
-	} else {
-		require.NoError(r.T(), err)
-		r.assertFileSyncFailsWithPermissionError(fh, r.T())
-	}
+	require.NoError(r.T(), err)
+	r.assertFileSyncFailsWithPermissionError(fh, r.T())
 
 	r.assertFailedFileNotInListing(r.T())
 }
@@ -91,11 +86,15 @@ func (r *readOnlyCredsTest) TestNonEmptyCreateFileFails_FailedFileNotInListing()
 	filePath := path.Join(r.testDirPath, testFileName)
 
 	fh, err := os.OpenFile(filePath, os.O_RDWR|os.O_CREATE|os.O_TRUNC, operations.FilePermission_0777)
+	require.NoError(r.T(), err)
 	if setup.IsZonalBucketRun() || (setup.IsRcuBucketRun() && r.isRapidWritesEnabled) {
+		// On rapid buckets, stub creation is deferred to the first write, so the
+		// permission error surfaces on Write (and again on Close).
+		_, err = fh.Write([]byte(content))
 		require.Error(r.T(), err)
-		assert.True(r.T(), strings.Contains(err.Error(), permissionDeniedError))
+		assert.Contains(r.T(), err.Error(), permissionDeniedError)
+		r.assertFileSyncFailsWithPermissionError(fh, r.T())
 	} else {
-		require.NoError(r.T(), err)
 		operations.WriteWithoutClose(fh, content, r.T())
 		operations.WriteWithoutClose(fh, content, r.T())
 		r.assertFileSyncFailsWithPermissionError(fh, r.T())

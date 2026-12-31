@@ -16,10 +16,11 @@ package fs_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
+	"syscall"
 	"testing"
-
 	"time"
 
 	"github.com/googlecloudplatform/gcsfuse/v4/cfg"
@@ -38,6 +39,7 @@ import (
 	"github.com/jacobsa/fuse/fuseops"
 	"github.com/jacobsa/fuse/fuseutil"
 	"github.com/jacobsa/timeutil"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -207,35 +209,135 @@ func TestGCSMetrics_RequestCount_CreateObject(t *testing.T) {
 // CreateFile on a zonal (rapid) bucket with streaming writes enabled and metadata cache disabled.
 //
 // Expected Behavior:
-//   - CreateFile initializes the buffered write handler and syncs the new file to GCS to create
-//     an unfinalized object, invoking CreateObjectChunkWriter (1) and FlushPendingWrites (1).
-//   - Fetching attributes for the newly created inode skips the clobbered check, so StatObject
-//     is not invoked (0).
+//   - CreateFile initializes a local file inode and buffered write handler without syncing to GCS
+//     (stub creation is deferred until the first write/truncate/sync/flush).
+//   - Fetching attributes for the newly created inode skips the clobbered check, so 0 GCS API calls
+//     are made during CreateFile and no object exists on GCS yet.
 func TestGCSMetrics_RequestCount_CreateFile_ZonalBucket(t *testing.T) {
 	ctx := context.Background()
 	params := defaultServerConfigParams()
 	params.enableStreamingWrites = true
-	_, server, mh, reader := createTestFileSystemWithMetrics(ctx, t, params, true)
+	bucket, server, mh, reader := createTestFileSystemWithMetrics(ctx, t, params, true)
 	server = wrappers.WithMonitoring(server, mh)
 
+	fileName := "new_zonal_file.txt"
 	createOp := &fuseops.CreateFileOp{
-		Parent: fuseops.RootInodeID,
-		Name:   "new_zonal_file.txt",
-		Mode:   0644,
+		Parent:    fuseops.RootInodeID,
+		Name:      fileName,
+		Mode:      0644,
+		OpenFlags: syscall.O_WRONLY | syscall.O_CREAT | syscall.O_TRUNC,
 	}
 	err := server.CreateFile(ctx, createOp)
 	require.NoError(t, err)
 	waitForMetricsProcessing()
 
-	// Verify total GCS API calls across all methods is 2 (CreateObjectChunkWriter + FlushPendingWrites).
+	// Verify 0 GCS API calls are made across all methods during CreateFile.
 	metrics.VerifyCounterMetric(t, ctx, reader, "gcs/request_count",
-		attribute.NewSet(), 2, metrics.Subset())
-	metrics.VerifyCounterMetric(t, ctx, reader, "gcs/request_count",
-		attribute.NewSet(attribute.String("gcs_method", "CreateObjectChunkWriter")),
-		1)
-	metrics.VerifyCounterMetric(t, ctx, reader, "gcs/request_count",
-		attribute.NewSet(attribute.String("gcs_method", "FlushPendingWrites")),
-		1)
+		attribute.NewSet(), 0, metrics.Subset())
+
+	// Verify no object stub was created on GCS yet.
+	_, _, err = bucket.StatObject(ctx, &gcs.StatObjectRequest{Name: fileName})
+	var notFoundErr *gcs.NotFoundError
+	assert.True(t, errors.As(err, &notFoundErr), "expected object not found on GCS after CreateFile, got: %v", err)
+}
+
+// TestGCSMetrics_RequestCount_DeferredSync_ZonalBucket validates that after CreateFile on a
+// zonal (rapid) bucket, the deferred stub sync is triggered once on the first write or truncate
+// and is not repeated on subsequent writes.
+func TestGCSMetrics_RequestCount_DeferredSync_ZonalBucket(t *testing.T) {
+	newZonalFS := func(t *testing.T) (context.Context, gcs.Bucket, fuseutil.FileSystem, *metric.ManualReader) {
+		t.Helper()
+		ctx := context.Background()
+		params := defaultServerConfigParams()
+		params.enableStreamingWrites = true
+		bucket, server, mh, reader := createTestFileSystemWithMetrics(ctx, t, params, true)
+		server = wrappers.WithMonitoring(server, mh)
+		return ctx, bucket, server, reader
+	}
+
+	t.Run("WriteFile", func(t *testing.T) {
+		ctx, bucket, server, reader := newZonalFS(t)
+		fileName := "deferred_write.txt"
+
+		createOp := &fuseops.CreateFileOp{
+			Parent:    fuseops.RootInodeID,
+			Name:      fileName,
+			Mode:      0644,
+			OpenFlags: syscall.O_WRONLY | syscall.O_CREAT | syscall.O_TRUNC,
+		}
+		require.NoError(t, server.CreateFile(ctx, createOp))
+
+		// First WriteFile triggers deferred sync (CreateObjectChunkWriter + FlushPendingWrites).
+		require.NoError(t, server.WriteFile(ctx, &fuseops.WriteFileOp{
+			Inode:  createOp.Entry.Child,
+			Handle: createOp.Handle,
+			Offset: 0,
+			Data:   []byte("hello"),
+		}))
+		waitForMetricsProcessing()
+
+		metrics.VerifyCounterMetric(t, ctx, reader, "gcs/request_count",
+			attribute.NewSet(), 2, metrics.Subset())
+		metrics.VerifyCounterMetric(t, ctx, reader, "gcs/request_count",
+			attribute.NewSet(attribute.String("gcs_method", "CreateObjectChunkWriter")), 1)
+		metrics.VerifyCounterMetric(t, ctx, reader, "gcs/request_count",
+			attribute.NewSet(attribute.String("gcs_method", "FlushPendingWrites")), 1)
+
+		// Second WriteFile must not re-trigger sync since the inode is no longer local.
+		require.NoError(t, server.WriteFile(ctx, &fuseops.WriteFileOp{
+			Inode:  createOp.Entry.Child,
+			Handle: createOp.Handle,
+			Offset: 5,
+			Data:   []byte(" world"),
+		}))
+		waitForMetricsProcessing()
+
+		metrics.VerifyCounterMetric(t, ctx, reader, "gcs/request_count",
+			attribute.NewSet(), 2, metrics.Subset())
+
+		// FlushFile finalizes and persists all written bytes.
+		require.NoError(t, server.FlushFile(ctx, &fuseops.FlushFileOp{
+			Inode:  createOp.Entry.Child,
+			Handle: createOp.Handle,
+		}))
+		content, err := storageutil.ReadObject(ctx, bucket, fileName)
+		require.NoError(t, err)
+		assert.Equal(t, "hello world", string(content))
+	})
+
+	t.Run("Truncate", func(t *testing.T) {
+		ctx, bucket, server, reader := newZonalFS(t)
+		fileName := "deferred_truncate.txt"
+
+		createOp := &fuseops.CreateFileOp{
+			Parent:    fuseops.RootInodeID,
+			Name:      fileName,
+			Mode:      0644,
+			OpenFlags: syscall.O_WRONLY | syscall.O_CREAT | syscall.O_TRUNC,
+		}
+		require.NoError(t, server.CreateFile(ctx, createOp))
+
+		// Truncating before any write triggers deferred sync.
+		newSize := uint64(10)
+		require.NoError(t, server.SetInodeAttributes(ctx, &fuseops.SetInodeAttributesOp{
+			Inode: createOp.Entry.Child,
+			Size:  &newSize,
+		}))
+		waitForMetricsProcessing()
+
+		metrics.VerifyCounterMetric(t, ctx, reader, "gcs/request_count",
+			attribute.NewSet(attribute.String("gcs_method", "CreateObjectChunkWriter")), 1)
+		metrics.VerifyCounterMetric(t, ctx, reader, "gcs/request_count",
+			attribute.NewSet(attribute.String("gcs_method", "FlushPendingWrites")), 1)
+
+		require.NoError(t, server.FlushFile(ctx, &fuseops.FlushFileOp{
+			Inode:  createOp.Entry.Child,
+			Handle: createOp.Handle,
+		}))
+		content, err := storageutil.ReadObject(ctx, bucket, fileName)
+		require.NoError(t, err)
+		assert.Len(t, content, int(newSize))
+	})
 }
 
 // TestGCSMetrics_RequestCount_CreateFile_RegionalBucket validates the GCS API calls made during
