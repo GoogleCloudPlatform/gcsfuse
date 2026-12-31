@@ -33,6 +33,7 @@ import (
 	"github.com/googlecloudplatform/gcsfuse/v4/cfg"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/gcs"
 	storagemock "github.com/googlecloudplatform/gcsfuse/v4/internal/storage/mock"
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/storageutil"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/util"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -650,14 +651,13 @@ func (testSuite *BucketHandleTest) TestCreateObjectMethodWhenGivenGenerationObje
 	createBucketHandle(testSuite, &controlpb.StorageLayout{})
 	var precondition *gcs.PreconditionError
 	content := "Creating a new object"
-	var crc32 uint32 = 45
 	var generation int64 = 786
 
 	obj, err := testSuite.bucketHandle.CreateObject(context.Background(),
 		&gcs.CreateObjectRequest{
 			Name:                   "test_object",
 			Contents:               strings.NewReader(content),
-			CRC32C:                 &crc32,
+			CRC32C:                 storageutil.CRC32C([]byte(content)),
 			GenerationPrecondition: &generation,
 		})
 
