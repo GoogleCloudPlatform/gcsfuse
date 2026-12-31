@@ -24,6 +24,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/googlecloudplatform/gcsfuse/v4/cfg"
 	"github.com/stretchr/testify/assert"
@@ -279,6 +280,31 @@ func TestJSONFormatLogs_LogLevelTRACE(t *testing.T) {
 	actualLogLines := fetchAllLogLevelOutputsForSpecifiedSeverityLevel(t, "json", cfg.TRACE)
 
 	validateLogOutputs(t, expectedLogLineRegexes, actualLogLines)
+}
+
+func TestTextFormatLogs_TimeIsIn24HourFormat(t *testing.T) {
+	testCases := []struct {
+		name string
+		hour int
+		want string
+	}{
+		{name: "midnight", hour: 0, want: `time="08/09/2023 00:24:54.437193"`},
+		{name: "morning", hour: 9, want: `time="08/09/2023 09:24:54.437193"`},
+		{name: "noon", hour: 12, want: `time="08/09/2023 12:24:54.437193"`},
+		{name: "evening", hour: 21, want: `time="08/09/2023 21:24:54.437193"`},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			handler := slog.NewTextHandler(&buf, getHandlerOptions(new(slog.LevelVar), "", textFormat))
+			logTime := time.Date(2023, time.September, 8, tc.hour, 24, 54, 437193000, time.UTC)
+
+			err := handler.Handle(context.Background(), slog.NewRecord(logTime, slog.LevelInfo, "msg", 0))
+
+			require.NoError(t, err)
+			assert.Contains(t, buf.String(), tc.want)
+		})
+	}
 }
 
 func TestSetLoggingLevel(t *testing.T) {
