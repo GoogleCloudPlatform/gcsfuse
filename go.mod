@@ -110,3 +110,5 @@ require (
 	google.golang.org/genproto/googleapis/api v0.0.0-20261208174415-ec42e8b014cb // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261208174415-ec42e8b014cb // indirect
 )
+
+replace github.com/jacobsa/fuse => ../fuse
