@@ -27,7 +27,26 @@ func TestGetFuseMountConfig_MountOptionsFormattedCorrectly(t *testing.T) {
 		name                string
 		inputFuseOptions    []string
 		expectedFuseOptions map[string]string
+		wantReadOnly        bool
 	}{
+		{
+			name:                "read-only in comma-separated options",
+			inputFuseOptions:    []string{"nodev,ro"},
+			expectedFuseOptions: map[string]string{"nodev": "", "ro": ""},
+			wantReadOnly:        true,
+		},
+		{
+			name:                "read-only in repeated options",
+			inputFuseOptions:    []string{"ro", "nodev"},
+			expectedFuseOptions: map[string]string{"nodev": "", "ro": ""},
+			wantReadOnly:        true,
+		},
+		{
+			name:                "conflicting flags suppress cleanup without changing FUSE options",
+			inputFuseOptions:    []string{"ro", "rw"},
+			expectedFuseOptions: map[string]string{"ro": "", "rw": ""},
+			wantReadOnly:        true,
+		},
 		{
 			name:             "Fuse options input with comma [legacy flag format].",
 			inputFuseOptions: []string{"rw,nodev", "user=jacobsa,noauto"},
@@ -58,7 +77,9 @@ func TestGetFuseMountConfig_MountOptionsFormattedCorrectly(t *testing.T) {
 			},
 		}
 
-		fuseMountCfg := getFuseMountConfig(fsName, newConfig)
+		options, readOnly := parseFuseOptions(newConfig.FileSystem.FuseOptions)
+		assert.Equal(t, tc.wantReadOnly, readOnly, tc.name)
+		fuseMountCfg := getFuseMountConfig(fsName, newConfig, options)
 
 		assert.Equal(t, fsName, fuseMountCfg.FSName)
 		assert.Equal(t, "gcsfuse", fuseMountCfg.Subtype)
@@ -109,7 +130,7 @@ func TestGetFuseMountConfig_LoggerInitializationInFuse(t *testing.T) {
 			},
 		}
 
-		fuseMountCfg := getFuseMountConfig(fsName, newConfig)
+		fuseMountCfg := getFuseMountConfig(fsName, newConfig, nil)
 
 		assert.Equal(t, tc.shouldInitializeError, fuseMountCfg.ErrorLogger != nil)
 		assert.Equal(t, tc.shouldInitializeTrace, fuseMountCfg.DebugLogger != nil)
@@ -143,7 +164,7 @@ func TestGetFuseMountConfig_EnableReaddirplus(t *testing.T) {
 				},
 			}
 
-			fuseMountCfg := getFuseMountConfig(fsName, newConfig)
+			fuseMountCfg := getFuseMountConfig(fsName, newConfig, nil)
 
 			assert.Equal(t, tc.expectedValue, fuseMountCfg.EnableReaddirplus)
 		})
@@ -220,7 +241,7 @@ func TestGetFuseMountConfig_MaxPagesAndMaxWrite(t *testing.T) {
 				},
 			}
 
-			fuseMountCfg := getFuseMountConfig(fsName, newConfig)
+			fuseMountCfg := getFuseMountConfig(fsName, newConfig, nil)
 
 			assert.Equal(t, tc.expectedMaxPages, fuseMountCfg.MaxPages)
 			assert.Equal(t, tc.expectedMaxWrite, fuseMountCfg.MaxWrite)
@@ -255,7 +276,7 @@ func TestGetFuseMountConfig_NumReaders(t *testing.T) {
 				},
 			}
 
-			fuseMountCfg := getFuseMountConfig(fsName, newConfig)
+			fuseMountCfg := getFuseMountConfig(fsName, newConfig, nil)
 
 			assert.Equal(t, tc.expectedNumReaders, fuseMountCfg.NumReaders)
 		})

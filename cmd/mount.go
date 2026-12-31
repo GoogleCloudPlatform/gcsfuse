@@ -93,7 +93,9 @@ be interacting with the file system.`)
 		gid = uint32(newConfig.FileSystem.Gid)
 	}
 
+	parsedOptions, isReadOnly := parseFuseOptions(newConfig.FileSystem.FuseOptions)
 	bucketCfg := gcsx.BucketConfig{
+		IsReadOnly:                         isReadOnly,
 		BillingProject:                     newConfig.GcsConnection.BillingProject,
 		OnlyDir:                            newConfig.OnlyDir,
 		EgressBandwidthLimitBytesPerSecond: newConfig.GcsConnection.LimitBytesPerSec,
@@ -172,7 +174,7 @@ be interacting with the file system.`)
 	// Mount the file system.
 	logger.Infof("Mounting file system %q...", fsName)
 
-	mountCfg := getFuseMountConfig(fsName, newConfig)
+	mountCfg := getFuseMountConfig(fsName, newConfig, parsedOptions)
 	mfs, err = fuse.Mount(mountPoint, server, mountCfg)
 	if err != nil {
 		err = fmt.Errorf("mount: %w", err)
@@ -182,13 +184,17 @@ be interacting with the file system.`)
 	return
 }
 
-func getFuseMountConfig(fsName string, newConfig *cfg.Config) *fuse.MountConfig {
-	// Handle the repeated "-o" flag.
-	parsedOptions := make(map[string]string)
-	for _, o := range newConfig.FileSystem.FuseOptions {
-		mount.ParseOptions(parsedOptions, o)
+// parseFuseOptions handles repeated and comma-separated -o options.
+func parseFuseOptions(options []string) (map[string]string, bool) {
+	parsed := make(map[string]string)
+	for _, o := range options {
+		mount.ParseOptions(parsed, o)
 	}
+	_, readOnly := parsed["ro"]
+	return parsed, readOnly
+}
 
+func getFuseMountConfig(fsName string, newConfig *cfg.Config, parsedOptions map[string]string) *fuse.MountConfig {
 	mountCfg := &fuse.MountConfig{
 		FSName:     fsName,
 		Subtype:    "gcsfuse",

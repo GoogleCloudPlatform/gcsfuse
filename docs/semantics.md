@@ -122,6 +122,14 @@ when writing large files.
 
 #### Notes
 
+- Staged appends that use compose create temporary objects under `.gcsfuse_tmp/`.
+  Unless mounted with `-o ro`, Cloud Storage FUSE scans this prefix once per
+  non-zonal bucket after a random delay of 10–30 minutes. It deletes objects
+  last updated at least 30 minutes ago. To clean up objects left behind after
+  a crash, consider configuring an
+  [Object Lifecycle Management (OLM)](https://cloud.google.com/storage/docs/lifecycle#delete)
+  `Delete` rule with `matchesPrefix: [".gcsfuse_tmp/"]` and `age: 1` (one day).
+  For `--only-dir=path`, use `matchesPrefix: ["path/.gcsfuse_tmp/"]` instead.
 - Prior to version 1.2.0, you will notice that an empty file is created in the
   Cloud Storage bucket as a hold. Upon closing or fsyncing the file, the file
   is written to your Cloud Storage bucket, with the existing empty file now
