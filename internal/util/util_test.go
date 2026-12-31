@@ -264,3 +264,33 @@ func (ts *UtilTest) TestBytesToHigherMiBs() {
 		assert.Equal(ts.T(), tc.mib, BytesToHigherMiBs(tc.bytes))
 	}
 }
+
+func TestRedactURL(t *testing.T) {
+	testCases := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{name: "empty", in: "", want: ""},
+		{name: "no_credentials", in: "https://storage.example.invalid:443/storage/v1/", want: "https://storage.example.invalid:443/storage/v1/"},
+		{name: "host_port_only", in: "localhost:9000", want: "localhost:9000"},
+		{name: "userinfo_with_password", in: "https://u:p@example.invalid/a", want: "https://example.invalid/a"},
+		{name: "userinfo_username_only", in: "http://u@example.invalid:8080/a", want: "http://example.invalid:8080/a"},
+		{name: "query_values", in: "http://example.invalid/token?key=v&b=c&b=d", want: "http://example.invalid/token?b=REDACTED&b=REDACTED&key=REDACTED"},
+		{name: "unix_socket_fragment_query", in: "unix:///run/broker.sock#/token?key=v", want: "unix:///run/broker.sock#/token?key=REDACTED"},
+		{name: "unparseable", in: "http://u:p@[bad/x?k=v", want: RedactedValue},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := RedactURL(tc.in)
+
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestRedactURLInString(t *testing.T) {
+	assert.Equal(t, "dir?x=1", RedactURLInString("dir?x=1"))
+	assert.Equal(t, "https://example.invalid/?k=REDACTED", RedactURLInString("https://example.invalid/?k=v"))
+}

@@ -1477,3 +1477,23 @@ func TestRationalizeCongestionThresholdWithBucketOptimization(t *testing.T) {
 		})
 	}
 }
+
+func TestDecodeURL_RedactsParseError(t *testing.T) {
+	const secret = "SENSITIVEVALUE123"
+	testCases := []struct {
+		name string
+		in   string
+	}{
+		{name: "userinfo_secret", in: "http://user:" + secret + "@[bad/path"},
+		{name: "query_secret", in: "http://[bad/token?api_key=" + secret},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := decodeURL(tc.in)
+
+			require.Error(t, err)
+			assert.NotContains(t, err.Error(), secret)
+		})
+	}
+}

@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"cloud.google.com/go/auth"
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/util"
 	"golang.org/x/oauth2"
 )
 
@@ -57,7 +58,7 @@ func newProxyTokenSource(
 func newProxyClient(endpoint string) (*http.Client, string, error) {
 	u, err := url.Parse(endpoint)
 	if err != nil {
-		return nil, "", fmt.Errorf("newProxyTokenSource cannot parse endpoint %s: %w", endpoint, err)
+		return nil, "", fmt.Errorf("newProxyTokenSource cannot parse endpoint %s: %w", util.RedactURL(endpoint), util.RedactURLError(err))
 	}
 
 	client := &http.Client{}
@@ -71,7 +72,7 @@ func newProxyClient(endpoint string) (*http.Client, string, error) {
 		if escapedFragment := u.EscapedFragment(); escapedFragment != "" {
 			relURL, err := url.Parse(escapedFragment)
 			if err != nil {
-				return nil, "", fmt.Errorf("parsing fragment %q: %w", escapedFragment, err)
+				return nil, "", fmt.Errorf("parsing fragment %q: %w", util.RedactURL(escapedFragment), util.RedactURLError(err))
 			}
 			targetURL := url.URL{
 				Scheme:   "http",
@@ -117,7 +118,7 @@ func (ts proxyTokenSource) Token() (token *oauth2.Token, err error) {
 func fetchProxyToken(ctx context.Context, client *http.Client, endpoint string) (token *oauth2.Token, errResp *http.Response, errBody []byte, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("proxyTokenSource cannot create request: %w", err)
+		return nil, nil, nil, fmt.Errorf("proxyTokenSource cannot create request: %w", util.RedactURLError(err))
 	}
 	// The token endpoint speaks the GCE metadata server protocol, either the
 	// metadata server itself or a proxy in front of it. Those servers require
@@ -129,7 +130,7 @@ func fetchProxyToken(ctx context.Context, client *http.Client, endpoint string) 
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("proxyTokenSource cannot fetch token: %w", err)
+		return nil, nil, nil, fmt.Errorf("proxyTokenSource cannot fetch token: %w", util.RedactURLError(err))
 	}
 	defer func() {
 		_ = resp.Body.Close()
