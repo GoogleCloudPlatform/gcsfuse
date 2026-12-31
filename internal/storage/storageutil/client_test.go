@@ -17,10 +17,12 @@ package storageutil
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"sync/atomic"
 	"testing"
@@ -509,4 +511,192 @@ func (t *clientTest) TestCreateHttpClientWithAnonymousAccess_NoOAuthTransport() 
 	assert.False(t.T(), ok, "expected no userAgentRoundTripper for anonymous access")
 	_, ok = httpClient.Transport.(*oauth2.Transport)
 	assert.False(t.T(), ok, "expected no oauth2.Transport for anonymous access")
+}
+
+func (t *clientTest) TestRejectHTTPSProxyWithS2A() {
+	proxyURL := &url.URL{Scheme: "http", Host: "proxy.example.com:3128"}
+	errLookup := errors.New("lookup failed")
+	testCases := []struct {
+		name      string
+		reqURL    string
+		proxyURL  *url.URL
+		proxyErr  error
+		wantURL   *url.URL
+		wantErr   bool
+		errSubstr string
+	}{
+		{
+			name:      "https_with_proxy_is_rejected",
+			reqURL:    "https://storage.googleapis.com/b",
+			proxyURL:  proxyURL,
+			wantErr:   true,
+			errSubstr: "proxy.example.com:3128",
+		},
+		{
+			name:      "uppercase_https_with_proxy_is_rejected",
+			reqURL:    "HTTPS://storage.googleapis.com/b",
+			proxyURL:  proxyURL,
+			wantErr:   true,
+			errSubstr: "NO_PROXY",
+		},
+		{
+			name:   "https_without_proxy_is_direct",
+			reqURL: "https://storage.googleapis.com/b",
+		},
+		{
+			name:     "http_with_proxy_is_unchanged",
+			reqURL:   "http://localhost:8080/b",
+			proxyURL: proxyURL,
+			wantURL:  proxyURL,
+		},
+		{
+			name:      "proxy_lookup_error_is_propagated",
+			reqURL:    "https://storage.googleapis.com/b",
+			proxyErr:  errLookup,
+			wantErr:   true,
+			errSubstr: errLookup.Error(),
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func() {
+			wrapped := rejectHTTPSProxyWithS2A(func(*http.Request) (*url.URL, error) {
+				return tc.proxyURL, tc.proxyErr
+			})
+			req, err := http.NewRequest(http.MethodGet, tc.reqURL, nil)
+			require.NoError(t.T(), err)
+
+			got, err := wrapped(req)
+
+			if tc.wantErr {
+				require.Error(t.T(), err)
+				assert.Contains(t.T(), err.Error(), tc.errSubstr)
+				assert.Nil(t.T(), got)
+				return
+			}
+			require.NoError(t.T(), err)
+			assert.Equal(t.T(), tc.wantURL, got)
+		})
+	}
+}
+
+func (t *clientTest) TestCreateHttpClient_S2AProxyBehavior() {
+	testCases := []struct {
+		name           string
+		useS2A         bool
+		scheme         string
+		excludedByNoPx bool
+		wantProxyHit   bool
+		wantS2ADial    bool
+		wantErrSubstr  string
+	}{
+		{
+			name:          "s2a_rejects_proxied_https",
+			useS2A:        true,
+			scheme:        "https",
+			wantProxyHit:  false,
+			wantS2ADial:   false,
+			wantErrSubstr: "NO_PROXY",
+		},
+		{
+			name:           "s2a_allows_no_proxy_https",
+			useS2A:         true,
+			scheme:         "https",
+			excludedByNoPx: true,
+			wantProxyHit:   false,
+			wantS2ADial:    true,
+		},
+		{
+			name:         "s2a_allows_proxied_http",
+			useS2A:       true,
+			scheme:       "http",
+			wantProxyHit: true,
+			wantS2ADial:  false,
+		},
+		{
+			name:         "non_s2a_allows_proxied_https",
+			useS2A:       false,
+			scheme:       "https",
+			wantProxyHit: true,
+			wantS2ADial:  false,
+		},
+	}
+
+	for _, tc := range testCases {
+		for _, protocol := range []cfg.Protocol{cfg.HTTP1, cfg.HTTP2} {
+			t.Run(tc.name+"/"+string(protocol), func() {
+				var proxyHit atomic.Bool
+				proxyServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					proxyHit.Store(true)
+					if r.Method == http.MethodConnect {
+						w.WriteHeader(http.StatusBadGateway)
+						return
+					}
+					w.WriteHeader(http.StatusOK)
+				}))
+				t.T().Cleanup(proxyServer.Close)
+				proxyURL, err := url.Parse(proxyServer.URL)
+				require.NoError(t.T(), err)
+				var s2aDialed atomic.Bool
+				s2aListener, err := net.Listen("tcp", "127.0.0.1:0")
+				require.NoError(t.T(), err)
+				t.T().Cleanup(func() { _ = s2aListener.Close() })
+				go func() {
+					for {
+						conn, acceptErr := s2aListener.Accept()
+						if acceptErr != nil {
+							return
+						}
+						s2aDialed.Store(true)
+						_ = conn.Close()
+					}
+				}()
+				targetListener, err := net.Listen("tcp", "127.0.0.1:0")
+				require.NoError(t.T(), err)
+				t.T().Cleanup(func() { _ = targetListener.Close() })
+				go func() {
+					for {
+						conn, acceptErr := targetListener.Accept()
+						if acceptErr != nil {
+							return
+						}
+						_ = conn.Close()
+					}
+				}()
+				origProxy := proxyFromEnvironment
+				proxyFromEnvironment = func(*http.Request) (*url.URL, error) {
+					if tc.excludedByNoPx {
+						return nil, nil
+					}
+					return proxyURL, nil
+				}
+				t.T().Cleanup(func() { proxyFromEnvironment = origProxy })
+				sc := StorageClientConfig{
+					AnonymousAccess:   true,
+					HttpClientTimeout: 2 * time.Second,
+				}
+				if tc.useS2A {
+					sc.S2AAddress = s2aListener.Addr().String()
+				}
+				httpClient, err := CreateHttpClient(&sc, nil, protocol)
+				require.NoError(t.T(), err)
+				req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, fmt.Sprintf("%s://%s/test", tc.scheme, targetListener.Addr().String()), nil)
+				require.NoError(t.T(), err)
+
+				resp, err := httpClient.Do(req)
+
+				if resp != nil {
+					_ = resp.Body.Close()
+				}
+				if tc.wantErrSubstr != "" {
+					require.Error(t.T(), err)
+					assert.Contains(t.T(), err.Error(), tc.wantErrSubstr)
+				} else if tc.scheme == "http" {
+					require.NoError(t.T(), err)
+				}
+				assert.Equal(t.T(), tc.wantProxyHit, proxyHit.Load())
+				assert.Equal(t.T(), tc.wantS2ADial, s2aDialed.Load())
+			})
+		}
+	}
 }

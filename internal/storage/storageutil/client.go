@@ -22,6 +22,7 @@ import (
 	"net/http"
 	"net/http/httptrace"
 	"net/netip"
+	"net/url"
 	"strings"
 	"time"
 
@@ -164,6 +165,25 @@ func newS2ADialTLSContextForHTTP1(opts *s2a.ClientOptions, baseDialer *net.Diale
 	}, nil
 }
 
+// proxyFromEnvironment selects the proxy for HTTP client requests. It is a
+// variable so tests can supply a proxy function without depending on the
+// process-wide environment cache in net/http.
+var proxyFromEnvironment = http.ProxyFromEnvironment
+
+// rejectHTTPSProxyWithS2A wraps a transport proxy function so that HTTPS
+// requests fail instead of routing through a proxy when S2A is configured.
+// Go's http.Transport does not invoke DialTLSContext for proxied HTTPS
+// requests, so allowing a proxy would bypass the S2A transport.
+func rejectHTTPSProxyWithS2A(proxy func(*http.Request) (*url.URL, error)) func(*http.Request) (*url.URL, error) {
+	return func(req *http.Request) (*url.URL, error) {
+		proxyURL, err := proxy(req)
+		if err != nil || proxyURL == nil || req == nil || req.URL == nil || !strings.EqualFold(req.URL.Scheme, "https") {
+			return proxyURL, err
+		}
+		return nil, fmt.Errorf("S2A is configured but proxy %q applies to %q: HTTPS requests through a proxy cannot use the S2A transport (add the host to NO_PROXY or unset the S2A address)", proxyURL.Host, req.URL.Host)
+	}
+}
+
 // CreateHttpClient creates the HTTP client for GCS, authenticated with an
 // oauth2.TokenSource. If tokenSrc is nil, one is created from the config
 // (legacy auth, i.e. --enable-google-lib-auth=false).
@@ -229,7 +249,9 @@ func createHttpClient(storageClientConfig *StorageClientConfig, clientProtocol c
 	}
 
 	var dialTLSContext func(ctx context.Context, network, addr string) (net.Conn, error)
+	proxy := proxyFromEnvironment
 	if storageClientConfig.S2AAddress != "" {
+		proxy = rejectHTTPSProxyWithS2A(proxyFromEnvironment)
 		var localIdentity s2a.Identity
 		if storageClientConfig.S2ASpiffeID != "" {
 			localIdentity = s2a.NewSpiffeID(storageClientConfig.S2ASpiffeID)
@@ -260,7 +282,7 @@ func createHttpClient(storageClientConfig *StorageClientConfig, clientProtocol c
 		transport = &http.Transport{
 			DialContext:         dialer.DialContext,
 			DialTLSContext:      dialTLSContext,
-			Proxy:               http.ProxyFromEnvironment,
+			Proxy:               proxy,
 			MaxConnsPerHost:     storageClientConfig.MaxConnsPerHost,
 			MaxIdleConnsPerHost: storageClientConfig.MaxIdleConnsPerHost,
 			// This disables HTTP/2 in transport.
@@ -273,7 +295,7 @@ func createHttpClient(storageClientConfig *StorageClientConfig, clientProtocol c
 		transport = &http.Transport{
 			DialContext:       dialer.DialContext,
 			DialTLSContext:    dialTLSContext,
-			Proxy:             http.ProxyFromEnvironment,
+			Proxy:             proxy,
 			DisableKeepAlives: true,
 			MaxConnsPerHost:   storageClientConfig.MaxConnsPerHost,
 			ForceAttemptHTTP2: true,
