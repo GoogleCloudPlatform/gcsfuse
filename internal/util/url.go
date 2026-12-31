@@ -36,7 +36,7 @@ func RedactURL(rawURL string) string {
 		return RedactedValue
 	}
 	u.User = nil
-	if u.RawQuery != "" || u.ForceQuery {
+	if u.RawQuery != "" {
 		u.RawQuery = redactQuery(u.RawQuery)
 	}
 	if u.Fragment != "" && strings.ContainsAny(u.Fragment, "@?") {
