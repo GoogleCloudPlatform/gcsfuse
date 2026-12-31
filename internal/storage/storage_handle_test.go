@@ -1734,8 +1734,8 @@ func (testSuite *StorageHandleTest) TestGetClient_DirectPathFallback_PreservesGl
 	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
 	otel.SetMeterProvider(provider)
 	t.Cleanup(func() {
-		_ = provider.Shutdown(context.Background())
 		otel.SetMeterProvider(origProvider)
+		_ = provider.Shutdown(context.Background())
 	})
 	sh := &storageClient{
 		clientConfig: storageutil.StorageClientConfig{
