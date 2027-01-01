@@ -163,6 +163,12 @@ type FileInode struct {
 
 	// Represents if local file has been unlinked.
 	unlinked bool
+
+	// Tracks whether a staged-write Write, Truncate, Sync, or Flush failed.
+	// Cleared on successful sync or when f.content is discarded on handle release.
+	//
+	// GUARDED_BY(mu)
+	stagedWriteFailed bool
 }
 
 var _ Inode = &FileInode{}
@@ -543,6 +549,9 @@ func (f *FileInode) RegisterFileHandle(readOnly bool) {
 	}
 }
 
+// DeRegisterFileHandle decrements the open write handle count and destroys
+// streaming/staged resources once the last write handle closes.
+//
 // LOCKS_REQUIRED(f.mu)
 func (f *FileInode) DeRegisterFileHandle(ctx context.Context, readOnly bool) {
 	if readOnly {
@@ -555,13 +564,57 @@ func (f *FileInode) DeRegisterFileHandle(ctx context.Context, readOnly bool) {
 
 	f.writeHandleCount--
 
-	// All write fileHandles associated with streamingWriteHandler are closed. So safe to set streamingWriteHandler to nil.
-	if f.writeHandleCount == 0 && f.streamingWriteHandler != nil {
+	if f.writeHandleCount != 0 {
+		return
+	}
+
+	// All write fileHandles are closed.
+	if f.streamingWriteHandler != nil {
 		err := f.streamingWriteHandler.Destroy(ctx)
 		if err != nil {
 			logger.Warnf("Error while destroying the streamingWriteHandler: %v", err)
 		}
 		f.streamingWriteHandler = nil
+	}
+
+	f.cleanupContentOnLastHandleRelease(ctx)
+}
+
+// cleanupContentOnLastHandleRelease destroys the on-disk staging temporary
+// file once the last write handle closes if a staged write/truncate/flush/sync
+// failed or the file was unlinked.
+//
+// When writeback cache is enabled and a write error occurs, the Linux FUSE
+// kernel module flags AS_EIO and skips FUSE_FLUSH on close(), sending only
+// FUSE_RELEASE. Similarly, failed flushes and unlinked files leave f.content
+// allocated until ForgetInode. Discarding f.content here reclaims disk space
+// immediately without attempting a GCS upload.
+//
+// For local inodes, the inode is marked unlinked so directory listings,
+// lookups, and subsequent ops do not observe a backing-less local entry.
+//
+// LOCKS_REQUIRED(f.mu)
+func (f *FileInode) cleanupContentOnLastHandleRelease(ctx context.Context) {
+	// localFileCache content is managed by ContentCache, so do not destroy it here.
+	if f.localFileCache || f.content == nil {
+		f.stagedWriteFailed = false
+		return
+	}
+
+	if !f.stagedWriteFailed && !f.IsUnlinked() {
+		return
+	}
+
+	if f.stagedWriteFailed {
+		logger.Warnf("Discarding unsynced staged content for %q (inode %d) on last write handle release", f.name.String(), f.id)
+	}
+
+	f.content.Destroy()
+	f.content = nil
+	f.stagedWriteFailed = false
+
+	if f.IsLocal() {
+		f.Unlink(ctx)
 	}
 }
 
@@ -763,6 +816,7 @@ func (f *FileInode) writeUsingTempFile(ctx context.Context, data []byte, offset 
 	// Make sure f.content != nil.
 	err = f.ensureContent(ctx)
 	if err != nil {
+		f.stagedWriteFailed = true
 		err = fmt.Errorf("ensureContent: %w", err)
 		return
 	}
@@ -770,6 +824,9 @@ func (f *FileInode) writeUsingTempFile(ctx context.Context, data []byte, offset 
 	// Write to the mutable content. Note that io.WriterAt guarantees it returns
 	// an error for short writes.
 	_, err = f.content.WriteAt(data, offset)
+	if err != nil {
+		f.stagedWriteFailed = true
+	}
 
 	return
 }
@@ -1039,6 +1096,9 @@ func (f *FileInode) syncUsingContent(ctx context.Context, writeCtx *WriteContext
 	bytes := f.getTempContentSizeForSpan(writeCtx.Config)
 	ctx, finishSpan := writeCtx.TraceHandle.TraceUpload(ctx, tracing.SyncFileStaged, f.src.Name, &bytes, &err)
 	defer finishSpan()
+	defer func() {
+		f.stagedWriteFailed = err != nil
+	}()
 	var latestGcsObj *gcs.Object
 	if !f.local {
 		latestGcsObj, err = f.fetchLatestGcsObject(ctx)
@@ -1125,6 +1185,7 @@ func (f *FileInode) updateInodeStateAfterSync(minObj *gcs.MinObject) {
 			f.content.Destroy()
 			f.content = nil
 		}
+		f.stagedWriteFailed = false
 	}
 }
 
@@ -1181,10 +1242,15 @@ func (f *FileInode) truncateUsingTempFile(ctx context.Context, size int64) error
 	// Make sure f.content != nil.
 	err := f.ensureContent(ctx)
 	if err != nil {
+		f.stagedWriteFailed = true
 		return fmt.Errorf("ensureContent: %w", err)
 	}
 	// Truncate temp file.
-	return f.content.Truncate(size)
+	if err = f.content.Truncate(size); err != nil {
+		f.stagedWriteFailed = true
+		return err
+	}
+	return nil
 }
 
 // Truncate the file to the specified size.
