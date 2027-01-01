@@ -19,6 +19,7 @@ import (
 
 	. "github.com/googlecloudplatform/gcsfuse/v4/tools/integration_tests/util/client"
 	"github.com/googlecloudplatform/gcsfuse/v4/tools/integration_tests/util/operations"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -45,5 +46,23 @@ func (t *StreamingWritesSuite) TestOutOfOrderWriteSyncsFileToGcsAndDeletingFileD
 	err := os.Remove(t.filePath)
 
 	require.NoError(t.T(), err)
+	ValidateObjectNotFoundErrOnGCS(testEnv.ctx, testEnv.storageClient, testDirName, t.fileName, t.T())
+}
+
+func (t *StreamingWritesSuite) TestUnlinkFollowedByOutOfOrderWriteDoesNotCreateObject() {
+	// Write less than 1 block so the GCS writer is not yet created for regional buckets.
+	operations.WriteWithoutClose(t.f1, "foobar", t.T())
+	operations.VerifyStatFile(t.filePath, int64(len("foobar")), FilePerms, t.T())
+	err := os.Remove(t.filePath)
+	require.NoError(t.T(), err)
+
+	// Out-of-order writes after unlink must succeed, update fstat size, and not create the object on GCS.
+	operations.WriteAt("foo", 3, t.f1, t.T())
+	operations.WriteAt("bar", 10, t.f1, t.T())
+
+	fi, err := t.f1.Stat()
+	require.NoError(t.T(), err)
+	assert.Equal(t.T(), int64(13), fi.Size())
+	operations.CloseFileShouldNotThrowError(t.T(), t.f1)
 	ValidateObjectNotFoundErrOnGCS(testEnv.ctx, testEnv.storageClient, testDirName, t.fileName, t.T())
 }
