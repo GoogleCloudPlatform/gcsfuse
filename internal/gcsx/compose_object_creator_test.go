@@ -25,7 +25,10 @@ import (
 	"time"
 
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage"
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/fake"
 	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/gcs"
+	"github.com/googlecloudplatform/gcsfuse/v4/internal/storage/storageutil"
+	"github.com/jacobsa/timeutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -306,6 +309,11 @@ func TestComposeObjectCreator_ComposeObjectsReturnsPreconditionError(t *testing.
 	h.bucket.On("ComposeObjects", mock.Anything, mock.Anything).
 		Return((*gcs.Object)(nil), &gcs.PreconditionError{Err: errors.New("taco")})
 
+	// StatObject: the temporary object still exists, so no attempt was committed.
+	h.bucket.On("StatObject", mock.Anything, mock.MatchedBy(func(r *gcs.StatObjectRequest) bool {
+		return r.Name == tmpObject.Name && r.ForceFetchFromGcs
+	})).Return(&gcs.MinObject{Name: tmpObject.Name}, &gcs.ExtendedObjectAttributes{}, nil)
+
 	// DeleteObject
 	h.bucket.On("DeleteObject", mock.Anything, mock.MatchedBy(func(r *gcs.DeleteObjectRequest) bool {
 		return r.Name == tmpObject.Name
@@ -334,6 +342,11 @@ func TestComposeObjectCreator_ComposeObjectsReturnsNotFoundError(t *testing.T) {
 	// ComposeObjects
 	h.bucket.On("ComposeObjects", mock.Anything, mock.Anything).
 		Return((*gcs.Object)(nil), &gcs.NotFoundError{Err: errors.New("taco")})
+
+	// StatObject: the temporary object still exists, so no attempt was committed.
+	h.bucket.On("StatObject", mock.Anything, mock.MatchedBy(func(r *gcs.StatObjectRequest) bool {
+		return r.Name == tmpObject.Name && r.ForceFetchFromGcs
+	})).Return(&gcs.MinObject{Name: tmpObject.Name}, &gcs.ExtendedObjectAttributes{}, nil)
 
 	// DeleteObject
 	h.bucket.On("DeleteObject", mock.Anything, mock.MatchedBy(func(r *gcs.DeleteObjectRequest) bool {
@@ -447,4 +460,219 @@ func TestComposeObjectCreator_ComposeSucceeds(t *testing.T) {
 
 	h.require.NoError(err)
 	h.assert.Equal(composed, o)
+}
+
+////////////////////////////////////////////////////////////////////////
+// Compose requests committed by an attempt that returned an error
+////////////////////////////////////////////////////////////////////////
+
+// retriedComposeBucket simulates a compose request that is retried after a
+// transient error. All other requests go to the wrapped bucket.
+type retriedComposeBucket struct {
+	gcs.Bucket
+	// commitFirstAttempt is true if the attempt that returned the transient error
+	// was committed.
+	commitFirstAttempt bool
+	// beforeRetry, if set, is what another writer does between the attempts.
+	beforeRetry func()
+	// retryErr, if set, replaces the result of the retry.
+	retryErr error
+	// statErr, if set, is returned for all stat requests.
+	statErr error
+}
+
+func (b *retriedComposeBucket) ComposeObjects(ctx context.Context, req *gcs.ComposeObjectsRequest) (*gcs.Object, error) {
+	if b.commitFirstAttempt {
+		if _, err := b.Bucket.ComposeObjects(ctx, req); err != nil {
+			return nil, err
+		}
+	}
+	if b.beforeRetry != nil {
+		b.beforeRetry()
+	}
+	if b.retryErr != nil {
+		return nil, b.retryErr
+	}
+	return b.Bucket.ComposeObjects(ctx, req)
+}
+
+func (b *retriedComposeBucket) StatObject(ctx context.Context, req *gcs.StatObjectRequest) (*gcs.MinObject, *gcs.ExtendedObjectAttributes, error) {
+	if b.statErr != nil {
+		return nil, nil, b.statErr
+	}
+	return b.Bucket.StatObject(ctx, req)
+}
+
+const (
+	composeTestName     = "foo"
+	composeTestContents = "taco"
+	composeTestAppended = "burrito"
+)
+
+func createSourceObject(t *testing.T) (gcs.Bucket, *gcs.Object) {
+	t.Helper()
+	bucket := fake.NewFakeBucket(timeutil.RealClock(), "some_bucket", gcs.BucketType{})
+	srcObject, err := storageutil.CreateObject(t.Context(), bucket, composeTestName, []byte(composeTestContents))
+	require.NoError(t, err)
+	return bucket, srcObject
+}
+
+func appendToObject(t *testing.T, bucket gcs.Bucket, srcObject *gcs.Object, contents string) (*gcs.Object, error) {
+	t.Helper()
+	mtime := time.Now()
+	return newComposeObjectCreator(prefix, bucket).Create(
+		t.Context(),
+		srcObject.Name,
+		srcObject,
+		&mtime,
+		chunkRetryDeadlineSecs,
+		chunkTransferTimeoutSecs,
+		strings.NewReader(contents))
+}
+
+func assertObjectContents(t *testing.T, bucket gcs.Bucket, want string) {
+	t.Helper()
+	contents, err := storageutil.ReadObject(t.Context(), bucket, composeTestName)
+	require.NoError(t, err)
+	assert.Equal(t, want, string(contents))
+}
+
+func assertNoTemporaryObjects(t *testing.T, bucket gcs.Bucket) {
+	t.Helper()
+	listing, err := bucket.ListObjects(t.Context(), &gcs.ListObjectsRequest{Prefix: prefix})
+	require.NoError(t, err)
+	assert.Empty(t, listing.MinObjects)
+}
+
+func TestComposeObjectCreator_EarlierAttemptWasCommitted(t *testing.T) {
+	testCases := []struct {
+		name     string
+		retryErr error
+	}{
+		// The source generation is gone, as in buckets without object versioning.
+		{name: "not_found"},
+		// The source generation still exists, but the destination has a new one.
+		{name: "precondition_failed", retryErr: &gcs.PreconditionError{Err: errors.New("taco")}},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			bucket, srcObject := createSourceObject(t)
+
+			o, err := appendToObject(t, &retriedComposeBucket{
+				Bucket:             bucket,
+				commitFirstAttempt: true,
+				retryErr:           tc.retryErr,
+			}, srcObject, composeTestAppended)
+
+			require.NoError(t, err)
+			m, _, err := bucket.StatObject(t.Context(), &gcs.StatObjectRequest{Name: composeTestName})
+			require.NoError(t, err)
+			assert.Equal(t, m.Generation, o.Generation)
+			assert.NotEqual(t, srcObject.Generation, o.Generation)
+			assertObjectContents(t, bucket, composeTestContents+composeTestAppended)
+			assertNoTemporaryObjects(t, bucket)
+			// The result can be appended to again.
+			_, err = appendToObject(t, bucket, o, composeTestAppended)
+			require.NoError(t, err)
+			assertObjectContents(t, bucket, composeTestContents+composeTestAppended+composeTestAppended)
+		})
+	}
+}
+
+func TestComposeObjectCreator_ObjectOfAnotherWriterIsNotAdopted(t *testing.T) {
+	ctx := context.Background()
+	const appended = composeTestContents + composeTestAppended
+	testCases := []struct {
+		name               string
+		commitFirstAttempt bool
+		write              func(t *testing.T, bucket gcs.Bucket, srcObject *gcs.Object)
+		wantContents       string
+	}{
+		{
+			name: "same_append_by_another_mount",
+			write: func(t *testing.T, bucket gcs.Bucket, srcObject *gcs.Object) {
+				_, err := appendToObject(t, bucket, srcObject, composeTestAppended)
+				require.NoError(t, err)
+			},
+			wantContents: appended,
+		},
+		{
+			name:               "overwritten_after_commit",
+			commitFirstAttempt: true,
+			write: func(t *testing.T, bucket gcs.Bucket, _ *gcs.Object) {
+				_, err := storageutil.CreateObject(ctx, bucket, composeTestName, []byte("enchilada!!"))
+				require.NoError(t, err)
+			},
+			wantContents: "enchilada!!",
+		},
+		{
+			name:               "composed_after_commit_with_same_size",
+			commitFirstAttempt: true,
+			write: func(t *testing.T, bucket gcs.Bucket, _ *gcs.Object) {
+				a, err := storageutil.CreateObject(ctx, bucket, "a", []byte("ench"))
+				require.NoError(t, err)
+				b, err := storageutil.CreateObject(ctx, bucket, "b", []byte("ilada!!"))
+				require.NoError(t, err)
+				_, err = bucket.ComposeObjects(ctx, &gcs.ComposeObjectsRequest{
+					DstName: composeTestName,
+					Sources: []gcs.ComposeSource{{Name: a.Name}, {Name: b.Name}},
+				})
+				require.NoError(t, err)
+			},
+			wantContents: "enchilada!!",
+		},
+		{
+			name:               "updated_after_commit",
+			commitFirstAttempt: true,
+			write: func(t *testing.T, bucket gcs.Bucket, _ *gcs.Object) {
+				value := "value"
+				_, err := bucket.UpdateObject(ctx, &gcs.UpdateObjectRequest{
+					Name:     composeTestName,
+					Metadata: map[string]*string{"key": &value},
+				})
+				require.NoError(t, err)
+			},
+			wantContents: appended,
+		},
+		{
+			name:               "deleted_after_commit",
+			commitFirstAttempt: true,
+			write: func(t *testing.T, bucket gcs.Bucket, _ *gcs.Object) {
+				require.NoError(t, bucket.DeleteObject(ctx, &gcs.DeleteObjectRequest{Name: composeTestName}))
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			bucket, srcObject := createSourceObject(t)
+
+			_, err := appendToObject(t, &retriedComposeBucket{
+				Bucket:             bucket,
+				commitFirstAttempt: tc.commitFirstAttempt,
+				beforeRetry:        func() { tc.write(t, bucket, srcObject) },
+			}, srcObject, composeTestAppended)
+
+			var preconditionErr *gcs.PreconditionError
+			require.ErrorAs(t, err, &preconditionErr)
+			if tc.wantContents != "" {
+				assertObjectContents(t, bucket, tc.wantContents)
+			}
+			assertNoTemporaryObjects(t, bucket)
+		})
+	}
+}
+
+func TestComposeObjectCreator_StatAfterFailedComposeFails(t *testing.T) {
+	bucket, srcObject := createSourceObject(t)
+
+	_, err := appendToObject(t, &retriedComposeBucket{
+		Bucket:             bucket,
+		commitFirstAttempt: true,
+		statErr:            errors.New("taco"),
+	}, srcObject, composeTestAppended)
+
+	var preconditionErr *gcs.PreconditionError
+	assert.ErrorAs(t, err, &preconditionErr)
 }
