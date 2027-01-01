@@ -95,6 +95,7 @@ func (p *PromTest) TestWriteMetrics() {
 	require.NoError(p.T(), err)
 	assertNonZeroCountMetric(p.T(), "fs_ops_count", "fs_op", "WriteFile", prometheusPort)
 	assertNonZeroCountMetric(p.T(), "fs_write_bytes_count", "", "", prometheusPort)
+	assertNonZeroCountMetric(p.T(), "gcs_upload_bytes_count", "", "", prometheusPort)
 }
 
 func TestPromOTELSuite(t *testing.T) {
