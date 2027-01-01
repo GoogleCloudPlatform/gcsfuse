@@ -51,7 +51,7 @@ func TestLRUEviction(t *testing.T) {
 	require.NoError(t, err)
 	targetSize := int64(2 * 1024 * 1024)
 	filesToExpire := findLRUFiles(manifest, targetSize)
-	expireFiles(filesToExpire)
+	expireFiles(manifest.Root, filesToExpire)
 
 	// Assert
 	assert.Equal(t, 3, len(manifest.Files))
@@ -98,7 +98,7 @@ func TestBakFileCleanup(t *testing.T) {
 	// Act
 	manifest, err := scanCache(cacheDir)
 	require.NoError(t, err)
-	removeBakFiles(manifest.BakFiles)
+	removeBakFiles(manifest.Root, manifest.BakFiles)
 
 	// Assert
 	_, err = os.Stat(bakPath)
@@ -124,7 +124,7 @@ func TestTmpFileCleanup(t *testing.T) {
 	// Act
 	manifest, err := scanCache(cacheDir)
 	require.NoError(t, err)
-	removeOldTmpFiles(manifest.TmpFiles)
+	removeOldTmpFiles(manifest.Root, manifest.TmpFiles)
 
 	// Assert
 	_, err = os.Stat(oldTmpPath)
@@ -290,7 +290,7 @@ func TestTmpFileAtOneHourBoundary(t *testing.T) {
 	// Act
 	manifest, err := scanCache(cacheDir)
 	require.NoError(t, err)
-	removeOldTmpFiles(manifest.TmpFiles)
+	removeOldTmpFiles(manifest.Root, manifest.TmpFiles)
 
 	// Assert
 	assert.Equal(t, 2, len(manifest.TmpFiles))
@@ -316,7 +316,7 @@ func TestEmptyTmpFileList(t *testing.T) {
 	manifest, err := scanCache(cacheDir)
 	require.NoError(t, err)
 	// Should not panic with empty list
-	removeOldTmpFiles(manifest.TmpFiles)
+	removeOldTmpFiles(manifest.Root, manifest.TmpFiles)
 
 	// Assert
 	assert.Equal(t, 0, len(manifest.TmpFiles), "Expected no tmp files")
@@ -367,4 +367,43 @@ func TestLRUSortingOrderVerification(t *testing.T) {
 			filesToExpire[i-1].Atime.Equal(filesToExpire[i].Atime),
 			"Files should be sorted by atime (oldest first)")
 	}
+}
+
+// Removals and renames performed by the GC must stay inside the scanned cache
+// directory, even if an intermediate directory is replaced with a symlink
+// between the scan and the cleanup steps.
+func TestCleanupStaysInsideCacheDirWhenDirReplacedBySymlink(t *testing.T) {
+	root := t.TempDir()
+	scc := filepath.Join(root, "gcsfuse-shared-chunk-cache")
+	objDir := filepath.Join(scc, "aa", "bb", "hash")
+	require.NoError(t, os.MkdirAll(filepath.Join(objDir, "emptydir"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(objDir, "0_1.bak"), []byte("x"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(objDir, "1_2.bin"), make([]byte, 2*MiB), 0o600))
+	tmp := filepath.Join(objDir, "2_3.bin.0123456789abcdef.tmp")
+	require.NoError(t, os.WriteFile(tmp, []byte("x"), 0o600))
+	old := time.Now().Add(-2 * time.Hour)
+	require.NoError(t, os.Chtimes(tmp, old, old))
+	outside := t.TempDir()
+	outObj := filepath.Join(outside, "bb", "hash")
+	require.NoError(t, os.MkdirAll(filepath.Join(outObj, "emptydir"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(outObj, "0_1.bak"), []byte("outside"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(outObj, "1_2.bin"), []byte("outside"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(outObj, "2_3.bin.0123456789abcdef.tmp"), []byte("outside"), 0o600))
+	manifest, err := scanCache(root)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = manifest.Root.Close() })
+	require.NoError(t, os.Rename(filepath.Join(scc, "aa"), filepath.Join(scc, "aa_old")))
+	require.NoError(t, os.Symlink(outside, filepath.Join(scc, "aa")))
+
+	removeBakFiles(manifest.Root, manifest.BakFiles)
+	expireFiles(manifest.Root, findLRUFiles(manifest, 0))
+	removeOldTmpFiles(manifest.Root, manifest.TmpFiles)
+	cleanupEmptyDirs(manifest.Root, manifest.Dirs)
+
+	for _, name := range []string{"0_1.bak", "1_2.bin", "2_3.bin.0123456789abcdef.tmp"} {
+		_, statErr := os.Stat(filepath.Join(outObj, name))
+		assert.NoError(t, statErr, "file %s outside cache dir was removed or renamed", name)
+	}
+	_, statErr := os.Stat(filepath.Join(outObj, "emptydir"))
+	assert.NoError(t, statErr, "directory outside cache dir was removed")
 }

@@ -25,6 +25,9 @@
 * 4. Renames selected files to `.bak` (kept until next run for ongoing reads).
 * 5. Removes old `.tmp` files (older than 1 hour).
 * 6. Cleans up empty directories (deepest first).
+*
+* All removals and renames in steps 2-6 are resolved relative to the scanned
+* cache directory through an os.Root, so they never act on paths outside it.
  */
 
 package main
@@ -62,6 +65,9 @@ type FileInfo struct {
 }
 
 type Manifest struct {
+	// Root is the scanned cache directory. Paths below are resolved against it
+	// when files and directories are removed or renamed.
+	Root         *os.Root
 	Files        []FileInfo // .bin files
 	BakFiles     []FileInfo // .bak files
 	TmpFiles     []FileInfo // .tmp files
@@ -93,6 +99,7 @@ func main() {
 		slog.Error("Failed to scan cache", "error", err)
 		os.Exit(1)
 	}
+	defer func() { _ = manifest.Root.Close() }()
 	slog.Debug("Cache scanned",
 		"bin_files", len(manifest.Files),
 		"total_size_mb", float64(manifest.TotalSize)/MiB,
@@ -103,7 +110,7 @@ func main() {
 
 	// Step 2: Clean up .bak files from previous run
 	if !*dryRun {
-		removeBakFiles(manifest.BakFiles)
+		removeBakFiles(manifest.Root, manifest.BakFiles)
 	} else if len(manifest.BakFiles) > 0 {
 		slog.Info("DRY RUN: Would remove previously expired files", "file_count", len(manifest.BakFiles))
 		printFileInfo(manifest.BakFiles)
@@ -119,7 +126,7 @@ func main() {
 
 		// Step 4: Expire files in parallel (rename to .bak)
 		if !*dryRun {
-			expireFiles(filesToExpire)
+			expireFiles(manifest.Root, filesToExpire)
 		} else if len(filesToExpire) > 0 {
 			slog.Info("DRY RUN: Would expire files", "file_count", len(filesToExpire))
 			printFileInfo(filesToExpire)
@@ -132,7 +139,7 @@ func main() {
 
 	// Step 5: Remove old .tmp files (older than 1 hour)
 	if !*dryRun {
-		removeOldTmpFiles(manifest.TmpFiles)
+		removeOldTmpFiles(manifest.Root, manifest.TmpFiles)
 	} else if len(manifest.TmpFiles) > 0 {
 		slog.Info("DRY RUN: Would remove old tmp files", "file_count", len(manifest.TmpFiles))
 		printFileInfo(manifest.TmpFiles)
@@ -140,7 +147,7 @@ func main() {
 
 	// Step 6: Cleanup empty directories
 	if !*dryRun {
-		cleanupEmptyDirs(manifest.Dirs)
+		cleanupEmptyDirs(manifest.Root, manifest.Dirs)
 	} else if len(manifest.Dirs) > 0 {
 		slog.Info("DRY RUN: Would cleanup empty directories", "dir_count", len(manifest.Dirs))
 		for _, dir := range manifest.Dirs {
@@ -162,7 +169,9 @@ func printFileInfo(info []FileInfo) {
 	}
 }
 
-// scanCache performs a single walk to collect all file types
+// scanCache performs a single walk to collect all file types. The returned
+// manifest holds an open os.Root for the scanned directory, which the caller
+// must close.
 func scanCache(cacheDir string) (*Manifest, error) {
 	start := time.Now()
 	manifest := &Manifest{
@@ -178,7 +187,13 @@ func scanCache(cacheDir string) (*Manifest, error) {
 		cacheDir = actualCacheDir
 	}
 
-	err := filepath.Walk(cacheDir, func(path string, info os.FileInfo, err error) error {
+	root, err := os.OpenRoot(cacheDir)
+	if err != nil {
+		return nil, err
+	}
+	manifest.Root = root
+
+	err = filepath.Walk(cacheDir, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			slog.Warn("Skipping file due to error", "path", path, "error", err)
 			return nil // Skip errors
@@ -235,12 +250,40 @@ func scanCache(cacheDir string) (*Manifest, error) {
 		return nil
 	})
 
+	if err != nil {
+		_ = root.Close()
+		return nil, err
+	}
+
 	manifest.ScanDuration = time.Since(start)
-	return manifest, err
+	return manifest, nil
+}
+
+// removeInRoot removes path, which must be located under root.Name(). The
+// removal is resolved relative to root and fails if any path component would
+// leave root.
+func removeInRoot(root *os.Root, path string) error {
+	rel, err := relToRoot(root, path)
+	if err != nil {
+		return err
+	}
+	return root.Remove(rel)
+}
+
+// relToRoot converts a path produced by scanCache into a path relative to root.
+func relToRoot(root *os.Root, path string) (string, error) {
+	rel, err := filepath.Rel(root.Name(), path)
+	if err != nil {
+		return "", err
+	}
+	if !filepath.IsLocal(rel) {
+		return "", &os.PathError{Op: "rel", Path: path, Err: errors.New("path is outside of cache directory")}
+	}
+	return rel, nil
 }
 
 // removeBakFiles removes .bak files in parallel
-func removeBakFiles(files []FileInfo) {
+func removeBakFiles(root *os.Root, files []FileInfo) {
 	if len(files) == 0 {
 		return
 	}
@@ -255,7 +298,7 @@ func removeBakFiles(files []FileInfo) {
 		go func() {
 			defer wg.Done()
 			for file := range fileChan {
-				if err := os.Remove(file.Path); err != nil && !os.IsNotExist(err) {
+				if err := removeInRoot(root, file.Path); err != nil && !os.IsNotExist(err) {
 					slog.Warn("Failed to remove old bak file", "path", file.Path, "error", err)
 				} else {
 					atomic.AddInt64(&totalSize, file.Size)
@@ -280,7 +323,7 @@ func removeBakFiles(files []FileInfo) {
 // removeOldTmpFiles removes .tmp files older than 1 hour in parallel.
 // Keeping 1 hour is a safety margin to avoid deleting in-progress chunk download
 // over a tmpFile.
-func removeOldTmpFiles(files []FileInfo) {
+func removeOldTmpFiles(root *os.Root, files []FileInfo) {
 	cutoff := time.Now().Add(-1 * time.Hour)
 	var removedCount int32
 	fileChan := make(chan FileInfo, *concurrency)
@@ -292,7 +335,7 @@ func removeOldTmpFiles(files []FileInfo) {
 		go func() {
 			defer wg.Done()
 			for file := range fileChan {
-				if err := os.Remove(file.Path); err != nil && !os.IsNotExist(err) {
+				if err := removeInRoot(root, file.Path); err != nil && !os.IsNotExist(err) {
 					slog.Warn("Failed to remove old tmp file", "path", file.Path, "error", err)
 				} else {
 					atomic.AddInt32(&removedCount, 1)
@@ -363,7 +406,7 @@ func findLRUFiles(manifest *Manifest, targetSize int64) []FileInfo {
 // This allows ongoing reads to continue until the next run when .bak files
 // are cleaned up. Existing request will continue since rename preserves the
 // file handle.
-func expireFiles(files []FileInfo) {
+func expireFiles(root *os.Root, files []FileInfo) {
 	fileChan := make(chan FileInfo, *concurrency)
 	var wg sync.WaitGroup
 
@@ -373,8 +416,7 @@ func expireFiles(files []FileInfo) {
 		go func() {
 			defer wg.Done()
 			for file := range fileChan {
-				bakPath := file.Path + ".bak"
-				if err := os.Rename(file.Path, bakPath); err != nil && !os.IsNotExist(err) {
+				if err := renameToBak(root, file.Path); err != nil && !os.IsNotExist(err) {
 					slog.Warn("Failed to rename file", "path", file.Path, "error", err)
 				}
 			}
@@ -390,8 +432,18 @@ func expireFiles(files []FileInfo) {
 	wg.Wait()
 }
 
+// renameToBak renames path to path+".bak", resolving both names relative to
+// root.
+func renameToBak(root *os.Root, path string) error {
+	rel, err := relToRoot(root, path)
+	if err != nil {
+		return err
+	}
+	return root.Rename(rel, rel+".bak")
+}
+
 // cleanupEmptyDirs removes empty object directories
-func cleanupEmptyDirs(dirs []string) {
+func cleanupEmptyDirs(root *os.Root, dirs []string) {
 	// Sort by depth (deepest first)
 	slices.SortFunc(dirs, func(a, b string) int {
 		aDepth := len(filepath.SplitList(a))
@@ -401,7 +453,7 @@ func cleanupEmptyDirs(dirs []string) {
 
 	for _, dir := range dirs {
 		// Try to remove if empty
-		if err := os.Remove(dir); err != nil {
+		if err := removeInRoot(root, dir); err != nil {
 			// Ignore ENOTEMPTY - concurrently files were added back to this directory.
 			if !errors.Is(err, syscall.ENOTEMPTY) {
 				slog.Debug("Failed to remove directory", "path", dir, "error", err)
