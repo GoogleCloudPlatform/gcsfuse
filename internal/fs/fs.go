@@ -27,6 +27,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -39,6 +40,7 @@ import (
 	"github.com/googlecloudplatform/gcsfuse/v4/metrics"
 	"github.com/googlecloudplatform/gcsfuse/v4/tracing"
 
+	"golang.org/x/sync/errgroup"
 	"golang.org/x/sync/semaphore"
 
 	"github.com/googlecloudplatform/gcsfuse/v4/cfg"
@@ -61,6 +63,10 @@ import (
 	"github.com/jacobsa/timeutil"
 	"github.com/spf13/viper"
 )
+
+// Maximum number of objects moved in parallel while renaming a directory in a
+// non-hierarchical bucket.
+const maxConcurrentRenameOps = 16
 
 type ServerConfig struct {
 	// A clock used for cache expiration. It is *not* used for inode times, for
@@ -2706,6 +2712,88 @@ func (fs *fileSystem) checkDirNotEmpty(dir inode.BucketOwnedDirInode, name strin
 	return nil
 }
 
+// Move the given descendants of oldDir under newDir, at most
+// maxConcurrentRenameOps at a time. After the first failure no further moves are
+// started, the ones in flight are allowed to finish, and that error is returned.
+//
+// LOCKS_REQUIRED(oldDir)
+// LOCKS_REQUIRED(newDir)
+func (fs *fileSystem) moveDescendants(
+	ctx context.Context,
+	oldDir inode.BucketOwnedDirInode,
+	newDir inode.BucketOwnedDirInode,
+	descendants map[inode.Name]*inode.Core,
+	useCopyDelete bool) error {
+	// Keep metadata prefetch off for both directories during all the moves. The
+	// goroutines below then never find a prefetch run to cancel, which is what
+	// makes it safe for them to operate on the same directory inodes.
+	for _, dir := range []inode.BucketOwnedDirInode{oldDir, newDir} {
+		dir.IncrementActiveWriters()
+		defer dir.DecrementActiveWriters()
+		dir.CancelCurrDirPrefetcher()
+	}
+
+	var group errgroup.Group
+	group.SetLimit(maxConcurrentRenameOps)
+	var failed atomic.Bool
+
+	for _, descendant := range descendants {
+		if failed.Load() {
+			break
+		}
+		group.Go(func() error {
+			err := fs.moveDescendant(ctx, oldDir, newDir, descendant, useCopyDelete)
+			if err != nil {
+				failed.Store(true)
+			}
+			return err
+		})
+	}
+
+	return group.Wait()
+}
+
+// LOCKS_REQUIRED(oldDir)
+// LOCKS_REQUIRED(newDir)
+func (fs *fileSystem) moveDescendant(
+	ctx context.Context,
+	oldDir inode.BucketOwnedDirInode,
+	newDir inode.BucketOwnedDirInode,
+	descendant *inode.Core,
+	useCopyDelete bool) (err error) {
+	nameDiff := strings.TrimPrefix(descendant.FullName.GcsObjectName(), oldDir.Name().GcsObjectName())
+	if nameDiff == descendant.FullName.GcsObjectName() {
+		return fmt.Errorf("unwanted descendant %q not from dir %q", descendant.FullName, oldDir.Name())
+	}
+
+	o := descendant.MinObject
+	if useCopyDelete {
+		if _, err = newDir.CloneToChildFile(ctx, nameDiff, o); err != nil {
+			return fmt.Errorf("copy file %q: %w", o.Name, err)
+		}
+		if err = oldDir.DeleteChildFile(ctx, nameDiff, o.Generation, &o.MetaGeneration); err != nil {
+			return fmt.Errorf("delete file %q: %w", o.Name, err)
+		}
+	} else {
+		// Perform an in-place rename by constructing the new GCS object name.
+		// Standard path.Join is avoided here because object names in GCS are distinct from
+		// directory prefixes; the "/" character is *always* treated as a separate directory
+		// element, not part of the object's base name. This manual approach correctly
+		// handles those GCS naming edge cases (like objects with unsupported characters
+		// and trailing-slash explicit directory marker objects).
+		newObject := newDir.Name().GcsObjectName() + nameDiff
+		if _, err = oldDir.RenameFile(ctx, o, newObject); err != nil {
+			return fmt.Errorf("renameFile: while renaming file: %w", err)
+		}
+	}
+
+	if err = fs.invalidateChildFileCacheIfExist(oldDir, o.Name); err != nil {
+		return fmt.Errorf("unlink: while invalidating cache for delete file: %w", err)
+	}
+
+	return nil
+}
+
 // Rename an old directory to a new directory in a non-hierarchical bucket. If the new directory already
 // exists and is non-empty, return ENOTEMPTY.
 //
@@ -2775,36 +2863,8 @@ func (fs *fileSystem) renameNonHierarchicalDir(
 	useCopyDelete := !fs.enableAtomicRenameObject && !oldDir.Bucket().BucketType().IsRapid()
 
 	// Move all the files from the old directory to the new directory, keeping both directories locked.
-	for _, descendant := range descendants {
-		nameDiff := strings.TrimPrefix(descendant.FullName.GcsObjectName(), oldDir.Name().GcsObjectName())
-		if nameDiff == descendant.FullName.GcsObjectName() {
-			return fmt.Errorf("unwanted descendant %q not from dir %q", descendant.FullName, oldDir.Name())
-		}
-
-		o := descendant.MinObject
-		if useCopyDelete {
-			if _, err = newDir.CloneToChildFile(ctx, nameDiff, o); err != nil {
-				return fmt.Errorf("copy file %q: %w", o.Name, err)
-			}
-			if err = oldDir.DeleteChildFile(ctx, nameDiff, o.Generation, &o.MetaGeneration); err != nil {
-				return fmt.Errorf("delete file %q: %w", o.Name, err)
-			}
-		} else {
-			// Perform an in-place rename by constructing the new GCS object name.
-			// Standard path.Join is avoided here because object names in GCS are distinct from
-			// directory prefixes; the "/" character is *always* treated as a separate directory
-			// element, not part of the object's base name. This manual approach correctly
-			// handles those GCS naming edge cases (like objects with unsupported characters
-			// and trailing-slash explicit directory marker objects).
-			newObject := newDir.Name().GcsObjectName() + nameDiff
-			if _, err = oldDir.RenameFile(ctx, o, newObject); err != nil {
-				return fmt.Errorf("renameFile: while renaming file: %w", err)
-			}
-		}
-
-		if err = fs.invalidateChildFileCacheIfExist(oldDir, o.Name); err != nil {
-			return fmt.Errorf("unlink: while invalidating cache for delete file: %w", err)
-		}
+	if err = fs.moveDescendants(ctx, oldDir, newDir, descendants, useCopyDelete); err != nil {
+		return err
 	}
 
 	fs.releaseInodes(&pendingInodes)

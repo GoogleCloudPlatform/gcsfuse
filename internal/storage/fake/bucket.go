@@ -1078,6 +1078,9 @@ func (b *bucket) DeleteObject(
 }
 
 func (b *bucket) MoveObject(ctx context.Context, req *gcs.MoveObjectRequest) (*gcs.Object, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+
 	// Check that the destination name is legal.
 	err := checkName(req.DstName)
 	if err != nil {
