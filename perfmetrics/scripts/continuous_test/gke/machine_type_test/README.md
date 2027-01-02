@@ -86,7 +86,8 @@ usage: run.py [-h] [--project_id PROJECT_ID] --bucket_name BUCKET_NAME [--zone Z
                    [--subnet_name SUBNET_NAME] [--machine_type MACHINE_TYPE] \
                    [--node_pool_name NODE_POOL_NAME] [--gcsfuse_branch GCSFUSE_BRANCH] \
                    [--reservation_name RESERVATION_NAME] [--no_cleanup] \
-                   [--pod_timeout_seconds POD_TIMEOUT_SECONDS] [--skip_csi_driver_build]
+                   [--pod_timeout_seconds POD_TIMEOUT_SECONDS] [--skip_csi_driver_build] \
+                   [--staging_version STAGING_VERSION]
 ```
 
 ### Argument Reference
@@ -104,7 +105,8 @@ Argument                  | Description                                         
 `--gcsfuse_branch`        | GCSFuse branch to build.                                         | `master`
 `--reservation_name`      | Specific reservation to use for the nodes. If not provided, looks up an available reservation. | `None` (Env: `RESERVATION_NAME`)
 `--no_cleanup`            | If set, resources will NOT be deleted after the test.            | `False`
-`--skip_csi_driver_build` | If set, skips building the CSI driver image (assumes it exists). | `False`
+`--skip_csi_driver_build` | If set, skips building the CSI driver image (requires `--staging_version`). | `False`
+`--staging_version`       | Staging tag for the CSI driver image (required when `--skip_csi_driver_build` is set). | Unique per-run tag (Env: `STAGING_VERSION`)
 `--pod_timeout_seconds`   | Timeout in seconds for the pod to complete.                      | `1800` (30 mins)
 
 ## Examples
@@ -132,7 +134,8 @@ python3 perfmetrics/scripts/continuous_test/gke/machine_type_test/run.py \
   --reservation_name "your-reservation-name" \
   --gcsfuse_branch "my-feature-branch" \
   --no_cleanup \
-  --skip_csi_driver_build
+  --skip_csi_driver_build \
+  --staging_version "prow-gob-internal-boskos-your-prebuilt-tag"
 ```
 
 ## Troubleshooting

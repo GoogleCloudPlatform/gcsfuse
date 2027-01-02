@@ -42,10 +42,7 @@ SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 sys.path.append(os.path.abspath(os.path.join(SCRIPT_DIR, "..")))
 from common import utils
 
-# The prefix prow-gob-internal-boskos- is needed to allow passing machine-type from gke csi driver to gcsfuse,
-# bypassing the check at
-# https://github.com/GoogleCloudPlatform/gcs-fuse-csi-driver/blob/15afd00dcc2cfe0f9753ddc53c81631ff037c3f2/pkg/csi_driver/utils.go#L532.
-STAGING_VERSION = "prow-gob-internal-boskos-machine-type-test"
+DEFAULT_STAGING_VERSION_BASE = "machine-type-test"
 
 
 async def set_up_bucket_permissions(
@@ -409,7 +406,27 @@ async def main():
           " SKIP_CSI_DRIVER_BUILD=true env var."
       ),
   )
+  parser.add_argument(
+      "--staging_version",
+      default=os.environ.get("STAGING_VERSION"),
+      help=(
+          "Staging version tag for the CSI driver image. Defaults to a unique"
+          " per-run tag with a random hash suffix. Required when"
+          " --skip_csi_driver_build is set. Can also be set with"
+          " STAGING_VERSION env var."
+      ),
+  )
   args = parser.parse_args()
+
+  try:
+    staging_version = utils.resolve_staging_version(
+        DEFAULT_STAGING_VERSION_BASE,
+        staging_version=args.staging_version,
+        skip_csi_driver_build=args.skip_csi_driver_build,
+    )
+  except ValueError as e:
+    parser.error(str(e))
+  print(f"Using CSI driver staging version: {staging_version}")
 
   # Append zone to default network and subnet names to avoid collisions
   if args.network_name == "gke-machine-type-test-network":
@@ -458,7 +475,7 @@ async def main():
         )
         build_task = asyncio.create_task(
             utils.build_gcsfuse_image(
-                args.project_id, gcsfuse_dir, STAGING_VERSION
+                args.project_id, gcsfuse_dir, staging_version
             )
         )
         try:
@@ -478,7 +495,7 @@ async def main():
           args.cluster_name,
           args.bucket_name,
           timestamp,
-          STAGING_VERSION,
+          staging_version,
           args.pod_timeout_seconds,
           args.machine_type,
           branch,
@@ -497,6 +514,9 @@ async def main():
             args.cluster_name,
             args.network_name,
             args.subnet_name,
+            staging_version=(
+                None if args.skip_csi_driver_build else staging_version
+            ),
         )
 
   sys.exit(return_code)
