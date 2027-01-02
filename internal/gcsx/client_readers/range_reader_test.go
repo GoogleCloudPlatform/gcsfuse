@@ -481,6 +481,7 @@ func (t *rangeReaderTest) Test_ReadAt_PropagatesCancellation() {
 }
 
 func (t *rangeReaderTest) Test_ReadAt_DoesntPropagateCancellationAfterReturning() {
+	t.rangeReader = NewRangeReader(t.object, t.mockBucket, &cfg.Config{FileSystem: cfg.FileSystemConfig{IgnoreInterrupts: false}}, metrics.NewNoopMetrics(), tracing.NewNoopTracer())
 	// Set up a reader that will return three bytes.
 	content := "xyz"
 	t.rangeReader.reader = &fake.FakeReader{ReadCloser: getReadCloser([]byte(content))}
@@ -693,5 +694,182 @@ func (t *rangeReaderTest) Test_ReadAt_ForceCreateReader() {
 	assert.NotNil(t.T(), t.rangeReader.reader) // New reader should not be nil
 	secondReader := t.rangeReader.reader
 	assert.NotEqual(t.T(), firstReader, secondReader)
+	t.mockBucket.AssertExpectations(t.T())
+}
+
+func (t *rangeReaderTest) Test_ReadAt_ClosesAndDiscardsReaderOnError() {
+	tests := []struct {
+		name      string
+		badReader io.Reader
+		wantErr   error
+	}{
+		{
+			name:      "ReadError",
+			badReader: iotest.ErrReader(iotest.ErrTimeout),
+			wantErr:   iotest.ErrTimeout,
+		},
+		{
+			name:      "ShortRead",
+			badReader: strings.NewReader("ab"),
+			wantErr:   util.ErrShortRead,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func() {
+			t.SetupTest()
+			const wantContent = "hello"
+			badCloser := &countingCloser{Reader: tc.badReader}
+			badGCSReader := &fake.FakeReader{ReadCloser: badCloser}
+			goodGCSReader := &fake.FakeReader{ReadCloser: getReadCloser([]byte(wantContent))}
+			t.mockNewReaderWithHandleCallForTestBucket(0, uint64(len(wantContent)), badGCSReader)
+			t.mockNewReaderWithHandleCallForTestBucket(0, uint64(len(wantContent)), goodGCSReader)
+
+			buf := make([]byte, len(wantContent))
+			resp, err := t.readAt(buf, 0)
+
+			assert.ErrorIs(t.T(), err, tc.wantErr)
+			assert.Zero(t.T(), resp.Size)
+			assert.Equal(t.T(), 1, badCloser.closeCount)
+			assert.Nil(t.T(), t.rangeReader.reader)
+			assert.Nil(t.T(), t.rangeReader.cancel)
+			assert.Equal(t.T(), int64(-1), t.rangeReader.start)
+			assert.Equal(t.T(), int64(-1), t.rangeReader.limit)
+
+			// A retry at the same offset must open a fresh reader.
+			resp, err = t.readAt(buf, 0)
+
+			assert.NoError(t.T(), err)
+			assert.Equal(t.T(), len(wantContent), resp.Size)
+			assert.Equal(t.T(), wantContent, string(buf[:resp.Size]))
+			t.mockBucket.AssertExpectations(t.T())
+		})
+	}
+}
+
+func (t *rangeReaderTest) Test_ReadFromRangeReader_ErrorAtLimitDoesNotDoubleClose() {
+	// Reader delivers all bytes up to limit and also returns a non-EOF error
+	// into a larger buffer (for example a trailing checksum failure). The
+	// start == limit branch closes rr.reader first; resetReader must not panic
+	// or close a second time.
+	badCloser := &countingCloser{
+		Reader: io.MultiReader(strings.NewReader("hello"), iotest.ErrReader(iotest.ErrTimeout)),
+	}
+	t.rangeReader.start = 0
+	t.rangeReader.limit = 5
+	t.rangeReader.reader = &fake.FakeReader{ReadCloser: badCloser}
+	t.rangeReader.cancel = func() {}
+
+	n, err := t.rangeReader.readFromRangeReader(t.ctx, make([]byte, 10), 0, 10, metrics.ReadTypeUnknown)
+
+	assert.ErrorIs(t.T(), err, iotest.ErrTimeout)
+	assert.Zero(t.T(), n)
+	assert.Equal(t.T(), 1, badCloser.closeCount)
+	assert.Nil(t.T(), t.rangeReader.reader)
+	assert.Nil(t.T(), t.rangeReader.cancel)
+	assert.Equal(t.T(), int64(-1), t.rangeReader.start)
+	assert.Equal(t.T(), int64(-1), t.rangeReader.limit)
+}
+
+type syncErrReader struct {
+	started chan struct{}
+	ctx     context.Context
+	err     error
+}
+
+func (r *syncErrReader) Read([]byte) (int, error) {
+	close(r.started)
+	<-r.ctx.Done()
+	return 0, r.err
+}
+
+func (t *rangeReaderTest) Test_ReadAt_ConcurrentCancelAndReadErrorNoRace() {
+	t.rangeReader = NewRangeReader(
+		t.object,
+		t.mockBucket,
+		&cfg.Config{FileSystem: cfg.FileSystemConfig{IgnoreInterrupts: false}},
+		metrics.NewNoopMetrics(),
+		tracing.NewNoopTracer(),
+	)
+
+	for range 20 {
+		ctx, cancel := context.WithCancel(context.Background())
+		started := make(chan struct{})
+		badCloser := &countingCloser{Reader: &syncErrReader{started: started, ctx: ctx, err: iotest.ErrTimeout}}
+		t.mockNewReaderWithHandleCallForTestBucket(0, 5, &fake.FakeReader{ReadCloser: badCloser})
+
+		done := make(chan struct{})
+		go func() {
+			<-started
+			cancel()
+			close(done)
+		}()
+
+		resp, err := t.rangeReader.ReadAt(ctx, &gcsx.GCSReaderRequest{
+			Offset:    0,
+			Buffer:    make([]byte, 5),
+			EndOffset: 5,
+			ReadInfo:  &gcsx.ReadInfo{},
+		})
+		<-done
+		t.rangeReader.checkInvariants()
+
+		assert.ErrorIs(t.T(), err, iotest.ErrTimeout)
+		assert.Zero(t.T(), resp.Size)
+		assert.Equal(t.T(), 1, badCloser.closeCount)
+		assert.Nil(t.T(), t.rangeReader.reader)
+		assert.Nil(t.T(), t.rangeReader.cancel)
+		assert.Equal(t.T(), int64(-1), t.rangeReader.start)
+		assert.Equal(t.T(), int64(-1), t.rangeReader.limit)
+	}
+	t.mockBucket.AssertExpectations(t.T())
+}
+
+func (t *rangeReaderTest) Test_ReadAt_BufferedReadWithCanceledCtxResetsReader() {
+	t.rangeReader = NewRangeReader(
+		t.object,
+		t.mockBucket,
+		&cfg.Config{FileSystem: cfg.FileSystemConfig{IgnoreInterrupts: false}},
+		metrics.NewNoopMetrics(),
+		tracing.NewNoopTracer(),
+	)
+	firstCloser := &countingCloser{Reader: strings.NewReader("abcdef")}
+	cancelCalled := make(chan struct{})
+	t.rangeReader.reader = &fake.FakeReader{ReadCloser: firstCloser}
+	t.rangeReader.start = 0
+	t.rangeReader.limit = 6
+	t.rangeReader.cancel = func() { close(cancelCalled) }
+
+	// Calling ReadAt with an already-canceled ctx triggers rr.cancel via
+	// context.AfterFunc even though buffered bytes satisfy the 2-byte read.
+	canceledCtx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	buf := make([]byte, 2)
+	resp, err := t.rangeReader.ReadAt(canceledCtx, &gcsx.GCSReaderRequest{
+		Offset:    0,
+		Buffer:    buf,
+		EndOffset: 6,
+		ReadInfo:  &gcsx.ReadInfo{},
+	})
+	<-cancelCalled
+	t.rangeReader.checkInvariants()
+
+	assert.NoError(t.T(), err)
+	assert.Equal(t.T(), 2, resp.Size)
+	assert.Equal(t.T(), "ab", string(buf))
+	assert.Equal(t.T(), 1, firstCloser.closeCount)
+	assert.Nil(t.T(), t.rangeReader.reader)
+	assert.Nil(t.T(), t.rangeReader.cancel)
+	assert.Equal(t.T(), int64(-1), t.rangeReader.start)
+	assert.Equal(t.T(), int64(-1), t.rangeReader.limit)
+
+	// Next read with a healthy ctx must open a fresh reader at offset 2.
+	freshReader := &fake.FakeReader{ReadCloser: getReadCloser([]byte("cd"))}
+	t.mockNewReaderWithHandleCallForTestBucket(2, 4, freshReader)
+	resp, err = t.readAt(buf, 2)
+	assert.NoError(t.T(), err)
+	assert.Equal(t.T(), 2, resp.Size)
+	assert.Equal(t.T(), "cd", string(buf))
 	t.mockBucket.AssertExpectations(t.T())
 }

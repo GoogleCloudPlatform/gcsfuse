@@ -439,15 +439,9 @@ func (rr *randomReader) Destroy() {
 	}()
 
 	// Close out the reader, if we have one.
-	if rr.reader != nil {
-		rr.mu.Lock()
-		defer rr.mu.Unlock()
-		if rr.reader != nil {
-			rr.closeReader()
-		}
-		rr.reader = nil
-		rr.cancel = nil
-	}
+	rr.mu.Lock()
+	rr.closeReader()
+	rr.mu.Unlock()
 
 	rr.fileCacheMu.Lock()
 	defer rr.fileCacheMu.Unlock()
@@ -461,39 +455,24 @@ func (rr *randomReader) Destroy() {
 	}
 }
 
-// Like io.ReadFull, but deals with the cancellation issues.
+// Like io.ReadFull, but deals with the cancellation issues. Returns canceled=true
+// if ctx cancellation triggered rr.cancel before this call finished.
 //
 // REQUIRES: rr.reader != nil
 func (rr *randomReader) readFull(
 	ctx context.Context,
-	p []byte) (n int, err error) {
+	p []byte) (n int, canceled bool, err error) {
+	var stop func() bool
 	if rr.config != nil && !rr.config.FileSystem.IgnoreInterrupts {
-		// Start a goroutine that will cancel the read operation we block on below if
-		// the calling context is cancelled, but only if this method has not already
-		// returned (to avoid souring the reader for the next read if this one is
-		// successful, since the calling context will eventually be cancelled).
-		readDone := make(chan struct{})
-		defer close(readDone)
-
-		go func() {
-			select {
-			case <-readDone:
-				return
-
-			case <-ctx.Done():
-				select {
-				case <-readDone:
-					return
-
-				default:
-					rr.cancel()
-				}
-			}
-		}()
+		// Cancel the underlying read only if ctx is cancelled before this call
+		// returns (avoiding souring the reader for subsequent reads and avoiding
+		// racing on rr.cancel if the caller resets the reader on error).
+		stop = context.AfterFunc(ctx, rr.cancel)
 	}
 
 	// Call through.
 	n, err = io.ReadFull(rr.reader, p)
+	canceled = stop != nil && !stop()
 
 	return
 }
@@ -694,8 +673,6 @@ func (rr *randomReader) invalidateReaderIfMisalignedOrTooSmall(startOffset, endO
 	dataToRead := math.Min(float64(endOffset), float64(rr.object.Size))
 	if rr.reader != nil && (rr.start != startOffset || int64(dataToRead) > rr.limit) {
 		rr.closeReader()
-		rr.reader = nil
-		rr.cancel = nil
 	}
 }
 
@@ -727,7 +704,8 @@ func (rr *randomReader) readFromRangeReader(ctx context.Context, p []byte, offse
 
 	// Now we have a reader positioned at the correct place. Consume as much from
 	// it as possible.
-	n, err = rr.readFull(ctx, p)
+	var canceled bool
+	n, canceled, err = rr.readFull(ctx, p)
 	rr.start += int64(n)
 	rr.totalReadBytes.Add(uint64(n))
 
@@ -736,11 +714,7 @@ func (rr *randomReader) readFromRangeReader(ctx context.Context, p []byte, offse
 		err = fmt.Errorf("Reader returned extra bytes: %d", rr.start-rr.limit)
 
 		// Don't attempt to reuse the reader when it's behaving wackily.
-		rr.closeReader()
-		rr.reader = nil
-		rr.cancel = nil
-		rr.start = -1
-		rr.limit = -1
+		rr.resetReader()
 
 		return
 	}
@@ -748,8 +722,6 @@ func (rr *randomReader) readFromRangeReader(ctx context.Context, p []byte, offse
 	// Are we finished with this reader now?
 	if rr.start == rr.limit {
 		rr.closeReader()
-		rr.reader = nil
-		rr.cancel = nil
 	}
 
 	// Handle errors.
@@ -760,15 +732,24 @@ func (rr *randomReader) readFromRangeReader(ctx context.Context, p []byte, offse
 		// have hit the limit above.
 		if rr.reader != nil {
 			err = fmt.Errorf("random reader returned early by skipping %d bytes", rr.limit-rr.start)
+			rr.resetReader()
 			return
 		}
 
 		err = nil
 
 	case err != nil:
-		// Propagate other errors.
+		// Discard the failed reader so future reads do not reuse a dead stream.
+		rr.resetReader()
 		err = fmt.Errorf("readFull: %w", err)
 		return
+	}
+
+	if canceled && rr.reader != nil {
+		// Context cancellation fired rr.cancel asynchronously even though
+		// buffered bytes satisfied this read; discard the cancelled reader so
+		// the next read opens a fresh stream.
+		rr.resetReader()
 	}
 
 	rr.updateExpectedOffset(offset + int64(n))
@@ -791,14 +772,29 @@ func (rr *randomReader) readFromMultiRangeReader(ctx context.Context, p []byte, 
 	return
 }
 
-// closeReader fetches the readHandle before closing the reader instance.
+// closeReader fetches the readHandle, closes the active reader, and clears the
+// reader and cancel handles to preserve (reader == nil) == (cancel == nil).
 // LOCKS_REQUIRED (rr.mu)
 func (rr *randomReader) closeReader() {
+	if rr.reader == nil {
+		return
+	}
 	rr.readHandle = rr.reader.ReadHandle()
 	err := rr.reader.Close()
 	if err != nil {
 		logger.Warnf("error while closing reader: %v", err)
 	}
+	rr.reader = nil
+	rr.cancel = nil
+}
+
+// resetReader closes any active reader and resets the range bounds so the next
+// read opens a new stream.
+// LOCKS_REQUIRED (rr.mu)
+func (rr *randomReader) resetReader() {
+	rr.closeReader()
+	rr.start = -1
+	rr.limit = -1
 }
 
 func (rr *randomReader) updateExpectedOffset(offset int64) {
