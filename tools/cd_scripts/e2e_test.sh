@@ -66,15 +66,59 @@ function curl_with_vm_credentials() {
   return "$exit_code"
 }
 
-# Read the run configuration and the release details before any other setup step. Only curl and the metadata server
-# are used for this, so that a failure in a later step (e.g. installing packages or gcloud) can still be reported.
-CUSTOM_BUCKET=$(get_metadata_attribute custom_bucket)
-UPLOAD_BUCKET=$(get_metadata_attribute UPLOAD_BUCKET)
+# Read run mode flags first and register the EXIT log-upload trap early so metadata validation failures
+# (such as a missing COMMIT_HASH) still upload failure logs once bucket, version, and VM name are known.
 RUN_ON_ZB_ONLY=$(get_metadata_attribute run-on-zb-only)
 RUN_READ_CACHE_TESTS_ONLY=$(get_metadata_attribute run-read-cache-only)
 RUN_LIGHT_TEST=$(get_metadata_attribute run-light-test)
+
+# Testcases whose results are uploaded in the active run mode. The Louhi wait step polls GCS until the log files of
+# all of them exist, so keep this in sync with the test runs at the end of this script.
+if [[ "$RUN_LIGHT_TEST" == "true" ]]; then
+  EXPECTED_TESTCASES=("flat" "hns" "zonal" "emulator")
+elif [[ "$RUN_READ_CACHE_TESTS_ONLY" == "true" ]]; then
+  EXPECTED_TESTCASES=("flat" "hns" "zonal")
+elif [[ "$RUN_ON_ZB_ONLY" == "true" ]]; then
+  EXPECTED_TESTCASES=("zonal")
+else
+  EXPECTED_TESTCASES=("flat" "hns" "emulator")
+fi
+
+# GCS location for the results of this run: v<release version>/<VM instance name> in the bucket. Not stored in a
+# VERSION variable, because sourcing /etc/os-release below overwrites VERSION.
+RESULTS_URL=""
+
+# On exit, uploads a failure log for every expected testcase whose log file is not in GCS yet (e.g. a setup step
+# failed before the tests ran), so that the Louhi wait step fails fast. Uses curl, as gcloud may not be usable yet.
+function upload_missing_logs() {
+  # Capture the exit code and the command that triggered the exit before any other command overwrites them.
+  local exit_code=$?
+  local last_command=${BASH_COMMAND%%$'\n'*}
+  # Keep going if a request fails, so that every missing log file is still attempted.
+  set +e
+  if [[ -z "${RESULTS_URL:-}" ]]; then
+    return 0
+  fi
+  local testcase log_name
+  for testcase in "${EXPECTED_TESTCASES[@]}"; do
+    log_name="logs-${testcase}.txt"
+    if [[ "$testcase" == "flat" ]]; then
+      log_name="logs.txt"
+    fi
+    if curl_with_vm_credentials -I -o /dev/null "${RESULTS_URL}/${log_name}" 2>/dev/null; then
+      continue
+    fi
+    printf "No results were reported for the %s tests: e2e_test.sh exited with code %s while running: %s\n%s\n" \
+      "$testcase" "$exit_code" "$last_command" "See the startup-script output in the VM serial console for details." |
+      curl_with_vm_credentials -X PUT -H "Content-Type: text/plain" --data-binary @- "${RESULTS_URL}/${log_name}"
+  done
+}
+trap upload_missing_logs EXIT
+
+# Read bucket, version, and VM name before COMMIT_HASH so RESULTS_URL can be populated before partial-metadata exits.
+CUSTOM_BUCKET=$(get_metadata_attribute custom_bucket)
+UPLOAD_BUCKET=$(get_metadata_attribute UPLOAD_BUCKET)
 META_RELEASE_VERSION=$(get_metadata_attribute RELEASE_VERSION)
-META_COMMIT_HASH=$(get_metadata_attribute COMMIT_HASH)
 
 # Release artifacts and test-logs bucket (stores Stage 2 pre-built .deb/.rpm packages, build logs,
 # and Stage 6 logs*.txt/success*.txt/failure_logs — separate from the E2E test-data buckets mounted
@@ -102,6 +146,11 @@ if [[ -z "$VM_NAME" ]]; then
   echo "Error: Failed to read non-empty instance/name from metadata server." >&2
   exit 1
 fi
+if [[ -n "$META_RELEASE_VERSION" && -n "${CUSTOM_BUCKET:-$UPLOAD_BUCKET}" ]]; then
+  RESULTS_URL="https://storage.googleapis.com/${CUSTOM_BUCKET:-$UPLOAD_BUCKET}/v${META_RELEASE_VERSION}/${VM_NAME}"
+fi
+META_COMMIT_HASH=$(get_metadata_attribute COMMIT_HASH)
+
 if [[ -n "$META_RELEASE_VERSION" || -n "$META_COMMIT_HASH" || -n "$UPLOAD_BUCKET" ]]; then
   if [[ -z "$META_RELEASE_VERSION" || -z "$META_COMMIT_HASH" || -z "$UPLOAD_BUCKET" ]]; then
     echo "Error: Partial release metadata detected (RELEASE_VERSION='${META_RELEASE_VERSION}', COMMIT_HASH='${META_COMMIT_HASH}', UPLOAD_BUCKET='${UPLOAD_BUCKET}'). All three must be set together." >&2
@@ -116,46 +165,11 @@ else
     exit 1
   fi
   printf '%s\n' "$VM_NAME" >> "$DETAILS_FILE"
+  LEGACY_RELEASE_VERSION=$(sed -n 1p "$DETAILS_FILE" | tr -d '\r\n')
+  if [[ -n "$LEGACY_RELEASE_VERSION" ]]; then
+    RESULTS_URL="https://storage.googleapis.com/${BUCKET_NAME_TO_USE}/v${LEGACY_RELEASE_VERSION}/${VM_NAME}"
+  fi
 fi
-# GCS location for the results of this run: v<release version>/<VM instance name> in the bucket. Not stored in a
-# VERSION variable, because sourcing /etc/os-release below overwrites VERSION.
-RESULTS_URL="https://storage.googleapis.com/${BUCKET_NAME_TO_USE}/v$(sed -n 1p "$DETAILS_FILE")/$(sed -n 3p "$DETAILS_FILE")"
-
-# Testcases whose results are uploaded in the active run mode. The Louhi wait step polls GCS until the log files of
-# all of them exist, so keep this in sync with the test runs at the end of this script.
-if [[ "$RUN_LIGHT_TEST" == "true" ]]; then
-  EXPECTED_TESTCASES=("flat" "hns" "zonal" "emulator")
-elif [[ "$RUN_READ_CACHE_TESTS_ONLY" == "true" ]]; then
-  EXPECTED_TESTCASES=("flat" "hns" "zonal")
-elif [[ "$RUN_ON_ZB_ONLY" == "true" ]]; then
-  EXPECTED_TESTCASES=("zonal")
-else
-  EXPECTED_TESTCASES=("flat" "hns" "emulator")
-fi
-
-# On exit, uploads a failure log for every expected testcase whose log file is not in GCS yet (e.g. a setup step
-# failed before the tests ran), so that the Louhi wait step fails fast. Uses curl, as gcloud may not be usable yet.
-function upload_missing_logs() {
-  # Capture the exit code and the command that triggered the exit before any other command overwrites them.
-  local exit_code=$?
-  local last_command=${BASH_COMMAND%%$'\n'*}
-  # Keep going if a request fails, so that every missing log file is still attempted.
-  set +e
-  local testcase log_name
-  for testcase in "${EXPECTED_TESTCASES[@]}"; do
-    log_name="logs-${testcase}.txt"
-    if [[ "$testcase" == "flat" ]]; then
-      log_name="logs.txt"
-    fi
-    if curl_with_vm_credentials -I -o /dev/null "${RESULTS_URL}/${log_name}" 2>/dev/null; then
-      continue
-    fi
-    printf "No results were reported for the %s tests: e2e_test.sh exited with code %s while running: %s\n%s\n" \
-      "$testcase" "$exit_code" "$last_command" "See the startup-script output in the VM serial console for details." |
-      curl_with_vm_credentials -X PUT -H "Content-Type: text/plain" --data-binary @- "${RESULTS_URL}/${log_name}"
-  done
-}
-trap upload_missing_logs EXIT
 
 # Install wget
 if command -v apt-get &> /dev/null; then
